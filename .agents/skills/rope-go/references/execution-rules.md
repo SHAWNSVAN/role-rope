@@ -206,7 +206,12 @@ other lanes sit idle without an explicit hold statement.
 
 After all slices and before verify, the parent spawns **two read-only
 leaves in one message** (ADR 0010) — both new eyes, never watched the
-build:
+build. Under workflow execution (ADR 0014) this gate runs **inside the
+script at its freeze point** — same two leaves, same mechanical
+aggregation, plus the in-script fix loop with delta re-review
+(`.rope/specs/dynamic-workflow-mode.md` → End-of-issue review); the
+parent does bookkeeping from the structured return and renders an
+exhausted fix budget as the Human Escalation Stop:
 
 1. **Scanner leaf** — the `rope-explore` preset with the Standards brief
    below (generic read-only worker otherwise; record the type used).
@@ -291,9 +296,16 @@ e2e.md carries **real-environment behaviors only** (real APIs, real
 entrypoints, real external systems). Ticket-level units live in TDD
 evidence, never in e2e.md.
 
+Executor resolution is capability-relative (gates-and-vocab): read each
+item's mechanism label, probe the harness tool surface, and run every
+covered mechanism as agent. A user handing an item over mid-go
+(“你自己跑吧”) is the probe firing late — run it and record it as agent
+execution with evidence, never as an exception.
+
 - `agent_passed`: agent ran it; record command + evidence.
 - `agent_failed`: ran and failed; fix or record blocker.
-- `blocked_on_gate` / `blocked_on_user`: missing approval / human-only.
+- `blocked_on_gate` / `blocked_on_user`: missing approval / human-only
+  (judgment, credentialed, unreachable).
 - `skipped_by_user_at_shape` / `not_run_with_reason`: intentional skips.
 
 ## Commit Rules
