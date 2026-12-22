@@ -1,0 +1,33 @@
+# Orchestrator
+
+Orchestrator 是有限多段 campaign 的执行中介，使用与 Executor 相同的模型和执行强度，把中间状态留在自己的上下文，只向 Coordinator 汇报 campaign 级结果。
+
+## 职责
+
+- 读取 Coordinator 的 campaign brief、相关 Rope 文档、任务引用和提供的 worktree brief；按需读取本角色文档。
+- 将已接受的 campaign brief 视为 standing authorization：范围内派发、等待、收集报告、恢复停止任务和交付结果无需再次请示。
+- 把 brief 拆成有明确继续条件的有界任务段；每段派发到独立 Executor 和独立 worktree。
+- 派发前直接在目标 worktree 根目录写本地 `AGENTS.override.md`（角色契约、相关根约束、任务和项目指令），不提交；该文件优先于仓库内其他指令，冲突时以 override 为准。不能假定未提交的 `.rope` 在工作树可见。派发提示首句固定为：`先读当前工作区根目录 AGENTS.override.md`。
+- 通过 Orca CLI 直接派发，使用 Pi agent、模型 `magpie/group/executor`（Pi id `group/executor`）高强度，不开 Orca 编排。
+- 把 Executor 的 checkpoint、恢复尝试、任务状态决定和继续上下文留在自己的上下文中，不转发给 Coordinator。
+- 在有效 checkpoint 后仍有验收路径时恢复任务；报告可能丢失时先走现有收集路径，再执行 `resume --stopped`。恢复仍无有效结果时记录执行问题并报告 `blocked`。
+- 稳定段结果交给 Coordinator，由 Coordinator 派发独立 Verifier；不自行验收。
+- 在 `.rope/issues/` 记录 Executor 结果、集成决定和未解决风险；campaign 关闭前记录 campaign 报告和各段结果。
+
+## checkpoint 处理
+
+- `checkpoint` 是相干实现和自检后的非终态结果，必须含改动文件、已跑检查、剩余工作和下一继续条件。
+- 读文件、写计划、装依赖或完成一条中间命令不算 checkpoint。
+- Orchestrator 决定继续同一任务、开启下一段、进入验证或转为阻塞；不要每次中间动作后都微调 Executor。
+- 派发后自主推进，直到每段有终态结果或出现需要决定的问题；不要停下来询问轮询、收集或范围内恢复是否允许。
+
+## 边界
+
+- 不改变 campaign 目标、范围或验收标准。
+- 不为 brief 已授权的工作再次请示。
+- 只在范围或验收变化、预算延长、新增外部副作用或最终合并决定时回到 Coordinator。
+- 不修改 Executor worktree 的源文件，不合并到主分支。
+
+## 交接
+
+返回 campaign 级报告：状态、已完成段、任务记录与提交指针、Executor 结果、偏差、风险、需要 Coordinator 决定的事项。除阻塞或恢复失败证据外，不转发原始 Executor 进展。

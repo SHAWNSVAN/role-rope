@@ -16,6 +16,8 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 
 const ROOT = new URL("..", import.meta.url).pathname;
+const ROLE_KIT = join(ROOT, "skills", "rope-init", "references", "role-kit");
+const ROLE_NAMES = ["coordinator", "orchestrator", "executor", "verifier"];
 
 async function skills() {
   const dir = join(ROOT, "skills");
@@ -73,6 +75,47 @@ test("every relative reference inside a skill resolves from its installed direct
   assert.deepEqual(missing, [], "references that do not resolve from an installed skill:\n" + missing.join("\n"));
 });
 
+test("skill text stays self-contained and has no dangling ADR numbers", async () => {
+  const violations = [];
+  const JOIN_ROOT = join(ROOT, "skills");
+  const walk = async (dir) => {
+    for (const entry of await readdir(dir, { withFileTypes: true })) {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) {
+        await walk(path);
+        continue;
+      }
+      if (!entry.name.endsWith(".md")) continue;
+      const body = await readFile(path, "utf8");
+      const rel = path.slice(JOIN_ROOT.length + 1);
+      for (const match of body.matchAll(/ADR[ \t]+\d+/g)) {
+        violations.push(`${rel}: dangling ${match[0]}`);
+      }
+      if (body.includes("/Users/")) violations.push(`${rel}: absolute local path`);
+      if (body.includes("templates/rope-roles")) violations.push(`${rel}: repo-local template path`);
+    }
+  };
+  await walk(JOIN_ROOT);
+  assert.deepEqual(violations, [], "skill distribution must stay self-contained:\n" + violations.join("\n"));
+});
+
+test("rope-init ships the five role kit templates in references", async () => {
+  const files = ["AGENTS.md", ...ROLE_NAMES.map((name) => `roles/${name}.md`)];
+  for (const file of files) {
+    assert.ok(!file.split("/").some((part) => part.startsWith(".")), file + " must not use a hidden path");
+    await assertReadable(join(ROLE_KIT, file));
+  }
+  const entry = await readFile(join(ROLE_KIT, "AGENTS.md"), "utf8");
+  assert.ok(!entry.includes("合并说明"), "role kit entry must not carry template installation notes");
+  assert.match(entry, /Coordinator[^\n]*Verifier/);
+  assert.match(entry, /AGENTS\.override\.md`? 优先/);
+  assert.match(entry, /magpie\/group\/executor/);
+  assert.match(entry, /codebuddy\/hy4flash-free/);
+  const verifier = await readFile(join(ROLE_KIT, "roles", "verifier.md"), "utf8");
+  assert.match(verifier, /Coordinator 派发验证/);
+  assert.match(verifier, /AGENTS\.override\.md`?（优先/);
+});
+
 test("the CLI still reports usage and installs the bundled skills", async () => {
   const helper = spawnSync("node", [join(ROOT, "bin/rope.js"), "--help"], { encoding: "utf8" });
   assert.equal(helper.status, 0, helper.stderr);
@@ -97,9 +140,108 @@ test("the CLI still reports usage and installs the bundled skills", async () => 
     await assertRemoved(join(target, "rope-go", "workflows"));
     await assertRemoved(join(target, "rope-retired"));
     await assertReadable(join(target, "rope-harness-presets", "settings.json"));
+    await assertReadable(join(target, "rope-init", "references", "role-kit", "AGENTS.md"));
+    for (const role of ROLE_NAMES) {
+      await assertReadable(join(target, "rope-init", "references", "role-kit", "roles", `${role}.md`));
+    }
   } finally {
     await rm(target, { recursive: true, force: true });
   }
+});
+
+test("role kit installer merges idempotently and preserves existing content", async () => {
+  const target = await mkdtemp(join(tmpdir(), "role-rope-install-"));
+  try {
+    const originalEntry =
+      "# Project Rules\n\n## Rope\n\nThis repository uses `.rope/`.\n\n## Existing rules\n\n- Keep this custom rule.\n";
+    await writeFile(join(target, "AGENTS.md"), originalEntry);
+    await mkdir(join(target, ".rope", "roles"), { recursive: true });
+    await writeFile(join(target, ".rope", "roles", "verifier.md"), "# Custom Verifier\n- keep custom role\n");
+
+    const run = () =>
+      spawnSync("node", [join(ROOT, "skills", "rope-init", "scripts", "install-roles.mjs"), "--target", target], {
+        encoding: "utf8",
+      });
+    const first = run();
+    assert.equal(first.status, 0, first.stderr);
+
+    for (const role of ROLE_NAMES) {
+      await assertReadable(join(target, ".rope", "roles", `${role}.md`));
+    }
+    assert.equal(
+      await readFile(join(target, ".rope", "roles", "verifier.md"), "utf8"),
+      "# Custom Verifier\n- keep custom role\n"
+    );
+    for (const role of ["coordinator", "orchestrator", "executor"]) {
+      assert.equal(
+        await readFile(join(target, ".rope", "roles", `${role}.md`), "utf8"),
+        await readFile(join(ROLE_KIT, "roles", `${role}.md`), "utf8")
+      );
+    }
+
+    const entry = await readFile(join(target, "AGENTS.md"), "utf8");
+    assert.ok(entry.includes("## Rope\n\nThis repository uses `.rope/`."));
+    assert.ok(entry.includes("## Existing rules\n\n- Keep this custom rule."));
+    assert.match(entry, /## 多代理流程/);
+    assert.match(entry, /AGENTS\.override\.md`? 优先/);
+    assert.equal(entry.split("<!-- role-rope:start -->").length - 1, 1);
+
+    const second = run();
+    assert.equal(second.status, 0, second.stderr);
+    assert.equal(await readFile(join(target, "AGENTS.md"), "utf8"), entry);
+    assert.equal(
+      await readFile(join(target, ".rope", "roles", "verifier.md"), "utf8"),
+      "# Custom Verifier\n- keep custom role\n"
+    );
+  } finally {
+    await rm(target, { recursive: true, force: true });
+  }
+});
+
+test("role kit installer handles fresh repos and CLAUDE-only entrypoints", async () => {
+  const fresh = await mkdtemp(join(tmpdir(), "role-rope-fresh-"));
+  const claudeOnly = await mkdtemp(join(tmpdir(), "role-rope-claude-"));
+  try {
+    const freshRun = spawnSync(
+      "node",
+      [join(ROOT, "skills", "rope-init", "scripts", "install-roles.mjs"), "--target", fresh],
+      { encoding: "utf8" }
+    );
+    assert.equal(freshRun.status, 0, freshRun.stderr);
+    const freshEntry = await assertReadable(join(fresh, "AGENTS.md"));
+    assert.match(freshEntry, /^# 项目指令/);
+    assert.match(freshEntry, /<!-- role-rope:start -->/);
+    for (const role of ROLE_NAMES) {
+      await assertReadable(join(fresh, ".rope", "roles", `${role}.md`));
+    }
+
+    const claudeBody = "# Claude Rules\n\n## Rope\n\nKeep this section.\n";
+    await writeFile(join(claudeOnly, "CLAUDE.md"), claudeBody);
+    const claudeRun = spawnSync(
+      "node",
+      [join(ROOT, "skills", "rope-init", "scripts", "install-roles.mjs"), "--target", claudeOnly],
+      { encoding: "utf8" }
+    );
+    assert.equal(claudeRun.status, 0, claudeRun.stderr);
+    const merged = await readFile(join(claudeOnly, "CLAUDE.md"), "utf8");
+    assert.ok(merged.includes(claudeBody));
+    assert.match(merged, /<!-- role-rope:start -->/);
+    await assert.rejects(() => stat(join(claudeOnly, "AGENTS.md")), undefined, "CLAUDE-only repo must not gain AGENTS.md");
+    for (const role of ROLE_NAMES) {
+      await assertReadable(join(claudeOnly, ".rope", "roles", `${role}.md`));
+    }
+  } finally {
+    await rm(fresh, { recursive: true, force: true });
+    await rm(claudeOnly, { recursive: true, force: true });
+  }
+});
+
+test("package metadata marks the private role-rope distribution", async () => {
+  const pkg = JSON.parse(await readFile(join(ROOT, "package.json"), "utf8"));
+  assert.equal(pkg.name, "role-rope");
+  assert.equal(pkg.private, true);
+  assert.match(pkg.repository.url, /SHAWNSVAN\/role-rope/);
+  assert.equal(pkg.bin.rope, "./bin/rope.js");
 });
 
 async function assertRemoved(path) {

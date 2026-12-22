@@ -80,18 +80,26 @@ Rope 对这两件事各有一手：持久知识落在文件里而不是聊天记
 ## 安装
 
 ```bash
+# 私有仓库：使用已认证的 git/HTTPS 会话
 # 装进默认 agent 技能目录
-npx git+https://github.com/WufeiHalf/rope.git add
+npx git+https://github.com/SHAWNSVAN/role-rope.git add
 
 # 或装进项目本地
-npx git+https://github.com/WufeiHalf/rope.git add --target ./.agents/skills
+npx git+https://github.com/SHAWNSVAN/role-rope.git add --target ./.agents/skills
 ```
+
+本私有 fork 源自 [WufeiHalf/rope](https://github.com/WufeiHalf/rope)，将四角色模板
+kit 打包进 `rope-init`。
 
 然后在你要管理的仓库里：
 
 ```bash
-rope-init        # 搭起 .rope/（GLOSSARY、routes、adr、specs……）
+rope-init        # 搭起 .rope/ 并落地默认角色 kit
 ```
+
+`rope-init` 会写入 `.rope/roles/{coordinator,orchestrator,executor,verifier}.md`，
+并把角色派发/入口块合入 `AGENTS.md`（只有 `CLAUDE.md` 时改该文件），保留
+`## Rope` 段、已有项目规则和自定义内容；重复执行幂等。
 
 可选，每台机器或模型目录变化时跑一次：
 
@@ -109,7 +117,7 @@ rope-harness-presets   # 为你的宿主写 rope-* 叶子预设
 
 | 技能 | 职责 |
 | --- | --- |
-| `rope-init` | 在目标仓库搭起 `.rope/` |
+| `rope-init` | 在目标仓库搭起 `.rope/` 并落地/合入默认四角色 kit |
 | `rope-grill` | 大白话需求访谈；决定落进持久文档 |
 | `rope-shape` | issue 包：PRD + 契约便签、切片、矩阵、E2E、读依赖图 |
 | `rope-go` | 切片就绪/波次双模执行、调查地图、seam 上的 TDD、一次双轴评审 + E2E 验收、逐片提交 |

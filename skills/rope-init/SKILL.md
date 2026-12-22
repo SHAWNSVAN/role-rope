@@ -9,6 +9,11 @@ disable-model-invocation: true
 Set up `.rope/` as a repo-local agent knowledge layer.
 
 For output templates, read [references/templates.md](references/templates.md).
+Default role kit templates: [AGENTS.md](references/role-kit/AGENTS.md),
+[coordinator.md](references/role-kit/roles/coordinator.md),
+[orchestrator.md](references/role-kit/roles/orchestrator.md),
+[executor.md](references/role-kit/roles/executor.md),
+[verifier.md](references/role-kit/roles/verifier.md).
 
 ## Workflow
 
@@ -56,10 +61,27 @@ For output templates, read [references/templates.md](references/templates.md).
    - add or update a `## Rope` block
    - tell agents to read `.rope/GLOSSARY.md` (legacy CONTEXT until migrated),
      `.rope/routes.md`, relevant `.rope/specs/`, `.rope/adr/`, and `.rope/research/`
+7. Install the default role kit and merge its entry block:
+   ```bash
+   node "<skill-dir>/scripts/install-roles.mjs" --target <repo-root>
+   ```
+   The helper is idempotent and runs from the installed skill:
+   - writes `.rope/roles/{coordinator,orchestrator,executor,verifier}.md`
+     only when missing; existing role files and custom content are preserved;
+   - merges the role kit entry block into `AGENTS.md`, or `CLAUDE.md` when
+     only that file exists, inside `<!-- role-rope:start -->` /
+     `<!-- role-rope:end -->`; the `## Rope` block, existing project rules,
+     and custom text remain intact;
+   - repeated runs replace only the managed block, without duplicates.
+   Apply roles by pointer to `.rope/roles/` and keep one dispatch section. If
+   existing docs still describe a separate Parent/leaf dispatch flow, fold it
+   into the role pointers or retire it instead of keeping two dispatch paths.
 
 ## Guardrails
 
 - Do not decide whether `.rope/` should be committed or ignored; leave that to the user.
 - Do not add GitHub/GitLab issue tracker defaults. Rope uses local markdown under `.rope/issues/` by default.
-- Do not overwrite existing `.rope/` files without reading and preserving user content.
+- Do not overwrite existing `.rope/` files or role docs without reading and preserving user content.
+- Do not create `AGENTS.md` when only `CLAUDE.md` exists; update the existing entrypoint in place.
+- Do not duplicate Parent/leaf dispatch rules alongside the installed role section.
 - Do not run destructive commands, install dependencies, push, deploy, or change root config.
