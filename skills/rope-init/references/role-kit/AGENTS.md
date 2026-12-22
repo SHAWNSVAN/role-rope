@@ -21,21 +21,13 @@
 
 ## 多代理流程
 
-- Coordinator 对用户负责，持有目标、范围、验收、验证结论和合并决定；任务记录放 `.rope/issues/`。按互不重叠的写入范围拆分任务。
-- 简单单任务走 `Coordinator -> Executor -> Verifier`。多段任务、依赖任务或反复出现有效 checkpoint 的 campaign 走 `Coordinator -> Orchestrator -> Executor... -> Verifier`，由 Orchestrator 隔离中间进展。
-- 执行任务通过 Orca CLI 直接派发，使用独立 worktree；不开 Orca 编排，不用内置子代理工具替代执行派发。非计划、深入调研、联网搜索类任务也一律走 `orca` 命令。
-- Executor 与 Orchestrator 使用 Pi agent、模型 `magpie/group/executor`（Pi 目录 id 为 `group/executor`）和高强度。Orchestrator 用同模型作为 campaign 中介，只向 Coordinator 汇报 campaign 级状态。
-- 结果稳定后由 Coordinator 派发独立只读 Verifier，席位顺序为 `codebuddy/hy4flash-free` -> `mcode/MiniMax-M3.1-Flash` -> `pi/magpie/group/verifier`。如项目存在席位状态文件（如 `.rope/research/agent-seat-availability.md`）则先查，跳过失效席位直到重置时间；Executor 与 Orchestrator 不自行验收，Verifier 不开编排。
-- 派发提示首句固定为：`先读当前工作区根目录 AGENTS.override.md`。派发人从主工作区读取角色文档，直接在独立 worktree 根目录写本地 `AGENTS.override.md`，内容包含角色契约、相关根约束、任务和项目指令；该文件不提交。不能假定未提交的 `.rope` 在工作树可见。
-- `AGENTS.override.md` 优先于仓库内 AGENTS、角色文档和其他任务资料；冲突时以 override 为准。
-- Executor 只在有实际改动和自检结果时返回 `checkpoint`，或返回终态 `ready`、`blocked`、`failed`；读文件、写计划、装依赖和跑单条命令不算 checkpoint。`checkpoint` 必须包含改动文件、已跑检查、剩余工作和下一继续条件。
-- accepted campaign brief 即 standing authorization，覆盖范围内的派发、等待、收集、`resume --stopped` 和向 Coordinator 交付结果无需再次请示；只有范围、验收、预算、外部副作用或合并决策变化才回到 Coordinator。报告可能丢失时先走现有收集路径，再恢复。
-- Verifier 独立检查 diff 与验收项并给出 `PASS` 或 `FAIL` 证据；Executor 自报不能作为验收。Coordinator 根据验证证据决定接受、退回或收窄任务。
-- 任务关闭前在 `.rope/issues/` 记录 Executor 结果、Verifier 结果和 Coordinator 决定；使用 Orchestrator 时同时记录 campaign 报告和各段结果。
-- 角色权限、边界和交接格式按需读取：`.rope/roles/coordinator.md`、`.rope/roles/orchestrator.md`、`.rope/roles/executor.md`、`.rope/roles/verifier.md`。
+- Coordinator 对用户负责，持有目标、范围、验收、验证结论和合并决定；任务记录放 `.rope/issues/`，按互不重叠的写入范围拆分任务。
+- 简单单任务走 `Coordinator -> Executor -> Verifier`；多段任务、依赖任务或反复出现有效 checkpoint 的 campaign 增加 Orchestrator 隔离中间进展。
+- 执行任务通过 Orca CLI 直接派发到独立 worktree；不开 Orca 编排，不用内置子代理工具替代执行派发。非计划、深入调研、联网搜索类任务也一律走 `orca` 命令。Executor 与 Orchestrator 使用 Pi agent、模型 `magpie/group/executor`（Pi 目录 id 为 `group/executor`）和高强度。
+- 稳定结果由 Coordinator 派发独立只读 Verifier，席位顺序 `codebuddy/hy4flash-free` -> `mcode/MiniMax-M3.1-Flash` -> `pi/magpie/group/verifier`；如存在席位状态文件则先查并跳过失效席位。
+- 派发提示首句固定为：`先读当前工作区根目录 AGENTS.override.md`。`AGENTS.override.md` 优先于仓库内 AGENTS、角色文档和其他任务资料；派发人在独立 worktree 根目录写该文件，不提交，内容按角色文档。
+- 角色职责、判断、权限、边界、交接格式、checkpoint 语义、Verifier 证据、任务关闭记录、报告格式和合并前 gate 流程按需读取：`.rope/roles/coordinator.md`、`.rope/roles/orchestrator.md`、`.rope/roles/executor.md`、`.rope/roles/verifier.md`。
 
 ## 报告
 
-- Coordinator 每次向用户交接都写明：结论/状态；已完成决定与证据指针（任务记录、提交、验证结论）；偏差与风险；阻塞或待用户决定的问题（放末尾）。空字段写“无”。
-- Coordinator 面向用户默认用 ELI5（Talk to me ELI5 by default and go deeper if I ask）：先给结论和白话解释，用户要求时再深入细节。
-- 所有防御性话术（风险、限制、免责声明、保留意见等）集中放在最后一段说明，不散布在正文中。
+- 面向用户的交接与报告格式按 `.rope/roles/coordinator.md`。
