@@ -1,0 +1,119 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { spawnSync } from "node:child_process";
+
+const ROOT = new URL("..", import.meta.url).pathname;
+const INSTALLER = join(ROOT, "skills", "rope-init", "scripts", "install-roles.mjs");
+const ROLE_NAMES = ["coordinator", "orchestrator", "executor", "verifier"];
+const VALID_CONFIG = {
+  check: "true",
+  checkScripts: [],
+  seats: { executor: 1, verifier: 1 },
+  worktreeSetup: "host-managed",
+};
+
+function runInstaller(target) {
+  const result = spawnSync("node", [INSTALLER, "--target", target], { encoding: "utf8" });
+  return { ...result, output: `${result.stdout ?? ""}${result.stderr ?? ""}` };
+}
+
+async function writeConfig(target, config) {
+  await mkdir(join(target, ".rope"), { recursive: true });
+  await writeFile(join(target, ".rope", "config.json"), JSON.stringify(config));
+}
+
+async function assertRolesAndAgents(target) {
+  for (const role of ROLE_NAMES) {
+    const body = await readFile(join(target, ".rope", "roles", `${role}.md`), "utf8");
+    assert.ok(body.length > 0, `${role}.md is empty`);
+  }
+  const entry = await readFile(join(target, "AGENTS.md"), "utf8");
+  assert.match(entry, /<!-- role-rope:start -->/);
+}
+
+test("valid config with passing check reports initialization complete", async () => {
+  const target = await mkdtemp(join(tmpdir(), "rope-init-ok-"));
+  try {
+    await writeConfig(target, VALID_CONFIG);
+    const run = runInstaller(target);
+    assert.equal(run.status, 0, run.output);
+    assert.match(run.output, /初始化完成/);
+    assert.doesNotMatch(run.output, /初始化未完成/);
+    await assertRolesAndAgents(target);
+  } finally {
+    await rm(target, { recursive: true, force: true });
+  }
+});
+
+test("missing config reports incomplete initialization and keeps written files", async () => {
+  const target = await mkdtemp(join(tmpdir(), "rope-init-missing-"));
+  try {
+    const run = runInstaller(target);
+    assert.equal(run.status, 1, run.output);
+    assert.match(run.output, /初始化未完成: .*missing \.rope\/config\.json/);
+    await assertRolesAndAgents(target);
+    await assert.rejects(() => stat(join(target, ".rope", "config.json")));
+  } finally {
+    await rm(target, { recursive: true, force: true });
+  }
+});
+
+test("invalid config fails the merge-gate dry-run and reports incomplete initialization", async () => {
+  const target = await mkdtemp(join(tmpdir(), "rope-init-dryrun-"));
+  try {
+    await writeConfig(target, { ...VALID_CONFIG, checkScripts: "../outside.sh" });
+    const run = runInstaller(target);
+    assert.equal(run.status, 1, run.output);
+    assert.match(run.output, /初始化未完成: dry-run failed/);
+    assert.match(run.output, /FAIL config/);
+    await assertRolesAndAgents(target);
+  } finally {
+    await rm(target, { recursive: true, force: true });
+  }
+});
+
+test("failing project check reports incomplete initialization and keeps written files", async () => {
+  const target = await mkdtemp(join(tmpdir(), "rope-init-check-"));
+  try {
+    await writeConfig(target, { ...VALID_CONFIG, check: "false" });
+    const run = runInstaller(target);
+    assert.equal(run.status, 1, run.output);
+    assert.match(run.output, /初始化未完成: check command failed/);
+    await assertRolesAndAgents(target);
+    assert.ok((await readFile(join(target, ".rope", "config.json"), "utf8")).includes("false"));
+  } finally {
+    await rm(target, { recursive: true, force: true });
+  }
+});
+
+test("repeated installs preserve custom roles and config", async () => {
+  const target = await mkdtemp(join(tmpdir(), "rope-init-repeat-"));
+  try {
+    await mkdir(join(target, ".rope", "roles"), { recursive: true });
+    await writeFile(join(target, ".rope", "roles", "verifier.md"), "# Custom Verifier\n- keep custom role\n");
+    const customConfig = { ...VALID_CONFIG, checkScripts: ["scripts/check.sh"] };
+    await writeConfig(target, customConfig);
+
+    const first = runInstaller(target);
+    assert.equal(first.status, 0, first.output);
+    const entryAfterFirst = await readFile(join(target, "AGENTS.md"), "utf8");
+
+    const second = runInstaller(target);
+    assert.equal(second.status, 0, second.output);
+    assert.match(second.output, /初始化完成/);
+    assert.equal(
+      await readFile(join(target, ".rope", "roles", "verifier.md"), "utf8"),
+      "# Custom Verifier\n- keep custom role\n"
+    );
+    assert.deepEqual(
+      JSON.parse(await readFile(join(target, ".rope", "config.json"), "utf8")),
+      customConfig
+    );
+    assert.equal(await readFile(join(target, "AGENTS.md"), "utf8"), entryAfterFirst);
+  } finally {
+    await rm(target, { recursive: true, force: true });
+  }
+});
