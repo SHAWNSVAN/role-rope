@@ -58,8 +58,9 @@ per segment:
   config/manifest/check scripts is named by the coordinator-side gate.
 - Evidence (`manifest.json`, `dispatch.json`, `verdict-<candidateSha>.md`,
   waivers) lives on the coordinator side under `.rope/issues/<slug>/`.
-  Coordinator writes dispatch and verdict handles per role docs; the script
-  checks only consistency and distinct seats, not handle authenticity.
+  File formats and write ownership are in `references/execution-rules.md`
+  Merge gate; the script checks only consistency and distinct seats, not
+  handle authenticity.
 
 ## Slice loop
 

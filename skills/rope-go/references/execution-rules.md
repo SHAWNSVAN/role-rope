@@ -97,10 +97,22 @@ the campaign candidate branch into main, not per segment.
   change config/manifest/check scripts are named by this coordinator-side
   gate.
 - `manifest.json`, `dispatch.json`, `verdict-<candidateSha>.md` and
-  `waivers.json` live on the coordinator side under `.rope/issues/<slug>/`.
-  Coordinator writes dispatch/verdict handles per role docs; the script only
-  checks handle consistency and distinct seats, never captures session
-  handles or claims to prevent deliberate bypass.
+  `waivers.json` live on the coordinator side under `.rope/issues/<slug>/`,
+  never in the candidate branch. Coordinator writes dispatch and verdict;
+  the script only checks handle consistency and distinct seats, never
+  captures session handles or claims to prevent deliberate bypass.
+- `dispatch.json` records `issue`, `candidateSha` (the SHA to merge),
+  `manifestSha256` (sha256 of the coordinator-side `manifest.json`),
+  `handles.{executor,orchestrator,verifier}`, plus `model`, `seats`, and
+  `segment`. The gate reads `manifestSha256` as its only manifest-hash
+  anchor and requires `handles.verifier` to differ from the executor and
+  orchestrator handles.
+- `verdict-<candidateSha>.md` is named after the candidate SHA and opens with
+  `Candidate-SHA:`, `Manifest-SHA256:`, and `Verifier-Handle:` lines, followed
+  by the verifier's raw output verbatim, including its own `VERDICT: PASS` or
+  `VERDICT: FAIL` line (PASS must be a standalone line). The gate compares the
+  verdict's `Manifest-SHA256` and `Verifier-Handle` against the dispatch
+  anchor; a verdict-reported manifest hash is never trusted as authority.
 - `--waive <check-id> --reason <text>` records the waiver in `waivers.json`;
   the waived check still prints and counts as passed.
 
