@@ -157,6 +157,10 @@ test("role kit installer merges idempotently and preserves existing content", as
     await writeFile(join(target, "AGENTS.md"), originalEntry);
     await mkdir(join(target, ".rope", "roles"), { recursive: true });
     await writeFile(join(target, ".rope", "roles", "verifier.md"), "# Custom Verifier\n- keep custom role\n");
+    await writeFile(
+      join(target, ".rope", "config.json"),
+      JSON.stringify({ check: "true", checkScripts: [], seats: { executor: 1, verifier: 1 }, worktreeSetup: "host-managed" })
+    );
 
     const run = () =>
       spawnSync("node", [join(ROOT, "skills", "rope-init", "scripts", "install-roles.mjs"), "--target", target], {
@@ -202,6 +206,11 @@ test("role kit installer handles fresh repos and CLAUDE-only entrypoints", async
   const fresh = await mkdtemp(join(tmpdir(), "role-rope-fresh-"));
   const claudeOnly = await mkdtemp(join(tmpdir(), "role-rope-claude-"));
   try {
+    await mkdir(join(fresh, ".rope"), { recursive: true });
+    await writeFile(
+      join(fresh, ".rope", "config.json"),
+      JSON.stringify({ check: "true", checkScripts: [], seats: { executor: 1, verifier: 1 }, worktreeSetup: "host-managed" })
+    );
     const freshRun = spawnSync(
       "node",
       [join(ROOT, "skills", "rope-init", "scripts", "install-roles.mjs"), "--target", fresh],
@@ -217,6 +226,11 @@ test("role kit installer handles fresh repos and CLAUDE-only entrypoints", async
 
     const claudeBody = "# Claude Rules\n\n## Rope\n\nKeep this section.\n";
     await writeFile(join(claudeOnly, "CLAUDE.md"), claudeBody);
+    await mkdir(join(claudeOnly, ".rope"), { recursive: true });
+    await writeFile(
+      join(claudeOnly, ".rope", "config.json"),
+      JSON.stringify({ check: "true", checkScripts: [], seats: { executor: 1, verifier: 1 }, worktreeSetup: "host-managed" })
+    );
     const claudeRun = spawnSync(
       "node",
       [join(ROOT, "skills", "rope-init", "scripts", "install-roles.mjs"), "--target", claudeOnly],
