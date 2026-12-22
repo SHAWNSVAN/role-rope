@@ -1,10 +1,11 @@
 {
-  "name": "@wufei/rope",
+  "name": "role-rope",
   "version": "0.1.0",
+  "private": true,
   "description": "Lightweight repo-local coding harness skills for agentic coding tools.",
   "repository": {
     "type": "git",
-    "url": "git@github.com:WufeiHalf/rope.git"
+    "url": "git@github.com:SHAWNSVAN/role-rope.git"
   },
   "bin": {
     "rope": "./bin/rope.js"

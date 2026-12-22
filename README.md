@@ -96,12 +96,16 @@ stop lines back to the full pipeline.
 ## Install
 
 ```bash
+# private repository: use an authenticated git/HTTPS session
 # into the default agent skills directory
-npx git+https://github.com/WufeiHalf/rope.git add
+npx git+https://github.com/SHAWNSVAN/role-rope.git add
 
 # or project-local
-npx git+https://github.com/WufeiHalf/rope.git add --target ./.agents/skills
+npx git+https://github.com/SHAWNSVAN/role-rope.git add --target ./.agents/skills
 ```
+
+This private fork is derived from [WufeiHalf/rope](https://github.com/WufeiHalf/rope)
+and packages the four-role template kit into `rope-init`.
 
 Both targets receive the full skill set, including shared runtime references;
 cross-skill references resolve relative to the loaded skill, not the managed
@@ -112,8 +116,13 @@ host finds duplicate skill names, check which path it loaded before updating.
 Then, in the repo you want to manage:
 
 ```bash
-rope-init        # scaffold .rope/ (GLOSSARY, routes, adr, specs, …)
+rope-init        # scaffold .rope/ and install the default role kit
 ```
+
+`rope-init` installs `.rope/roles/{coordinator,orchestrator,executor,verifier}.md`
+and merges the role dispatch/entry block into `AGENTS.md` (or `CLAUDE.md` when
+only that file exists), preserving the `## Rope` block, existing project rules,
+and custom content; rerunning is idempotent.
 
 Optional, once per machine or model-catalog change:
 
@@ -127,7 +136,7 @@ Missing presets never block — go/verify soft-degrade and record it.
 
 | Skill | Job |
 | --- | --- |
-| `rope-init` | Scaffold `.rope/` in a target repository |
+| `rope-init` | Scaffold `.rope/` and install/merge the default four-role kit |
 | `rope-grill` | Plain-language requirement interview; decisions land in durable docs |
 | `rope-shape` | Issue package: PRD + Contract Note, slices, matrix, E2E, graph read |
 | `rope-go` | Slice dispatch + serial merge queue, investigation map, TDD at seams, one two-axis review, E2E acceptance stage |
