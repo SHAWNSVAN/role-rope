@@ -2,6 +2,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
@@ -111,8 +112,65 @@ if (!fs.existsSync(target) || !fs.statSync(target).isDirectory()) {
   process.exit(1);
 }
 
+function failureDetail(result, output) {
+  const tail = output.length > 800 ? output.slice(-800) : output;
+  const status =
+    result.status === null ? `signal ${result.signal}` : `exit ${result.status}`;
+  const error = result.error ? ` (${result.error.message})` : "";
+  return `(${status})${error}${tail ? `: ${tail}` : ""}`;
+}
+
+function verifyInit(target) {
+  const configPath = path.join(target, ".rope", "config.json");
+  if (!fs.existsSync(configPath)) {
+    return "missing .rope/config.json";
+  }
+
+  const gateScript = path.resolve(
+    scriptDir,
+    "..",
+    "..",
+    "rope-go",
+    "scripts",
+    "merge-gate.mjs"
+  );
+  const dryRun = spawnSync(process.execPath, [gateScript, "dry-run", "--repo", target], {
+    cwd: target,
+    encoding: "utf8",
+  });
+  if (dryRun.status !== 0) {
+    const output = `${dryRun.stdout ?? ""}${dryRun.stderr ?? ""}`.trim();
+    return `dry-run failed ${failureDetail(dryRun, output)}`;
+  }
+
+  let config;
+  try {
+    config = JSON.parse(fs.readFileSync(configPath, "utf8"));
+  } catch (error) {
+    return `cannot read .rope/config.json: ${error.message}`;
+  }
+  const check = spawnSync(config.check, {
+    cwd: target,
+    shell: true,
+    encoding: "utf8",
+  });
+  if (check.status !== 0) {
+    const output = `${check.stdout ?? ""}${check.stderr ?? ""}`.trim();
+    return `check command failed ${failureDetail(check, output)}`;
+  }
+  return null;
+}
+
 const { rolesDest, created, preserved } = installRoles(target);
 const { entry, status } = mergeEntry(target, renderBlock(templateBody()));
 console.log(
   `Installed role kit to ${target}: ${path.relative(target, rolesDest)} (${created} created, ${preserved} preserved); ${path.relative(target, entry)} ${status}.`
 );
+
+const failure = verifyInit(target);
+if (failure) {
+  console.log(`初始化未完成: ${failure}`);
+  process.exitCode = 1;
+} else {
+  console.log("初始化完成");
+}
