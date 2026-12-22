@@ -95,3 +95,6 @@ Missing evidence, failed gates, missing environment, unresolved contracts,
 and human gates remain explicit blockers. Report slices, commits,
 parallelism, red/green evidence or waivers, review/fix history, E2E statuses,
 held vs continuing work. Review + E2E green → hand off to `rope-finish`.
+When reporting to the human, talk ELI5 by default and go deeper only if
+asked, and keep all defensive language (caveats, limitations, risks,
+disclaimers) in the final paragraph.
