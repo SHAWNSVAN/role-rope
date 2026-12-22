@@ -61,7 +61,13 @@ Default role kit templates: [AGENTS.md](references/role-kit/AGENTS.md),
    - add or update a `## Rope` block
    - tell agents to read `.rope/GLOSSARY.md` (legacy CONTEXT until migrated),
      `.rope/routes.md`, relevant `.rope/specs/`, `.rope/adr/`, and `.rope/research/`
-7. Install the default role kit and merge its entry block:
+7. Write `.rope/config.json` before installing the role kit, derived from
+   the project inspection. Preserve the file if it already exists. Include:
+   - `check` — the project's test/check command
+   - `checkScripts` — repo-relative paths of scripts the check runs
+   - `seats` — default seat counts for the workflow roles
+   - `worktreeSetup` — how a fresh worktree becomes testable
+8. Install the default role kit and merge its entry block:
    ```bash
    node "<skill-dir>/scripts/install-roles.mjs" --target <repo-root>
    ```
@@ -72,7 +78,15 @@ Default role kit templates: [AGENTS.md](references/role-kit/AGENTS.md),
      only that file exists, inside `<!-- role-rope:start -->` /
      `<!-- role-rope:end -->`; the `## Rope` block, existing project rules,
      and custom text remain intact;
-   - repeated runs replace only the managed block, without duplicates.
+   - repeated runs replace only the managed block, without duplicates;
+   - requires `.rope/config.json`, runs the sibling merge gate's
+     `dry-run --repo <target>`, then runs the config's `check` command in the
+     target directory. Only when both exit 0 does it print `初始化完成` and exit
+     0; otherwise it prints `初始化未完成: <reason>` and exits 1, leaving
+     already-written files in place.
+   Treat an incomplete-init report as a failed setup step: fix the reported
+   config or check problem and rerun the helper; do not report initialization
+   as done.
    Apply roles by pointer to `.rope/roles/` and keep one dispatch section. If
    existing docs still describe a separate Parent/leaf dispatch flow, fold it
    into the role pointers or retire it instead of keeping two dispatch paths.
