@@ -17,7 +17,7 @@ Coordinator 对用户负责，持有目标、范围、验收、验证结论和�
 
 ## 合并前 gate
 
-- 合并前运行 rope-go skill 包里的 `merge-gate`（`skills/rope-go/scripts/merge-gate.mjs`）。五查加 handle 检查全部通过才 ff-merge；失败具名卡在哪一查，证据、配置或 manifest 缺失也具名失败。
+- 合并前在 coordinator 主检出运行 rope-go skill 包里的 `merge-gate`（`skills/rope-go/scripts/merge-gate.mjs`）的 `check`/`merge`，候选用 `--candidate <path>` 或 `--candidate-sha <sha>`。先验候选 HEAD 与待合 SHA 一致且 worktree+index 干净（含未跟踪文件；本地 excluded 的 `AGENTS.override.md` 不算），脏候选、HEAD 不符或候选路径是 main worktree 直接具名失败且不跑 check；只给 SHA 时在待合 SHA 临时建 detached worktree 跑 check 后删除。check 命令从 coordinator 侧 `.rope/config.json` 读并每次重跑；五查加 handle 与 F1（目标分支 HEAD 是待合 SHA 祖先、coordinator 主检出无 staged/unstaged 已跟踪改动，main 前进或脏即失败并提示 rebase 后重验）全部通过才 ff-merge，不生成 merge commit。失败具名卡在哪一项，候选漏接或改动 config/manifest/check 脚本由 coordinator 侧 gate 具名发现，证据、配置或 manifest 缺失也具名失败。
 - dispatch 记录（含 handle）由 Coordinator 按本角色文档写入；脚本只核对 handle 一致且席位不同，不抓取会话 handle。该机制防误用和懒改，不防有意绕行。
 
 ## 沟通

@@ -40,10 +40,22 @@ per segment:
 - `dry-run --repo <path>` validates `.rope/config.json` (and manifest if
   present) without git or checks; failure means malformed configuration or
   manifest, not branch content.
-- `check` / `merge` runs the five checks plus handle and merges only when all
-  pass; any failure stops the merge and names the failed check. A candidate
-  that omits wiring or modifies config/manifest/check scripts is named by the
-  coordinator-side gate.
+- `check` / `merge` accept `--candidate <path>` or `--candidate-sha <sha>`
+  (at least one; both require the worktree HEAD to match). They first verify
+  the candidate worktree HEAD equals the merge SHA and worktree+index are
+  clean (untracked included; locally excluded `AGENTS.override.md` ignored);
+  dirty, mismatched, or coordinator-main candidates fail without running
+  checks. With only `--candidate-sha`, gate creates a temporary detached
+  worktree at the SHA for checks and removes it afterwards.
+- The gate runs the five checks plus handle and F1 (target branch HEAD must
+  be an ancestor of the candidate, and the coordinator checkout must have no
+  staged/unstaged tracked changes). Failure stops the merge and names the
+  failed check; main advanced or dirty requires rebase and re-verification.
+  Only fast-forward merges are allowed, never a merge commit. The check
+  command comes from the coordinator-side `.rope/config.json` and runs on
+  every invocation; G3 compares each criterion's frozen `blob` against
+  `<candidateSha>:<path>`. A candidate that omits wiring or modifies
+  config/manifest/check scripts is named by the coordinator-side gate.
 - Evidence (`manifest.json`, `dispatch.json`, `verdict-<candidateSha>.md`,
   waivers) lives on the coordinator side under `.rope/issues/<slug>/`.
   Coordinator writes dispatch and verdict handles per role docs; the script

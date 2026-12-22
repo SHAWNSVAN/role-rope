@@ -84,11 +84,11 @@ When present: `.rope/GLOSSARY.md`, `routes.md`, relevant `adr/`, `research/`,
     shape. Do not write the issue package until confirm (unless they said
     "直接 shape"). Shape later projects this recap into the PRD's Contract
     Note. Shape generates the issue-level `.rope/issues/<slug>/manifest.json`
-    (criteria paths + sha256, acceptance, budget); user confirmation here or
-    on the shared understanding freezes it. Repo-level `.rope/config.json` is
-    a separate file. Changing the manifest or its criteria requires
-    re-running shape (new manifest hash): old verdicts become invalid and a
-    new dispatch record is required.
+    (criteria paths + git blob hashes (`blob`), acceptance, budget); user
+    confirmation here or on the shared understanding freezes it. Repo-level
+    `.rope/config.json` is a separate file. Changing the manifest or any
+    criteria blob requires re-running shape (new manifest hash): old verdicts
+    become invalid and a new dispatch record is required.
 12. **Done when** grilling.md's Ready checklist holds + user confirm. Else
     list blockers.
 13. Handoff shape in-session by default; cross-window paste only if the user

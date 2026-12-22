@@ -55,8 +55,8 @@ Default handoff: same-session `rope-go`.
 7. **Research record gate:** PRD cites `.rope/research/` findings or records
    `research: not-needed` + reason — neither present ⇒ return to grill.
    Write `prd.md`, `tasks.md`, `e2e.md`, and `manifest.json` per templates.
-   `manifest.json` records the judgment basis (`criteria` paths + sha256,
-   `acceptance`, `budget`) and is separate from the repo-level
+   `manifest.json` records the judgment basis (`criteria` paths + git blob
+   hashes (`blob`), `acceptance`, `budget`) and is separate from the repo-level
    `.rope/config.json` (check command, check scripts, seats, worktree setup).
    Each slice carries
    mandatory Constraint IDs, required source paths/sections, and Architecture
@@ -79,7 +79,7 @@ Default handoff: same-session `rope-go`.
     one-sentence observable bullets + failure visibility). User confirms note
     **instead of reading full PRD**. Then confirm architecture decisions +
     gates → freeze manifest → commit package. Grill confirmation freezes the
-    manifest; any later change to the manifest or its criteria requires
+    manifest; any later change to the manifest or its criteria blobs requires
     re-running shape (new manifest hash), which invalidates old verdicts and
     needs a new dispatch record.
 11. **Done when** package is committed, package readiness gate passes, every

@@ -1,11 +1,22 @@
 #!/usr/bin/env node
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, readdirSync, mkdirSync, writeFileSync } from "node:fs";
-import { isAbsolute, join, resolve, sep } from "node:path";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { isAbsolute, join, resolve } from "node:path";
 
-const CHECK_IDS = ["G1", "G2", "G3", "G4", "G5", "H1"];
+const CHECK_IDS = ["G1", "G2", "G3", "G4", "G5", "H1", "F1"];
 const HEX64 = /^[a-f0-9]{64}$/i;
+const HEX_OBJECT = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i;
 
 function isObject(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -22,6 +33,14 @@ function normalizeRelPath(value) {
   const parts = raw.split("/").filter((part) => part !== "" && part !== ".");
   if (parts.length === 0 || parts.includes("..")) return null;
   return parts.join("/");
+}
+
+function samePath(a, b) {
+  try {
+    return realpathSync(a) === realpathSync(b);
+  } catch {
+    return resolve(a) === resolve(b);
+  }
 }
 
 function readText(path) {
@@ -103,10 +122,10 @@ function validateManifest(value, expectedSlug) {
     if (!rel) {
       return { ok: false, error: `manifest.criteria[${index}].path must be a repo-relative path` };
     }
-    if (typeof item.sha256 !== "string" || !HEX64.test(item.sha256)) {
-      return { ok: false, error: `manifest.criteria[${index}].sha256 must be 64 hex characters` };
+    if (typeof item.blob !== "string" || !HEX_OBJECT.test(item.blob)) {
+      return { ok: false, error: `manifest.criteria[${index}].blob must be a 40 or 64 hex git blob hash` };
     }
-    criteria.push({ path: rel, sha256: item.sha256.toLowerCase() });
+    criteria.push({ path: rel, blob: item.blob.toLowerCase() });
   }
   if (!Array.isArray(value.acceptance)) {
     return { ok: false, error: "manifest.acceptance must be an array" };
@@ -143,6 +162,7 @@ function parseArgs(argv) {
     "--issue",
     "--coordinator",
     "--candidate",
+    "--candidate-sha",
     "--target-branch",
     "--reason",
     "--waive",
@@ -164,6 +184,9 @@ function parseArgs(argv) {
         break;
       case "--candidate":
         opts.candidate = value;
+        break;
+      case "--candidate-sha":
+        opts.candidateSha = value;
         break;
       case "--target-branch":
         opts.targetBranch = value;
@@ -320,20 +343,100 @@ function parseVerdictMetadata(text, key) {
   return match[1].trim();
 }
 
+function resolveCandidateContext(opts, coordinator) {
+  const candidatePath = opts.candidate ? resolve(opts.candidate) : null;
+  const shaArg = opts.candidateSha ? opts.candidateSha.trim().toLowerCase() : null;
+  if (!candidatePath && !shaArg) {
+    return { ok: false, error: "provide --candidate <path> or --candidate-sha <sha>" };
+  }
+  if (shaArg && !HEX_OBJECT.test(shaArg)) {
+    return {
+      ok: false,
+      error: `--candidate-sha must be a full 40 or 64 hex commit SHA: ${opts.candidateSha}`,
+    };
+  }
+  if (!candidatePath) {
+    const resolved = git(["rev-parse", "--verify", `${shaArg}^{commit}`], coordinator);
+    if (resolved.status !== 0 || !resolved.stdout) {
+      return {
+        ok: false,
+        error: `cannot resolve candidate SHA ${shaArg}: ${resolved.stderr || resolved.error || resolved.stdout}`,
+      };
+    }
+    return { ok: true, candidateSha: resolved.stdout.toLowerCase(), candidateDir: null };
+  }
+  if (samePath(candidatePath, coordinator)) {
+    return {
+      ok: false,
+      error: `candidate path is the coordinator main worktree (${candidatePath}); refusing to run gate on main`,
+    };
+  }
+  const candidateTop = git(["rev-parse", "--show-toplevel"], candidatePath);
+  if (candidateTop.status !== 0 || !candidateTop.stdout) {
+    return {
+      ok: false,
+      error: `cannot read candidate worktree ${candidatePath}: ${candidateTop.stderr || candidateTop.error || candidateTop.stdout}`,
+    };
+  }
+  const coordinatorTop = git(["rev-parse", "--show-toplevel"], coordinator);
+  if (coordinatorTop.status === 0 && samePath(candidateTop.stdout, coordinatorTop.stdout)) {
+    return {
+      ok: false,
+      error: `candidate path is the coordinator main worktree (${coordinatorTop.stdout}); refusing to run gate on main`,
+    };
+  }
+  const head = git(["rev-parse", "HEAD"], candidatePath);
+  if (head.status !== 0 || !HEX_OBJECT.test(head.stdout)) {
+    return {
+      ok: false,
+      error: `cannot read candidate HEAD: ${head.stderr || head.error || head.stdout}`,
+    };
+  }
+  const headSha = head.stdout.toLowerCase();
+  if (shaArg && headSha !== shaArg) {
+    return {
+      ok: false,
+      error: `candidate worktree HEAD ${headSha} does not match --candidate-sha ${shaArg}`,
+    };
+  }
+  const status = git(["status", "--porcelain", "--untracked-files=all"], candidatePath);
+  if (status.status !== 0) {
+    return {
+      ok: false,
+      error: `cannot read candidate worktree status: ${status.stderr || status.error}`,
+    };
+  }
+  if (status.stdout) {
+    const lines = status.stdout.split(/\r?\n/).filter(Boolean);
+    const sample = lines.slice(0, 5).join(", ");
+    return {
+      ok: false,
+      error: `candidate worktree is dirty (worktree+index including untracked): ${sample}${lines.length > 5 ? ", ..." : ""}`,
+    };
+  }
+  return { ok: true, candidateSha: headSha, candidateDir: candidatePath };
+}
+
+function cleanupTempWorktree(coordinator, dir) {
+  git(["worktree", "remove", "--force", dir], coordinator);
+  git(["worktree", "prune"], coordinator);
+  rmSync(dir, { recursive: true, force: true });
+}
+
 async function evaluate(opts, options = {}) {
   const coordinator = resolve(requireOpt(opts, "coordinator"));
-  const candidate = resolve(requireOpt(opts, "candidate"));
   const slug = requireOpt(opts, "issue");
   const issueDir = join(coordinator, ".rope", "issues", slug);
   const manifestPath = join(issueDir, "manifest.json");
   const dispatchPath = join(issueDir, "dispatch.json");
 
-  const head = git(["rev-parse", "HEAD"], candidate);
-  if (head.status !== 0 || !/^[a-f0-9]{40}$/i.test(head.stdout)) {
-    console.log(`FAIL GIT: cannot read candidate HEAD: ${head.stderr || head.error || head.stdout}`);
+  const candidateCtx = resolveCandidateContext(opts, coordinator);
+  if (!candidateCtx.ok) {
+    console.log(`FAIL CANDIDATE: ${candidateCtx.error}`);
     return { ok: false, candidateSha: null };
   }
-  const candidateSha = head.stdout.toLowerCase();
+  const candidateSha = candidateCtx.candidateSha;
+  const candidateDir = candidateCtx.candidateDir;
 
   if (opts.waivers.length > 0) {
     const written = writeWaivers(opts, issueDir, candidateSha);
@@ -404,24 +507,19 @@ async function evaluate(opts, options = {}) {
       } else {
         let failure = null;
         for (const criterion of validated.manifest.criteria) {
-          const target = resolve(candidate, criterion.path);
-          if (target !== candidate && !target.startsWith(candidate + sep)) {
-            failure = `criteria path escapes candidate worktree: ${criterion.path}`;
+          const blobResult = git(["rev-parse", `${candidateSha}:${criterion.path}`], coordinator);
+          if (blobResult.status !== 0 || !HEX_OBJECT.test(blobResult.stdout)) {
+            failure = `criteria path missing in candidate ${candidateSha}: ${criterion.path}`;
             break;
           }
-          const bytes = readBuffer(target);
-          if (bytes === null) {
-            failure = `criteria file missing in candidate: ${criterion.path}`;
-            break;
-          }
-          const actual = sha256(bytes);
-          if (actual !== criterion.sha256) {
-            failure = `criteria hash mismatch for ${criterion.path}: expected ${criterion.sha256} actual ${actual}`;
+          const actual = blobResult.stdout.toLowerCase();
+          if (actual !== criterion.blob) {
+            failure = `criteria blob mismatch for ${criterion.path}: expected ${criterion.blob} actual ${actual}`;
             break;
           }
         }
         if (failure) add("G3", false, failure);
-        else add("G3", true, `${validated.manifest.criteria.length} criteria hashes match`);
+        else add("G3", true, `${validated.manifest.criteria.length} criteria blobs match`);
       }
     }
   }
@@ -435,11 +533,11 @@ async function evaluate(opts, options = {}) {
       if (targetCommit.status !== 0) {
         add("G4", false, `cannot resolve target ref ${targetRef}: ${targetCommit.stderr || targetCommit.error}`);
       } else {
-        const mergeBase = git(["merge-base", targetCommit.stdout, candidateSha], candidate);
+        const mergeBase = git(["merge-base", targetCommit.stdout, candidateSha], coordinator);
         if (mergeBase.status !== 0 || !mergeBase.stdout) {
           add("G4", false, `cannot find merge-base between ${targetRef} and candidate: ${mergeBase.stderr || mergeBase.error}`);
         } else {
-          const diff = git(["diff", "--name-only", `${mergeBase.stdout}..${candidateSha}`], candidate);
+          const diff = git(["diff", "--name-only", `${mergeBase.stdout}..${candidateSha}`], coordinator);
           if (diff.status !== 0) {
             add("G4", false, `git diff failed: ${diff.stderr || diff.error}`);
           } else {
@@ -467,19 +565,42 @@ async function evaluate(opts, options = {}) {
     if (!config.ok) {
       add("G5", false, config.error);
     } else {
-      const run = spawnSync(config.config.check, {
-        cwd: candidate,
-        shell: true,
-        encoding: "utf8",
-      });
-      if (run.status === 0) {
-        add("G5", true, "check command exited 0");
-      } else {
-        const output = `${run.stdout ?? ""}${run.stderr ?? ""}`.trim();
-        const tail = output.length > 800 ? output.slice(-800) : output;
-        const status = run.status === null ? `signal ${run.signal}` : `exit ${run.status}`;
-        const error = run.error ? ` (${run.error.message})` : "";
-        add("G5", false, `check command failed (${status})${error}${tail ? `: ${tail}` : ""}`);
+      let tempDir = null;
+      try {
+        let runDir = candidateDir;
+        if (!runDir) {
+          const base = mkdtempSync(join(tmpdir(), "merge-gate-wt-"));
+          rmSync(base, { recursive: true, force: true });
+          tempDir = base;
+          const added = git(["worktree", "add", "--detach", base, candidateSha], coordinator);
+          if (added.status !== 0) {
+            add(
+              "G5",
+              false,
+              `cannot create temporary worktree at ${candidateSha}: ${added.stderr || added.error || added.stdout}`,
+            );
+          } else {
+            runDir = base;
+          }
+        }
+        if (runDir) {
+          const run = spawnSync(config.config.check, {
+            cwd: runDir,
+            shell: true,
+            encoding: "utf8",
+          });
+          if (run.status === 0) {
+            add("G5", true, "check command exited 0");
+          } else {
+            const output = `${run.stdout ?? ""}${run.stderr ?? ""}`.trim();
+            const tail = output.length > 800 ? output.slice(-800) : output;
+            const status = run.status === null ? `signal ${run.signal}` : `exit ${run.status}`;
+            const error = run.error ? ` (${run.error.message})` : "";
+            add("G5", false, `check command failed (${status})${error}${tail ? `: ${tail}` : ""}`);
+          }
+        }
+      } finally {
+        if (tempDir) cleanupTempWorktree(coordinator, tempDir);
       }
     }
   }
@@ -527,6 +648,37 @@ async function evaluate(opts, options = {}) {
       }
       if (failure) add("H1", false, failure);
       else add("H1", true, `verifier handle ${verdictHandle} is distinct and matches dispatch`);
+    }
+  }
+
+  {
+    const targetRef = options.targetBranch ?? "HEAD";
+    const targetCommit = git(["rev-parse", "--verify", `${targetRef}^{commit}`], coordinator);
+    if (targetCommit.status !== 0 || !HEX_OBJECT.test(targetCommit.stdout)) {
+      add("F1", false, `cannot resolve target ref ${targetRef}: ${targetCommit.stderr || targetCommit.error}`);
+    } else {
+      const ancestor = git(["merge-base", "--is-ancestor", targetCommit.stdout, candidateSha], coordinator);
+      if (ancestor.status !== 0) {
+        add(
+          "F1",
+          false,
+          `target ${targetRef} (${targetCommit.stdout}) is not an ancestor of candidate ${candidateSha}; rebase candidate onto ${targetRef} and re-verify`,
+        );
+      } else {
+        const status = git(["status", "--porcelain", "--untracked-files=no"], coordinator);
+        if (status.status !== 0) {
+          add("F1", false, `cannot read coordinator checkout status: ${status.stderr || status.error}`);
+        } else if (status.stdout) {
+          const changes = status.stdout.split(/\r?\n/).filter(Boolean).slice(0, 5).join(", ");
+          add(
+            "F1",
+            false,
+            `coordinator main checkout has staged/unstaged tracked changes: ${changes}; clean it before merging`,
+          );
+        } else {
+          add("F1", true, `target ${targetRef} is an ancestor of candidate and coordinator checkout is clean`);
+        }
+      }
     }
   }
 
