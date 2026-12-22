@@ -14,9 +14,25 @@ function sha256(data) {
 }
 
 function git(cwd, args) {
-  const result = spawnSync("git", args, { cwd, encoding: "utf8" });
+  const result = spawnSync("git", args, {
+    cwd,
+    encoding: "utf8",
+    env: {
+      ...process.env,
+      GIT_AUTHOR_NAME: "Gate Test",
+      GIT_AUTHOR_EMAIL: "gate@example.test",
+      GIT_COMMITTER_NAME: "Gate Test",
+      GIT_COMMITTER_EMAIL: "gate@example.test",
+      GIT_CONFIG_NOSYSTEM: "1",
+      GIT_CONFIG_GLOBAL: "/dev/null",
+    },
+  });
   assert.equal(result.status, 0, result.stderr || result.stdout);
   return result.stdout.trim();
+}
+
+function gitBlobSha(text) {
+  return createHash("sha1").update(`blob ${Buffer.byteLength(text)}\0${text}`).digest("hex");
 }
 
 function runGate(args) {
@@ -45,18 +61,17 @@ function makeFixture({ check = 'node -e "process.exit(0)"', handles = null } = {
 
   mkdirSync(coordinator, { recursive: true });
   git(coordinator, ["init", "-b", "main"]);
-  git(coordinator, ["config", "user.name", "Gate Test"]);
-  git(coordinator, ["config", "user.email", "gate@example.test"]);
   write(join(coordinator, ".rope", "config.json"), JSON.stringify({
     check: checkCommand,
     checkScripts: ["scripts/check.mjs"],
     seats: { executor: 1, verifier: 1 },
     worktreeSetup: "host-managed",
   }, null, 2));
-  write(join(coordinator, "docs", "criteria.md"), "# criteria\nacceptance\n");
+  const criteriaText = "# criteria\nacceptance\n";
+  write(join(coordinator, "docs", "criteria.md"), criteriaText);
   write(join(coordinator, "scripts", "check.mjs"), "process.exit(0);\n");
   write(join(coordinator, "src", "impl.js"), "export const value = 1;\n");
-  const criteriaBlob = git(coordinator, ["hash-object", "docs/criteria.md"]).toLowerCase();
+  const criteriaBlob = gitBlobSha(criteriaText);
   const manifest = {
     issue: SLUG,
     criteria: [
@@ -531,7 +546,7 @@ test("F1 blocks merge when main advanced or coordinator checkout has tracked cha
   {
     const fixture = makeFixture();
     try {
-      write(join(fixture.coordinator, "src", "impl.js"), "export const value = 9;\n");
+      write(join(fixture.coordinator, "src", "impl.js"), "export const value = 777;\n");
       git(fixture.coordinator, ["add", "src/impl.js"]);
       git(fixture.coordinator, ["commit", "-m", "main advanced"]);
       const advancedSha = git(fixture.coordinator, ["rev-parse", "main"]).toLowerCase();
@@ -546,7 +561,7 @@ test("F1 blocks merge when main advanced or coordinator checkout has tracked cha
       assert.match(result.output, /FAIL F1/);
       assert.match(result.output, /rebase/i);
       assert.equal(git(fixture.coordinator, ["rev-parse", "main"]).toLowerCase(), advancedSha);
-      assert.match(readFileSync(join(fixture.coordinator, "src", "impl.js"), "utf8"), /value = 9/);
+      assert.match(readFileSync(join(fixture.coordinator, "src", "impl.js"), "utf8"), /value = 777/);
     } finally {
       fixture.cleanup();
     }
@@ -556,7 +571,7 @@ test("F1 blocks merge when main advanced or coordinator checkout has tracked cha
     const fixture = makeFixture();
     try {
       const mainSha = git(fixture.coordinator, ["rev-parse", "main"]).toLowerCase();
-      write(join(fixture.coordinator, "src", "impl.js"), "export const value = 7;\n");
+      write(join(fixture.coordinator, "src", "impl.js"), "export const value = 888;\n");
       const result = runGate([
         "merge",
         "--coordinator", fixture.coordinator,
@@ -568,7 +583,7 @@ test("F1 blocks merge when main advanced or coordinator checkout has tracked cha
       assert.match(result.output, /FAIL F1/);
       assert.match(result.output, /staged\/unstaged/i);
       assert.equal(git(fixture.coordinator, ["rev-parse", "main"]).toLowerCase(), mainSha);
-      assert.match(readFileSync(join(fixture.coordinator, "src", "impl.js"), "utf8"), /value = 7/);
+      assert.match(readFileSync(join(fixture.coordinator, "src", "impl.js"), "utf8"), /value = 888/);
     } finally {
       fixture.cleanup();
     }
@@ -578,7 +593,7 @@ test("F1 blocks merge when main advanced or coordinator checkout has tracked cha
     const fixture = makeFixture();
     try {
       const mainSha = git(fixture.coordinator, ["rev-parse", "main"]).toLowerCase();
-      write(join(fixture.coordinator, "src", "impl.js"), "export const value = 8;\n");
+      write(join(fixture.coordinator, "src", "impl.js"), "export const value = 999;\n");
       git(fixture.coordinator, ["add", "src/impl.js"]);
       const result = runGate([
         "merge",
@@ -591,7 +606,7 @@ test("F1 blocks merge when main advanced or coordinator checkout has tracked cha
       assert.match(result.output, /FAIL F1/);
       assert.match(result.output, /staged\/unstaged/i);
       assert.equal(git(fixture.coordinator, ["rev-parse", "main"]).toLowerCase(), mainSha);
-      assert.match(readFileSync(join(fixture.coordinator, "src", "impl.js"), "utf8"), /value = 8/);
+      assert.match(readFileSync(join(fixture.coordinator, "src", "impl.js"), "utf8"), /value = 999/);
     } finally {
       fixture.cleanup();
     }
