@@ -1,0 +1,437 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+
+const GATE = new URL("../skills/rope-go/scripts/merge-gate.mjs", import.meta.url).pathname;
+const SLUG = "gate-demo";
+
+function sha256(data) {
+  return createHash("sha256").update(data).digest("hex");
+}
+
+function git(cwd, args) {
+  const result = spawnSync("git", args, { cwd, encoding: "utf8" });
+  assert.equal(result.status, 0, result.stderr || result.stdout);
+  return result.stdout.trim();
+}
+
+function runGate(args) {
+  const result = spawnSync(process.execPath, [GATE, ...args], { encoding: "utf8" });
+  return {
+    status: result.status,
+    output: `${result.stdout ?? ""}${result.stderr ?? ""}`,
+    stdout: result.stdout ?? "",
+    stderr: result.stderr ?? "",
+  };
+}
+
+function write(path, content) {
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, content);
+}
+
+function makeFixture({ check = 'node -e "process.exit(0)"', handles = null } = {}) {
+  const root = mkdtempSync(join(tmpdir(), "merge-gate-"));
+  const coordinator = join(root, "coord");
+  const candidate = join(root, "candidate");
+  const issueDir = join(coordinator, ".rope", "issues", SLUG);
+  const manifestPath = join(issueDir, "manifest.json");
+  const dispatchPath = join(issueDir, "dispatch.json");
+
+  mkdirSync(coordinator, { recursive: true });
+  write(join(coordinator, ".rope", "config.json"), JSON.stringify({
+    check,
+    checkScripts: ["scripts/check.mjs"],
+    seats: { executor: 1, verifier: 1 },
+    worktreeSetup: "host-managed",
+  }, null, 2));
+  write(join(coordinator, "docs", "criteria.md"), "# criteria\nacceptance\n");
+  write(join(coordinator, "scripts", "check.mjs"), "process.exit(0);\n");
+  write(join(coordinator, "src", "impl.js"), "export const value = 1;\n");
+  const manifest = {
+    issue: SLUG,
+    criteria: [
+      { path: "docs/criteria.md", sha256: sha256(readFileSync(join(coordinator, "docs", "criteria.md"))) },
+    ],
+    acceptance: ["merge gate passes"],
+    budget: { maxRounds: 2 },
+  };
+  write(manifestPath, JSON.stringify(manifest, null, 2));
+
+  git(coordinator, ["init", "-b", "main"]);
+  git(coordinator, ["config", "user.name", "Gate Test"]);
+  git(coordinator, ["config", "user.email", "gate@example.test"]);
+  git(coordinator, ["add", "."]);
+  git(coordinator, ["commit", "-m", "base"]);
+  git(coordinator, ["worktree", "add", "-b", "feature", candidate, "main"]);
+
+  write(join(candidate, "src", "impl.js"), "export const value = 2;\n");
+  git(candidate, ["add", "src/impl.js"]);
+  git(candidate, ["commit", "-m", "candidate change"]);
+  const candidateSha = git(candidate, ["rev-parse", "HEAD"]).toLowerCase();
+  const manifestSha = sha256(readFileSync(manifestPath));
+
+  write(dispatchPath, JSON.stringify({
+    issue: SLUG,
+    candidateSha,
+    manifestSha256: manifestSha,
+    handles: handles ?? { executor: "exec-1", orchestrator: "orch-1", verifier: "ver-1" },
+    model: "test-model",
+    seats: { executor: 1, verifier: 1 },
+    segment: "slice-1",
+  }, null, 2));
+  write(join(issueDir, `verdict-${candidateSha}.md`), [
+    `Candidate-SHA: ${candidateSha}`,
+    `Manifest-SHA256: ${manifestSha}`,
+    "Verifier-Handle: ver-1",
+    "VERDICT: PASS",
+    "",
+    "raw verifier output",
+  ].join("\n"));
+
+  return {
+    root,
+    coordinator,
+    candidate,
+    issueDir,
+    manifestPath,
+    dispatchPath,
+    candidateSha,
+    manifestSha,
+    cleanup: () => rmSync(root, { recursive: true, force: true }),
+  };
+}
+
+function checkArgs(fixture, extra = []) {
+  return [
+    "check",
+    "--coordinator", fixture.coordinator,
+    "--candidate", fixture.candidate,
+    "--issue", SLUG,
+    ...extra,
+  ];
+}
+
+test("dry-run validates config and optional manifests without git or check", () => {
+  const fixture = makeFixture({ check: 'node -e "process.exit(1)"' });
+  try {
+    const ok = runGate(["dry-run", "--repo", fixture.coordinator]);
+    assert.equal(ok.status, 0, ok.output);
+    const okIssue = runGate(["dry-run", "--repo", fixture.coordinator, "--issue", SLUG]);
+    assert.equal(okIssue.status, 0, okIssue.output);
+
+    write(join(fixture.coordinator, ".rope", "config.json"), JSON.stringify({ checkScripts: [] }));
+    const badConfig = runGate(["dry-run", "--repo", fixture.coordinator]);
+    assert.equal(badConfig.status, 1);
+    assert.match(badConfig.output, /config/i);
+
+    const badJson = makeFixture();
+    try {
+      write(join(badJson.coordinator, ".rope", "config.json"), "{not json");
+      const result = runGate(["dry-run", "--repo", badJson.coordinator]);
+      assert.equal(result.status, 1);
+      assert.match(result.output, /invalid JSON/i);
+      write(join(badJson.coordinator, ".rope", "config.json"), JSON.stringify({ check: "true" }));
+
+      const manifest = JSON.parse(readFileSync(badJson.manifestPath, "utf8"));
+      manifest.criteria[0].sha256 = "abc";
+      write(badJson.manifestPath, JSON.stringify(manifest));
+      const resultManifest = runGate(["dry-run", "--repo", badJson.coordinator, "--issue", SLUG]);
+      assert.equal(resultManifest.status, 1);
+      assert.match(resultManifest.output, /manifest/i);
+    } finally {
+      badJson.cleanup();
+    }
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test("check passes all gates and merge fast-forwards candidate into target branch", () => {
+  const fixture = makeFixture();
+  try {
+    const before = git(fixture.coordinator, ["rev-parse", "main"]);
+    const checked = runGate(checkArgs(fixture));
+    assert.equal(checked.status, 0, checked.output);
+    for (const id of ["G1", "G2", "G3", "G4", "G5", "H1"]) {
+      assert.match(checked.output, new RegExp(`PASS ${id}`));
+    }
+    assert.equal(git(fixture.coordinator, ["rev-parse", "main"]), before);
+
+    const merged = runGate([
+      "merge",
+      "--coordinator", fixture.coordinator,
+      "--candidate", fixture.candidate,
+      "--issue", SLUG,
+      "--target-branch", "main",
+    ]);
+    assert.equal(merged.status, 0, merged.output);
+    assert.equal(git(fixture.coordinator, ["rev-parse", "main"]).toLowerCase(), fixture.candidateSha);
+    assert.match(readFileSync(join(fixture.coordinator, "src", "impl.js"), "utf8"), /value = 2/);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test("forged verdict and G2/G3/G4 failures block merge without moving branch", () => {
+  {
+    const fixture = makeFixture();
+    try {
+      write(join(fixture.issueDir, `verdict-${fixture.candidateSha}.md`), "VERDICT: PASS (transcribed)\n");
+      const before = git(fixture.coordinator, ["rev-parse", "main"]);
+      const result = runGate([
+        "merge",
+        "--coordinator", fixture.coordinator,
+        "--candidate", fixture.candidate,
+        "--issue", SLUG,
+        "--target-branch", "main",
+      ]);
+      assert.equal(result.status, 1);
+      assert.match(result.output, /FAIL G1/);
+      assert.equal(git(fixture.coordinator, ["rev-parse", "main"]), before);
+    } finally {
+      fixture.cleanup();
+    }
+  }
+
+  {
+    const fixture = makeFixture();
+    try {
+      write(join(fixture.candidate, "docs", "criteria.md"), "# changed criteria\n");
+      git(fixture.candidate, ["add", "docs/criteria.md"]);
+      git(fixture.candidate, ["commit", "-m", "change criteria without manifest"]);
+      const result = runGate(checkArgs(fixture));
+      assert.equal(result.status, 1);
+      assert.match(result.output, /FAIL G3/);
+      assert.match(result.output, /criteria hash mismatch/);
+    } finally {
+      fixture.cleanup();
+    }
+  }
+
+  {
+    const fixture = makeFixture();
+    try {
+      write(fixture.manifestPath, readFileSync(fixture.manifestPath, "utf8") + "\n");
+      const result = runGate(checkArgs(fixture));
+      assert.equal(result.status, 1);
+      assert.match(result.output, /FAIL G2/);
+      assert.match(result.output, /manifest sha256 mismatch/);
+    } finally {
+      fixture.cleanup();
+    }
+  }
+
+  {
+    const fixture = makeFixture();
+    try {
+      write(join(fixture.candidate, ".rope", "config.json"), JSON.stringify({ check: "true" }));
+      git(fixture.candidate, ["add", ".rope/config.json"]);
+      git(fixture.candidate, ["commit", "-m", "touch config"]);
+      const result = runGate(checkArgs(fixture));
+      assert.equal(result.status, 1);
+      assert.match(result.output, /FAIL G4/);
+      assert.match(result.output, /\.rope\/config\.json/);
+    } finally {
+      fixture.cleanup();
+    }
+  }
+
+  {
+    const fixture = makeFixture();
+    try {
+      write(join(fixture.candidate, "scripts", "check.mjs"), "process.exit(1);\n");
+      git(fixture.candidate, ["add", "scripts/check.mjs"]);
+      git(fixture.candidate, ["commit", "-m", "touch check script"]);
+      const result = runGate(checkArgs(fixture));
+      assert.equal(result.status, 1);
+      assert.match(result.output, /FAIL G4/);
+      assert.match(result.output, /scripts\/check\.mjs/);
+    } finally {
+      fixture.cleanup();
+    }
+  }
+});
+
+test("missing config, manifest, dispatch, and verdict fail with named checks", () => {
+  {
+    const fixture = makeFixture();
+    try {
+      unlinkSync(join(fixture.coordinator, ".rope", "config.json"));
+      const result = runGate(checkArgs(fixture));
+      assert.equal(result.status, 1);
+      assert.match(result.output, /FAIL G4/);
+      assert.match(result.output, /FAIL G5/);
+      assert.match(result.output, /config\.json/);
+    } finally {
+      fixture.cleanup();
+    }
+  }
+
+  {
+    const fixture = makeFixture();
+    try {
+      unlinkSync(fixture.manifestPath);
+      const result = runGate(checkArgs(fixture));
+      assert.equal(result.status, 1);
+      assert.match(result.output, /FAIL G2/);
+      assert.match(result.output, /FAIL G3/);
+      assert.match(result.output, /missing manifest\.json/);
+    } finally {
+      fixture.cleanup();
+    }
+  }
+
+  {
+    const fixture = makeFixture();
+    try {
+      unlinkSync(fixture.dispatchPath);
+      const result = runGate(checkArgs(fixture));
+      assert.equal(result.status, 1);
+      assert.match(result.output, /FAIL G2/);
+      assert.match(result.output, /FAIL H1/);
+      assert.match(result.output, /missing dispatch\.json/);
+    } finally {
+      fixture.cleanup();
+    }
+  }
+
+  {
+    const fixture = makeFixture();
+    try {
+      unlinkSync(join(fixture.issueDir, `verdict-${fixture.candidateSha}.md`));
+      const result = runGate(checkArgs(fixture));
+      assert.equal(result.status, 1);
+      assert.match(result.output, /FAIL G1/);
+      assert.match(result.output, /FAIL H1/);
+      assert.match(result.output, /missing verdict-/);
+    } finally {
+      fixture.cleanup();
+    }
+  }
+});
+
+test("bad JSON, bad hash, check failure, and handle conflicts are named", () => {
+  {
+    const fixture = makeFixture();
+    try {
+      write(fixture.dispatchPath, "{broken");
+      const result = runGate(checkArgs(fixture));
+      assert.equal(result.status, 1);
+      assert.match(result.output, /FAIL G2/);
+      assert.match(result.output, /invalid JSON/);
+    } finally {
+      fixture.cleanup();
+    }
+  }
+
+  {
+    const fixture = makeFixture();
+    try {
+      const dispatch = JSON.parse(readFileSync(fixture.dispatchPath, "utf8"));
+      dispatch.manifestSha256 = "not-a-sha";
+      write(fixture.dispatchPath, JSON.stringify(dispatch));
+      const result = runGate(checkArgs(fixture));
+      assert.equal(result.status, 1);
+      assert.match(result.output, /FAIL G2/);
+      assert.match(result.output, /manifestSha256/);
+    } finally {
+      fixture.cleanup();
+    }
+  }
+
+  {
+    const fixture = makeFixture({ check: 'node -e "console.error(\'boom\'); process.exit(3)"' });
+    try {
+      const result = runGate(checkArgs(fixture));
+      assert.equal(result.status, 1);
+      assert.match(result.output, /FAIL G5/);
+      assert.match(result.output, /exit 3/);
+      assert.match(result.output, /boom/);
+    } finally {
+      fixture.cleanup();
+    }
+  }
+
+  {
+    const fixture = makeFixture({ handles: { executor: "ver-1", orchestrator: null, verifier: "ver-1" } });
+    try {
+      const result = runGate(checkArgs(fixture));
+      assert.equal(result.status, 1);
+      assert.match(result.output, /FAIL H1/);
+      assert.match(result.output, /equals executor handle/);
+    } finally {
+      fixture.cleanup();
+    }
+  }
+
+  {
+    const fixture = makeFixture();
+    try {
+      const verdictPath = join(fixture.issueDir, `verdict-${fixture.candidateSha}.md`);
+      write(verdictPath, readFileSync(verdictPath, "utf8").replace("Verifier-Handle: ver-1", "Verifier-Handle: ver-2"));
+      const result = runGate(checkArgs(fixture));
+      assert.equal(result.status, 1);
+      assert.match(result.output, /FAIL H1/);
+      assert.match(result.output, /does not match dispatch verifier/);
+    } finally {
+      fixture.cleanup();
+    }
+  }
+
+  {
+    const fixture = makeFixture();
+    try {
+      const verdictPath = join(fixture.issueDir, `verdict-${fixture.candidateSha}.md`);
+      write(verdictPath, readFileSync(verdictPath, "utf8").replace(/^Manifest-SHA256:.*$/m, ""));
+      const result = runGate(checkArgs(fixture));
+      assert.equal(result.status, 1);
+      assert.match(result.output, /FAIL H1/);
+      assert.match(result.output, /Manifest-SHA256/);
+    } finally {
+      fixture.cleanup();
+    }
+  }
+});
+
+test("waiver is recorded on coordinator side and counts waived check as pass", () => {
+  const fixture = makeFixture({ check: 'node -e "process.exit(1)"' });
+  try {
+    const base = runGate(checkArgs(fixture));
+    assert.equal(base.status, 1);
+    assert.match(base.output, /FAIL G5/);
+
+    const waived = runGate(checkArgs(fixture, ["--waive", "G5", "--reason", "manual check done"]));
+    assert.equal(waived.status, 0, waived.output);
+    assert.match(waived.output, /PASS G5 \(waived: manual check done\)/);
+
+    const waiverPath = join(fixture.issueDir, "waivers.json");
+    const records = JSON.parse(readFileSync(waiverPath, "utf8"));
+    assert.equal(Array.isArray(records), true);
+    assert.equal(records.length, 1);
+    assert.equal(records[0].checkId, "G5");
+    assert.equal(records[0].reason, "manual check done");
+    assert.equal(records[0].candidateSha, fixture.candidateSha);
+    assert.ok(!Number.isNaN(Date.parse(records[0].waivedAt)));
+
+    const reused = runGate(checkArgs(fixture));
+    assert.equal(reused.status, 0, reused.output);
+
+    const merged = runGate([
+      "merge",
+      "--coordinator", fixture.coordinator,
+      "--candidate", fixture.candidate,
+      "--issue", SLUG,
+      "--target-branch", "main",
+      "--waive", "G5", "--reason", "manual check done",
+    ]);
+    assert.equal(merged.status, 0, merged.output);
+    assert.equal(git(fixture.coordinator, ["rev-parse", "main"]).toLowerCase(), fixture.candidateSha);
+  } finally {
+    fixture.cleanup();
+  }
+});
