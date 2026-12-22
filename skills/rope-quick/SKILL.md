@@ -96,7 +96,12 @@ session; do not defer to rope-summary.
    + the user's decision, red/green evidence (command + outcome), doc
    updates (files or skip reasons), human leftovers (deploy/notify),
    `status: done | stopped`.
-2. Closing report: diff summary + commits, red→green evidence, doc updates,
+2. Quick is exempt from the issue-level manifest
+   (`.rope/issues/<slug>/manifest.json`, separate from repo-level
+   `.rope/config.json`): do not generate or check one. When a stop line sends
+   the task to the full pipeline, shape adds the manifest before any gate
+   applies.
+3. Closing report: diff summary + commits, red→green evidence, doc updates,
    and a **risk-focus section** — required when the diff touches
    auth/secret/schema/adapter or another risk boundary: name up to three
    specific spots in the diff most worth human review and why, not a
