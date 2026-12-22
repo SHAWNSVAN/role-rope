@@ -7,8 +7,31 @@
   prd.md
   tasks.md
   e2e.md
+  manifest.json   # frozen judgment basis (criteria hashes, acceptance, budget)
   map.md   # optional: one fact per line, path + date; shared leaf orientation
 ```
+
+## `manifest.json`
+
+Per-issue judgment basis, generated at shape and frozen once grill confirms
+the package. Repo-level `.rope/config.json` holds check command, check
+scripts, seats, and worktree setup; keep the two separate. Issue-level
+manifest:
+
+```json
+{
+  "issue": "<slug>",
+  "criteria": [{ "path": "<repo-relative>", "sha256": "<64 hex>" }],
+  "acceptance": ["<observable acceptance item>"],
+  "budget": { "maxRounds": 2 }
+}
+```
+
+Required fields: non-empty `issue`, `criteria` array (each entry has `path` and
+`sha256` of the file bytes), `acceptance` array, `budget` object. Manifest
+hash is the sha256 of the manifest file bytes. Changing the manifest or a
+criteria file requires re-running shape to produce a new manifest hash; the
+old verdict is then invalid and a new dispatch record is required.
 
 ## `prd.md`
 
@@ -176,6 +199,10 @@ public seam used, ownership/dependency direction preserved. The implementer
 records it after reading sources and before writing code, and returns it as
 evidence; `none` requires the checked non-applicability reason. It is not a
 second approval round. See [package readiness](architecture-continuity.md#package-readiness-gate).
+
+`manifest.json` is frozen after grill confirmation. Edits to the manifest or
+its criteria files after freeze follow the re-shape path: new manifest hash,
+invalid old verdict, new dispatch record.
 
 `Verification` granularity: default is **focused** — the seam
 tests and guards the slice can affect, seconds not minutes. The full
