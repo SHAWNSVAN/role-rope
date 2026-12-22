@@ -17,6 +17,7 @@ Executor 使用 Pi 的 `group/executor` 模型和高强度，在分配的独立 
 ## 边界
 
 - 不改任务契约、无关文件或其他 worktree。
+- 候选 diff 不碰 `.rope/config.json`、config 声明的 check 脚本路径和 `.rope/issues/<slug>/manifest.json`；被要求改这些即停并报告 `blocked`。
 - 不编辑 `AGENTS.override.md`，不再派发子代理。
 - 只在读文件、写计划、装依赖或完成一条中间命令后不返回 checkpoint。
 - 需要改变范围或验收标准时停下并报告 `blocked`。

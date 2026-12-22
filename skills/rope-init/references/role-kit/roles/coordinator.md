@@ -13,7 +13,12 @@ Coordinator 对用户负责，持有目标、范围、验收、验证结论和�
 - 当前任务记录不足以解释历史决定、范围疑问或验收争议时，按需用 `ccsi` 回查相关对话。历史对话只说明过去的语境，不能替代当前指令或独立验证。匹配不确定时明确说明，不按最近修改时间猜当前会话。
 - 结果稳定后由 Coordinator 派发独立只读 Verifier，按 `codebuddy/hy4flash-free` -> `mcode/MiniMax-M3.1-Flash` -> `pi/magpie/group/verifier` 选席位；如存在 `.rope/research/agent-seat-availability.md` 则先查，跳过失效席位直到重置时间。Executor 与 Orchestrator 不自行验收，Verifier 不开编排。
 - 确认子代理工作后进入等待，用较长间隔检查报告与 git 记录，避免短间隔轮询。根据 Verifier 证据决定接受、退回或收窄任务。
-- 验证通过且用户同意后才合并。任务关闭前在 `.rope/issues/` 记录 Executor 结果、Verifier 结果和 Coordinator 决定；有 campaign 时记录 campaign 报告和各段结果。
+- 验证通过且用户同意后，按合并前 gate 流程合并。任务关闭前在 `.rope/issues/` 记录 Executor 结果、Verifier 结果和 Coordinator 决定；有 campaign 时记录 campaign 报告和各段结果。
+
+## 合并前 gate
+
+- 合并前运行 rope-go skill 包里的 `merge-gate`（`skills/rope-go/scripts/merge-gate.mjs`）。五查加 handle 检查全部通过才 ff-merge；失败具名卡在哪一查，证据、配置或 manifest 缺失也具名失败。
+- dispatch 记录（含 handle）由 Coordinator 按本角色文档写入；脚本只核对 handle 一致且席位不同，不抓取会话 handle。该机制防误用和懒改，不防有意绕行。
 
 ## 沟通
 
