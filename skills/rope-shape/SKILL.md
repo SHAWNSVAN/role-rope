@@ -54,7 +54,11 @@ Default handoff: same-session `rope-go`.
    write full files.
 7. **Research record gate:** PRD cites `.rope/research/` findings or records
    `research: not-needed` + reason — neither present ⇒ return to grill.
-   Write `prd.md`, `tasks.md`, and `e2e.md` per templates. Each slice carries
+   Write `prd.md`, `tasks.md`, `e2e.md`, and `manifest.json` per templates.
+   `manifest.json` records the judgment basis (`criteria` paths + sha256,
+   `acceptance`, `budget`) and is separate from the repo-level
+   `.rope/config.json` (check command, check scripts, seats, worktree setup).
+   Each slice carries
    mandatory Constraint IDs, required source paths/sections, and Architecture
    landing evidence; Testing Decisions declares architecture guards and
    exception paths. Apply package readiness gate before handoff. Slicing hard
@@ -74,7 +78,10 @@ Default handoff: same-session `rope-go`.
 10. **Contract Note gate:** output `## Contract Note` from prd.md (3–5
     one-sentence observable bullets + failure visibility). User confirms note
     **instead of reading full PRD**. Then confirm architecture decisions +
-    gates → commit package.
+    gates → freeze manifest → commit package. Grill confirmation freezes the
+    manifest; any later change to the manifest or its criteria requires
+    re-running shape (new manifest hash), which invalidates old verdicts and
+    needs a new dispatch record.
 11. **Done when** package is committed, package readiness gate passes, every
     applicable impact entry has resolved disposition, and gates are decided.
     Recorded blockers are not ready for execution. Handoff go in-session
