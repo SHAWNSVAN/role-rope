@@ -48,9 +48,11 @@ Rules:
 
 ## Merge queue (worktree mode)
 
-The parent runs this queue. Landed branches merge **serially, one at a
-time**, in landing order, and the parent never merges while a leaf is running
-that could touch the same paths.
+The parent runs this queue for landing slice branches inside the campaign
+candidate. Campaign-level merge into main is Coordinator's `merge-gate` call
+below, not a per-segment merge; the parent never merges into main. Landed
+branches merge **serially, one at a time**, in landing order, and the parent
+never merges while a leaf is running that could touch the same paths.
 
 1. Merge one branch; conflict → re-dispatch **one** implementer leaf with
    both branch names and conflicting paths, resolving **on the unmerged
@@ -68,6 +70,26 @@ that could touch the same paths.
    not this ordinary slice path. **Flake discipline:** a failure under
    parallel load → rerun only the failing tests to classify the flake; a
    full clean rerun needs a recorded reason.
+
+## Merge gate (coordinator side)
+
+Coordinator runs `skills/rope-go/scripts/merge-gate.mjs` once before merging
+the campaign candidate branch into main, not per segment.
+
+- `dry-run --repo <path>` validates `.rope/config.json` (and the issue
+  manifest when present) without git or checks. Failure means malformed
+  config/manifest, not branch behavior.
+- `check` / `merge` runs the five checks plus handle and fast-forwards only
+  on all-pass; any failure stops and names the failed check. Candidate
+  branches that omit wiring or change config/manifest/check scripts are named
+  by this coordinator-side gate.
+- `manifest.json`, `dispatch.json`, `verdict-<candidateSha>.md` and
+  `waivers.json` live on the coordinator side under `.rope/issues/<slug>/`.
+  Coordinator writes dispatch/verdict handles per role docs; the script only
+  checks handle consistency and distinct seats, never captures session
+  handles or claims to prevent deliberate bypass.
+- `--waive <check-id> --reason <text>` records the waiver in `waivers.json`;
+  the waived check still prints and counts as passed.
 
 ## Worktree setup (repo contract, in `routes.md`)
 
@@ -241,11 +263,11 @@ On each landing, reconcile mechanically — a table check, not a review:
 | Evidence item (id) | Required by (matrix row / Constraint ID) | Returned output/path | verdict |
 | --- | --- | --- | --- |
 | S2-E1 crash-after-rename | B4 | pasted pytest output | ok |
-| S2-E2 concurrent get-or-create | B5 | (missing) | BOUNCE |
+| S2-E2 concurrent get-or-create | B5 | (missing) | bounce |
 | S2-A1 source reading + pre-edit landing | D1 | work log path | ok |
 ```
 
-- Any `BOUNCE` row → re-dispatch leaf with missing item IDs; nothing else reopens.
+- Any `bounce` row → re-dispatch leaf with missing item IDs; nothing else reopens.
 - Architecture evidence is declared at shape: source sections read, pre-edit landing
   record, applicable IDs checked, affected guards/exception deltas. Missing items bounce;
   conflicts hold the affected landing for resolution. See architecture-gates.
@@ -410,7 +432,7 @@ Journey brief (~40 lines, same budget discipline as slice briefs):
 
 ```md
 # E2E Journey <id> — <issue slug>
-Issue/base commit; stack already running (entrypoints given) — NEVER
+Issue/base commit; stack already running (entrypoints given) — never
 restart/rebuild services; readiness problems are blocker reports.
 Items: <E#> <mechanism> — pass criteria each.
 Entrypoint (project-declared): <URL / CLI / real channel>.

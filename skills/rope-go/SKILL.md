@@ -7,12 +7,7 @@ description: Executes a .rope issue package — TDD slices, architecture inherit
 
 Parent Orchestrator for one `.rope/issues/<slug>/` package: dispatch ready
 slices to leaf workers, land branches serially, then run one two-axis
-review and one E2E acceptance stage. Leaves never spawn leaves; parent
-never bulk-loads leaf noise into its own context.
-
-**Parent writes no code:** all product/test edits ride implementer briefs.
-The correction path is rewrite-brief + re-dispatch; parent self-editing
-violates boundaries and bloats context.
+review and one E2E acceptance stage.
 
 Execution rules, briefs, test scope, and fault manual: [references/execution-rules.md](references/execution-rules.md).
 Implementer reading, not parent startup reading: [references/tdd.md](references/tdd.md).
@@ -35,6 +30,24 @@ Architecture constraints, guard/exception evidence, and merge gates: [references
    package before worktree dispatch.
 4. Report initial ready count, maximum graph width, planned parallelism,
    and serialization reasons.
+
+## Merge gate
+
+Coordinator runs `skills/rope-go/scripts/merge-gate.mjs` before the
+campaign-level merge into main, once for the candidate branch rather than
+per segment:
+
+- `dry-run --repo <path>` validates `.rope/config.json` (and manifest if
+  present) without git or checks; failure means malformed configuration or
+  manifest, not branch content.
+- `check` / `merge` runs the five checks plus handle and merges only when all
+  pass; any failure stops the merge and names the failed check. A candidate
+  that omits wiring or modifies config/manifest/check scripts is named by the
+  coordinator-side gate.
+- Evidence (`manifest.json`, `dispatch.json`, `verdict-<candidateSha>.md`,
+  waivers) lives on the coordinator side under `.rope/issues/<slug>/`.
+  Coordinator writes dispatch and verdict handles per role docs; the script
+  checks only consistency and distinct seats, not handle authenticity.
 
 ## Slice loop
 
@@ -95,6 +108,3 @@ Missing evidence, failed gates, missing environment, unresolved contracts,
 and human gates remain explicit blockers. Report slices, commits,
 parallelism, red/green evidence or waivers, review/fix history, E2E statuses,
 held vs continuing work. Review + E2E green → hand off to `rope-finish`.
-When reporting to the human, talk ELI5 by default and go deeper only if
-asked, and keep all defensive language (caveats, limitations, risks,
-disclaimers) in the final paragraph.
