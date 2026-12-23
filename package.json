@@ -14,7 +14,7 @@
     "bin/",
     "skills/"
   ],
-  "license": "UNLICENSED",
+  "license": "SEE LICENSE IN LICENSE",
   "scripts": {
     "test": "node --test tests/smoke.test.mjs tests/rope-init-config.test.mjs",
     "test:gate": "node --test tests/merge-gate.test.mjs",
