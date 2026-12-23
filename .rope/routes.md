@@ -28,8 +28,7 @@ evidence-based.
   在 fresh worktree 里直接可跑，无需安装。叶子在 fresh worktree 的验证 = 该切片
   的聚焦测试（通常是 `node --test tests/<file>.test.mjs`）加结构检查。
 - Test tiers: quick: `node --test tests/*.test.mjs`（~0.1s，3 用例，2026-09-23 实测）；
-  full 未单独定义 —— 本仓无更大型套件，quick 即全部。派生于 shape 2026-09-11
-  （routes Test roots 改为 `tests/`；2026-09-23 内核测试随 ADR 0016 退役删除）。
+  full 未单独定义 —— 本仓无更大型套件，quick 即全部。
 - Test policy: fast-iteration — 本仓没有"freeze 必须全量"的要求；go 按影响选测，
   冻结点只跑声明的 freeze 检查。本仓全部套件即 quick，故实跌上等价。
 
