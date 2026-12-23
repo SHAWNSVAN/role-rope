@@ -82,3 +82,29 @@ Before shaping or implementing work:
 - 完成代码变更后，若沉淀出可复用架构规则、adapter contract、配置契约、部署约束或踩坑修复，更新最小相关 `.rope/specs/` / `.rope/adr/` / `.rope/research/` 后再收尾。
 - Track local work under `.rope/issues/` unless the user says otherwise.
 ```
+
+## `docs/HANDOFF.md` (optional)
+
+Use only when the project wants a take-over snapshot. Keep three sections
+(接手视角、基线与待办), at most 4096 UTF-8 bytes, no closed/verification
+history or archive files; delete closed records (Git keeps them) and keep only
+pointers to `.rope/specs/` and `.rope/adr/`. Follow the handoff rule in
+`rope-clear`'s [current documents](../../rope-clear/references/current-docs.md#handoff-documents-if-present).
+
+```md
+# HANDOFF
+
+核验日期：<YYYY-MM-DD>
+
+## 接手先看
+
+- 先读 `<entry docs>`；长期决策见 `.rope/specs/` 与 `.rope/adr/`。
+
+## 当前基线
+
+- <baseline rows>
+
+## 当前待办
+
+- <open items>
+```

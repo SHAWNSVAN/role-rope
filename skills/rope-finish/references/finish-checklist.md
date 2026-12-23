@@ -15,6 +15,14 @@
   - `blocked_on_user`
   - `not_run_with_reason`
 - Terminal statuses are about **recorded outcomes** (with evidence); finish does not re-run validation that go/verify already recorded as green.
+- If `docs/HANDOFF.md` exists, it passes the handoff refresh check below.
+
+## Handoff Refresh (when `docs/HANDOFF.md` exists)
+
+- Refresh take-over orientation, current baseline, and current todos per [current documents](../../rope-clear/references/current-docs.md#handoff-documents-if-present).
+- Delete closed records and verification history instead of archiving; Git keeps them (`git log -p -- docs/HANDOFF.md`).
+- Move durable decisions to `.rope/specs/` or `.rope/adr/`; HANDOFF keeps only navigation pointers.
+- Verify `wc -c docs/HANDOFF.md` <=4096 bytes, the three required sections, resolving links, and no handoff archive files.
 
 ## Architecture Documentation Closure
 
@@ -51,5 +59,6 @@ Read the Architecture Impact and Constraint Bundle from `prd.md`.
 - Commits:
 - Remaining gates:
 - Docs updated:
+- Handoff: updated | absent
 - Architecture documentation outcome: updated-existing | added-new | no-new-decision | exception-recorded
 ```

@@ -9,6 +9,8 @@ disable-model-invocation: true
 Set up `.rope/` as a repo-local agent knowledge layer.
 
 For output templates, read [references/templates.md](references/templates.md).
+The same reference includes an optional `docs/HANDOFF.md` template; offer it
+only when the project wants a take-over handoff.
 Default role kit templates: [AGENTS.md](references/role-kit/AGENTS.md),
 [coordinator.md](references/role-kit/roles/coordinator.md),
 [orchestrator.md](references/role-kit/roles/orchestrator.md),

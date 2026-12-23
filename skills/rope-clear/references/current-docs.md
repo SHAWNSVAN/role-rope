@@ -43,6 +43,22 @@ and historical evidence serve different readers; keep their boundaries explicit.
   Installed copies are deployment outputs, not extra canonical sources; report
   discrepancies and leave installation changes to an authorized update.
 
+## Handoff documents (if present)
+
+Some repos keep one `docs/HANDOFF.md` as a take-over snapshot. Enforce:
+
+- Only three sections: take-over orientation, current baseline, current todos
+  (for example Chinese headings `接手先看`, `当前基线`, `当前待办`); title and
+  verification date are allowed.
+- UTF-8 size at most 4096 bytes (roughly 1k+ Chinese characters).
+- No closed records, verification history, or handoff archive files; delete
+  completed records. Git keeps them: retrieve with
+  `git log -p -- docs/HANDOFF.md`. Conversation search tools do not index Git.
+- Durable decisions belong in `.rope/specs/` or `.rope/adr/`; HANDOFF keeps
+  only navigation pointers (`.rope/routes.md`, `.rope/specs/index.md`).
+- Verify with `wc -c docs/HANDOFF.md` (<=4096), required headings present,
+  links resolve, and no handoff archive file exists.
+
 ## Project language
 
 The sole Rope glossary is `.rope/GLOSSARY.md`, inside `.rope/`, not at the
