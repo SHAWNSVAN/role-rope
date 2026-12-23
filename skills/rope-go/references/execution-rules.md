@@ -39,9 +39,11 @@ Rules:
 - **Worktree mode** — host can isolate a spawn in a git worktree (pi
   subagents: `isolation: "worktree"`; Claude Code: agent `--worktree`; a
   hand-made worktree works too). Slice-ready: ready = seam-required blockers **merged**;
-  dispatch into a fresh worktree from the latest merged HEAD. Overlapping
-  slices may run concurrently — overlap surfaces in the merge queue.
-- **Shared mode** — waves; same-wave parallelism needs disjoint owned
+  dispatch into a fresh worktree from the latest merged HEAD. Same-wave
+  slices must have disjoint owned files in every mode; overlap is a
+  `file-overlap` edge and serial wave. Worktree isolation removes index
+  contention, not merge-conflict cost.
+- **Shared mode** — waves; same-wave slices also require disjoint owned
   files; parallel leaves must not commit simultaneously (index contention):
   the parent collects commits serially in landing order, or leaves stop at
   green + diff and the parent commits.
@@ -58,9 +60,11 @@ never merges while a leaf is running that could touch the same paths.
    both branch names and conflicting paths, resolving **on the unmerged
    branch** (merge/rebase the landed sibling — the unmerged slice's brief
    and commits carry its intent); its fix rejoins the queue.
-   When tasks.md records methodology-order preferences, order
-   the queue by them when convenient — they never gate dispatch, only
-   landing order.
+   **Land in completion order** (branches ready to merge first land first),
+   not slice number or dispatch order; waiting for slice order lengthens the
+   queue and increases rebase/re-verify churn. When tasks.md records
+   methodology-order preferences, use them as tie-breakers when convenient —
+   they never gate dispatch or override completed readiness.
 2. After each merge: update `map.md` from leaf summaries, re-check the
    ready set, dispatch newly-ready slices.
 3. No per-merge test ritual — leaves ran TDD; downstream worktrees

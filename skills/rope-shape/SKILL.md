@@ -66,8 +66,13 @@ Default handoff: same-session `rope-go`.
    and [architecture-continuity.md](references/architecture-continuity.md).
 8. **Graph, granularity quiz, and execution choice:** derive waves (levels)
    and rivers (clusters) from `Blocked by` edges; show ready count, level
-   widths, and longest gating chain. **Narrow is default:** window is a ceiling,
-   not sizing target; file-disjoint slices run parallel. Quiz granularity in
+   widths, longest gating chain, and per-wave slice weight (owned files +
+   estimated diff/test scope). **Narrow is default:** window is a ceiling,
+   not sizing target; goal is **even granularity** — split large slices
+   further until same-wave slices have similar execution weight, so one
+   oversized slice does not dominate parallel makespan. **Same-wave owned
+   files must be disjoint in every mode:** list each slice's owned files;
+   overlaps become a `file-overlap` edge and serial wave. Quiz granularity in
    same message (coarse/fine, edge labels real). Then ask execution choice:
    ≥2 rivers ⇒ offer split or parallel; 1 chain ⇒ confirm wave order and go.
    Requirements-bending re-cuts return to grill.
