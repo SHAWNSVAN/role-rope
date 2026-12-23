@@ -33,7 +33,7 @@ Architecture constraints, guard/exception evidence, and merge gates: [references
 
 ## Merge gate
 
-Coordinator runs `rope-go/scripts/merge-gate.mjs` before the
+Coordinator runs `skills/rope-go/scripts/merge-gate.mjs` before the
 campaign-level merge into main, once for the candidate branch rather than
 per segment:
 
