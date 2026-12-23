@@ -72,6 +72,16 @@ it is a merge-order preference at best.
   make a multi-slice issue; recommend `rope-quick` — a one-window change pays more in orchestration than it earns.
 - **Upper bound:** one slice ≈ one fresh context window (default ~400 diff
   lines / ~4 owned files); exceeded ⇒ re-cut on the spot.
+- **Even granularity (parallel makespan):** split large slices further until
+  same-wave slices have similar execution weight (owned files, estimated
+  diff, and test/verification scope), not merely under the cap. If one slice
+  is near the cap or clearly heavier than peers (e.g. >2× median owned
+  files/diff estimate), split it or move it to a serial wave; never split
+  below the lower bound/independent demo path.
+- **Owned files declaration (mandatory):** every slice lists explicit owned
+  files; same-wave overlaps are a `file-overlap` edge and serial wave in
+  both worktree and shared modes (worktree isolation removes index
+  contention, not merge-conflict cost).
 - **Narrow-first default:** the fresh-window upper bound is a
   re-cut ceiling, not a sizing target — cut the smallest independently
   verifiable behavior with its own demo path; more, thinner slices beat
@@ -104,8 +114,10 @@ Blocked by along the chain; prefer green batches.
 
 Read the slice graph from `Blocked by` edges — never guess it.
 
-- **Frontier** — slices with no unresolved blockers. Frontier slices whose
-  owned files do not overlap run concurrently.
+- **Frontier** — slices with no unresolved blockers. Same-wave slices must
+  declare disjoint owned files in every execution mode and run concurrently;
+  overlapping owned files become a `file-overlap` edge and force a serial
+  wave.
 - **Wave** — one topological level of the graph; wave N+1 starts as wave N
   clears.
 - **River** — a slice cluster with no edge, direct or transitive, to the rest

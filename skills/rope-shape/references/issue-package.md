@@ -173,8 +173,8 @@ chain of n levels is n sequential rounds whatever the window is.>
 - Demo path: <the behavior you can demo when this slice lands — never a layer name>
 - Blocked by: none | Slice N, … (<each edge labeled: file-overlap | seam-required | methodology-order>)
 - Scope: <path/area bounds; disjoint from sibling slices when parallel>
-- Owned files: <explicit files this slice owns; unique within a shared-mode wave — in recorded worktree mode overlap is legal and expressed by a file-overlap edge>
-- Size cap: <default ~400 diff lines or ~4 owned files; exceeded ⇒ split>
+- Owned files: <mandatory explicit files this slice owns; same-wave sets must be disjoint in every mode; overlap ⇒ file-overlap edge/serial wave>
+- Size cap: <default ~400 diff lines or ~4 owned files; exceeded ⇒ split; split large slices until same-wave slices have similar execution weight>
 - Matrix rows:
 - Constraint IDs: <mandatory: applicable global + slice IDs; or none — checked non-applicability reason>
 - Required reading: <mandatory: effective source paths + section headings for those IDs, including status/scope context; or none — reason>
@@ -195,7 +195,9 @@ chain of n levels is n sequential rounds whatever the window is.>
 ```
 
 Size cap is universal (fresh-context fit); slices that cannot fit are re-cut
-at shape, never shipped oversized.
+at shape, never shipped oversized. Granularity is even across each wave:
+split a large slice until concurrent slices have similar execution weight;
+do not split below an independently verifiable demo path.
 
 An Architecture landing is at most three lines: existing responsibility reused,
 public seam used, ownership/dependency direction preserved. The implementer
