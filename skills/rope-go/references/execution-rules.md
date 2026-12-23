@@ -80,6 +80,16 @@ never merges while a leaf is running that could touch the same paths.
 Coordinator runs `rope-go/scripts/merge-gate.mjs` once before merging
 the campaign candidate branch into main, not per segment.
 
+**Verify-on-deck scheduling:** serialize final verification with landing.
+Start a candidate's final verification only when it is next in the
+ready-to-merge queue and merge authorization is in hand; rebase it onto the
+current target HEAD first, verify that exact SHA once, and merge immediately on
+PASS before starting final verification for another candidate. Do not pre-verify
+candidates waiting behind the queue — target movement during the wait
+invalidates their verdict under F1. Keep one ready queue ordered by completion,
+and record queue wait, rebase, and re-verify counts in the issue record while
+partial verdict reuse remains unadopted.
+
 - `dry-run --repo <path>` validates `.rope/config.json` (and the issue
   manifest when present) without git or checks. Failure means malformed
   config/manifest, not branch behavior.
