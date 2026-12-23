@@ -78,6 +78,8 @@ round unless state changed after it.
    - update `.rope/research/` for external facts
    - update `.rope/GLOSSARY.md` for stable project terms
    - update `.rope/adr/` for hard-to-reverse decisions
+   - if `docs/HANDOFF.md` exists, refresh it per the handoff rule in
+     [current documents](../rope-clear/references/current-docs.md#handoff-documents-if-present)
 8. Commit final doc updates if any were made.
 9. Report final status, terminal documentation outcome, and remaining blocked/user-only validation, if any.
 

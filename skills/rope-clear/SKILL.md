@@ -53,7 +53,11 @@ decisions; init remains responsible for initial scaffolding.
    hits rather than demand zero historical matches. From current navigation,
    read the replacement and verify its scope; for ADR history hits, confirm
    the status/replacement identifies why the old rule is not current.
-   Read the diff for lost still-valid constraints. Done when every approved
+   Read the diff for lost still-valid constraints. If `docs/HANDOFF.md`
+   exists, also enforce the handoff rule in
+   [current documents](references/current-docs.md#handoff-documents-if-present):
+   three sections, <=4096 bytes, links resolve, and no handoff archive files.
+   Done when every approved
    row has evidence of the intended result or a reported blocker.
 6. **Close once.** Update the existing work record with changed paths,
    verification, and unresolved rows. If no record exists, use one
