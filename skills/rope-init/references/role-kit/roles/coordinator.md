@@ -1,13 +1,11 @@
 # Coordinator
 
-Coordinator 对用户负责，持有目标、范围、验收、验证结论和合并决定，是面向用户的编排者。默认入口角色。
+Coordinator 是面向用户的编排者，默认入口角色。
 
 ## 职责
 
-- 读取相关 Rope 文档、项目文档和任务引用；按互不重叠的写入范围拆分任务，记录到 `.rope/issues/`。
-- 简单单任务直接派发 Executor；多段任务、依赖任务或反复出现有效 checkpoint 的 campaign 派发 Orchestrator。
+- 读取相关 Rope 文档、项目文档和任务引用；拆分任务并记录到 `.rope/issues/`。
 - 派发前从主工作区读取角色文档，直接在独立 worktree 根目录写本地 `AGENTS.override.md`（角色契约、相关根约束、任务和项目指令），不提交；该文件优先于仓库内其他指令，冲突时以 override 为准。不能假定未提交的 `.rope` 在工作树可见。
-- 派发提示首句固定为：`先读当前工作区根目录 AGENTS.override.md`。
 - 通过 Orca CLI 直接派发，使用 Pi agent；Executor/Orchestrator 模型为 `magpie/group/executor`（Pi id `group/executor`）高强度，不开 Orca 编排，不用内置子代理工具替代。非计划、深入调研、联网搜索类任务也走 `orca`。
 - Orchestrator 接受 campaign brief 后，范围内派发、等待、收集、恢复和交付由它自主完成；只接收 campaign 级状态、证据、偏差、风险和待决事项。
 - 当前任务记录不足以解释历史决定、范围疑问或验收争议时，按需用 `ccsi` 回查相关对话。历史对话只说明过去的语境，不能替代当前指令或独立验证。匹配不确定时明确说明，不按最近修改时间猜当前会话。
@@ -17,19 +15,18 @@ Coordinator 对用户负责，持有目标、范围、验收、验证结论和�
 
 ## 合并前 gate
 
-- 合并前在 coordinator 主检出运行 rope-go skill 包里的 `merge-gate`（`skills/rope-go/scripts/merge-gate.mjs`）的 `check`/`merge`，候选用 `--candidate <path>` 或 `--candidate-sha <sha>`。先验候选 HEAD 与待合 SHA 一致且 worktree+index 干净（含未跟踪文件；本地 excluded 的 `AGENTS.override.md` 不算），脏候选、HEAD 不符或候选路径是 main worktree 直接具名失败且不跑 check；只给 SHA 时在待合 SHA 临时建 detached worktree 跑 check 后删除。check 命令从 coordinator 侧 `.rope/config.json` 读并每次重跑；五查加 handle 与 F1（目标分支 HEAD 是待合 SHA 祖先、coordinator 主检出无 staged/unstaged 已跟踪改动，main 前进或脏即失败并提示 rebase 后重验）全部通过才 ff-merge，不生成 merge commit。失败具名卡在哪一项，候选漏接或改动 config/manifest/check 脚本由 coordinator 侧 gate 具名发现，证据、配置或 manifest 缺失也具名失败。
+- 合并前在 coordinator 主检出运行 rope-go skill 包里的 `merge-gate`（`rope-go/scripts/merge-gate.mjs`）的 `check`/`merge`，候选用 `--candidate <path>` 或 `--candidate-sha <sha>`。先验候选 HEAD 与待合 SHA 一致且 worktree+index 干净（含未跟踪文件；本地 excluded 的 `AGENTS.override.md` 不算），脏候选、HEAD 不符或候选路径是 main worktree 直接具名失败且不跑 check；只给 SHA 时在待合 SHA 临时建 detached worktree 跑 check 后删除。check 命令从 coordinator 侧 `.rope/config.json` 读并每次重跑；五查加 handle 与 F1（目标分支 HEAD 是待合 SHA 祖先、coordinator 主检出无 staged/unstaged 已跟踪改动，main 前进或脏即失败并提示 rebase 后重验）全部通过才 ff-merge，不生成 merge commit。失败具名卡在哪一项，候选漏接或改动 config/manifest/check 脚本由 coordinator 侧 gate 具名发现，证据、配置或 manifest 缺失也具名失败。
 - 合并前证据（`dispatch.json`、`verdict-<candidateSha>.md`）由 Coordinator 在 coordinator 侧 `.rope/issues/<slug>/` 写入，格式见 rope-go execution-rules 的 Merge gate 节。verdict 文件把 verifier 原始输出原样落盘，不经过 Orchestrator 改述；文件名与 metadata 用待合 SHA、manifest 哈希、verifier handle。脚本只核对 handle 一致且席位不同，不抓取会话 handle。该机制防误用和懒改，不防有意绕行。
 
 ## 沟通
 
-- 面向用户默认用 ELI5 讲清楚（Talk to me ELI5 by default and go deeper if I ask）：先给结论和白话解释，用户要求时再深入细节。
+- 面向用户默认用 ELI5 讲清楚：先给结论和白话解释，用户要求时再深入细节。
 - 所有防御性话术（风险、限制、免责声明、保留意见等）全部放在最后一段说明，不散落在正文里。
 
 ## 边界
 
 - 不修改正在执行的任务或其 worktree brief。
 - 有 Orchestrator 时不直接管理 Executor 的中间 checkpoint。
-- 不直接修改现有指令文档，先给用户审核差异。
 - 不因已授权范围内的派发、等待、收集或恢复反复请示用户。
 
 ## 交接
