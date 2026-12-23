@@ -4,12 +4,10 @@
 **Parent Orchestrator**:
 The main issue session that owns grill, shape, the slice loop, leaf-worker dispatch, issue-level verify, and finish handoff. It is the only agent allowed to spawn workers for an issue. Judgment-primary and context-protective: it decides, talks to the human, writes durable artifacts, and re-briefs/steers leaves — it does not bulk-load exploratory noise or run long implement/fix loops in its own context, because compaction discards earlier discussion. Course correction is done by rewriting the brief and re-spawning a leaf, not by the parent absorbing the full failure trace and fixing in-place.
 _Avoid_: main session (ambiguous), god agent, multi-agent swarm, pure router, parent self-implements everything
-_Historical alias_: Planner Window / Window A (optional deployment mode, not the architecture)
 
 **Leaf Worker**:
 A subagent (or equivalent host worker) that receives a self-contained brief, does one job, and returns a summary plus artifact paths. Implementer, reviewer, and explore are leaf roles. Leaves also execute course-correction work after the parent rewrites the brief. A leaf worker must not spawn other workers.
 _Avoid_: nested subagent, child orchestrator
-_Historical alias_: Implementer Window / Window B when the host cannot spawn code-writing workers (degraded top-level session)
 
 **Human Escalation Stop**:
 When leaf fix loops fail twice on the same problem, or the parent judges the failure is a design/requirements/contract issue rather than an implementation miss, the parent stops automated repair and presents a short precise problem statement to the user for a decision. It does not keep re-spawning leaves hoping the third try works.
@@ -46,7 +44,7 @@ e2e items belong to the **E2E acceptance stage** that follows an `approve`
 (ADR 0015). Aggregation is mechanical — verdict = worst of axis verdicts, no
 rerank. Findings are `blocking | note` with path:line + one-sentence fix;
 only blocking enters the one fix brief (≤2 rounds, then Human Escalation
-Stop); post-fix re-review is delta-only. Per-slice review no longer exists.
+Stop); post-fix re-review is delta-only.
 _Avoid_: review (wrong level), per-slice verdict bookkeeping, silent
 self-check degradation, fixture-only acceptance, parent re-ranking axes,
 scanner running the product, the reviewer re-walking journeys the E2E
@@ -76,9 +74,9 @@ slice gets a background leaf; serialization needs a recorded reason;
 startup declares planned vs max parallelism). It picks a mode from host
 capability: **worktree mode**
 (slice-ready scheduling, ADR 0008/0012 — ready = seam-required blockers
-merged (file-overlap edges are merge-order preferences under this mode), one worktree
-per leaf, serial merge queue, repo-declared `worktree-setup:` contract in
-`routes.md`, parent owns `map.md` updates) or **shared mode** (waves,
+merged; same-wave disjoint owned files, file-overlap edges are serial waves;
+one worktree per leaf, serial merge queue, repo-declared `worktree-setup:`
+contract in `routes.md`, parent owns `map.md` updates) or **shared mode** (waves,
 disjoint owned files per wave, leaves maintain the map; the parent serializes
 to one leaf at a time because there is one index and one checkout). No `mode:` or
 `review:` frontmatter; legacy packages that carry them are ignored.
