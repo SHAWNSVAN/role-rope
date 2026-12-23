@@ -73,7 +73,7 @@ never merges while a leaf is running that could touch the same paths.
 
 ## Merge gate (coordinator side)
 
-Coordinator runs `skills/rope-go/scripts/merge-gate.mjs` once before merging
+Coordinator runs `rope-go/scripts/merge-gate.mjs` once before merging
 the campaign candidate branch into main, not per segment.
 
 - `dry-run --repo <path>` validates `.rope/config.json` (and the issue
