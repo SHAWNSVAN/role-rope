@@ -9,6 +9,7 @@ Coordinator 对用户负责，持有目标、范围、验收、验证结论和�
 - 派发前从主工作区读取角色文档，直接在独立 worktree 根目录写本地 `AGENTS.override.md`（角色契约、相关根约束、任务和项目指令），不提交；该文件优先于仓库内其他指令，冲突时以 override 为准。不能假定未提交的 `.rope` 在工作树可见。
 - 派发提示首句固定为：`先读当前工作区根目录 AGENTS.override.md`。
 - 通过 Orca CLI 直接派发，使用 Pi agent；Executor/Orchestrator 模型为 `magpie/group/executor`（Pi id `group/executor`）高强度，不开 Orca 编排，不用内置子代理工具替代。非计划、深入调研、联网搜索类任务也走 `orca`。
+- 独立子代理或终端任务完成后必须及时关闭（如 `orca terminal close --terminal <handle> --tab` 或按 worktree 清掉已完成终端），不要保留已结束的会话；它们仍占用内存。
 - Orchestrator 接受 campaign brief 后，范围内派发、等待、收集、恢复和交付由它自主完成；只接收 campaign 级状态、证据、偏差、风险和待决事项。
 - 当前任务记录不足以解释历史决定、范围疑问或验收争议时，按需用 `ccsi` 回查相关对话。历史对话只说明过去的语境，不能替代当前指令或独立验证。匹配不确定时明确说明，不按最近修改时间猜当前会话。
 - 结果稳定后由 Coordinator 派发独立只读 Verifier，按 `codebuddy/hy4flash-free` -> `mcode/MiniMax-M3.1-Flash` -> `pi/magpie/group/verifier` 选席位；如存在 `.rope/research/agent-seat-availability.md` 则先查，跳过失效席位直到重置时间。Executor 与 Orchestrator 不自行验收，Verifier 不开编排。

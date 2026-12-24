@@ -24,6 +24,7 @@
 - Coordinator 对用户负责，持有目标、范围、验收、验证结论和合并决定；任务记录放 `.rope/issues/`，按互不重叠的写入范围拆分任务。
 - 简单单任务走 `Coordinator -> Executor -> Verifier`；多段任务、依赖任务或反复出现有效 checkpoint 的 campaign 增加 Orchestrator 隔离中间进展。
 - 执行任务通过 Orca CLI 直接派发到独立 worktree；不开 Orca 编排，不用内置子代理工具替代执行派发。非计划、深入调研、联网搜索类任务也一律走 `orca` 命令。Executor 与 Orchestrator 使用 Pi agent、模型 `magpie/group/executor`（Pi 目录 id 为 `group/executor`）和高强度。
+- Orca 里派出的独立子代理或终端在完成任务后必须关闭（如 `orca terminal close --terminal <handle> --tab` 或按 worktree 清掉已完成终端），不要保留已结束的会话；它们仍占用内存。
 - 稳定结果由 Coordinator 派发独立只读 Verifier，席位顺序 `codebuddy/hy4flash-free` -> `mcode/MiniMax-M3.1-Flash` -> `pi/magpie/group/verifier`；如存在席位状态文件则先查并跳过失效席位。
 - 派发提示首句固定为：`先读当前工作区根目录 AGENTS.override.md`。`AGENTS.override.md` 优先于仓库内 AGENTS、角色文档和其他任务资料；派发人在独立 worktree 根目录写该文件，不提交，内容按角色文档。
 - 角色职责、判断、权限、边界、交接格式、checkpoint 语义、Verifier 证据、任务关闭记录、报告格式和合并前 gate 流程按需读取：`.rope/roles/coordinator.md`、`.rope/roles/orchestrator.md`、`.rope/roles/executor.md`、`.rope/roles/verifier.md`。

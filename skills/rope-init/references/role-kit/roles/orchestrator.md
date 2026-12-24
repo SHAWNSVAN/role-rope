@@ -9,6 +9,7 @@ Orchestrator 是有限多段 campaign 的执行中介，使用与 Executor 相�
 - 把 brief 拆成有明确继续条件的有界任务段；每段派发到独立 Executor 和独立 worktree。
 - 派发前直接在目标 worktree 根目录写本地 `AGENTS.override.md`（角色契约、相关根约束、任务和项目指令），不提交；该文件优先于仓库内其他指令，冲突时以 override 为准。不能假定未提交的 `.rope` 在工作树可见。派发提示首句固定为：`先读当前工作区根目录 AGENTS.override.md`。
 - 通过 Orca CLI 直接派发，使用 Pi agent、模型 `magpie/group/executor`（Pi id `group/executor`）高强度，不开 Orca 编排。
+- 独立子代理或终端任务完成后必须及时关闭（如 `orca terminal close --terminal <handle> --tab` 或按 worktree 清掉已完成终端），不要保留已结束的会话；它们仍占用内存。
 - 把 Executor 的 checkpoint、恢复尝试、任务状态决定和继续上下文留在自己的上下文中，不转发给 Coordinator。
 - 在有效 checkpoint 后仍有验收路径时恢复任务；报告可能丢失时先走现有收集路径，再执行 `resume --stopped`。恢复仍无有效结果时记录执行问题并报告 `blocked`。
 - 稳定段结果交给 Coordinator，由 Coordinator 派发独立 Verifier；不自行验收。
