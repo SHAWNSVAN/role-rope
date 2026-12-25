@@ -13,6 +13,22 @@ const VALID_CONFIG = {
   checkScripts: [],
   seats: { executor: 1, verifier: 1 },
   worktreeSetup: "host-managed",
+  agents: {
+    executor: { host: "test-host", model: "provider/executor-model", thinking: "medium" },
+    orchestrator: { host: "test-host", model: "provider/orchestrator-model", thinking: "medium" },
+    verifier: [
+      { host: "verify-a", model: "provider/verifier-a", thinking: "medium" },
+      { host: "verify-b", model: "provider/verifier-b", thinking: "high" },
+    ],
+  },
+  dispatch: {
+    command: "test-dispatch --worktree",
+    agent: "test-agent",
+    overrideFile: "LOCAL_BRIEF.md",
+    promptPrefix: "Read LOCAL_BRIEF.md first.",
+    closeCommand: "test-close --handle <id>",
+    resumeCommand: "test-resume --stopped",
+  },
 };
 
 function runInstaller(target) {
@@ -43,19 +59,66 @@ test("valid config with passing check reports initialization complete", async ()
     assert.match(run.output, /初始化完成/);
     assert.doesNotMatch(run.output, /初始化未完成/);
     await assertRolesAndAgents(target);
+    const executor = await readFile(join(target, ".rope", "roles", "executor.md"), "utf8");
+    assert.match(executor, /provider\/executor-model/);
+    assert.match(executor, /LOCAL_BRIEF\.md/);
+    assert.doesNotMatch(executor, /\{\{/);
+    const coordinator = await readFile(join(target, ".rope", "roles", "coordinator.md"), "utf8");
+    assert.match(coordinator, /verify-a\/provider\/verifier-a/);
+    assert.match(coordinator, /verify-b\/provider\/verifier-b/);
+    assert.ok(
+      coordinator.indexOf("verify-a/provider/verifier-a") <
+        coordinator.indexOf("verify-b/provider/verifier-b"),
+      "verifier seats must render in config order"
+    );
+    assert.match(coordinator, /test-dispatch --worktree/);
+    const entry = await readFile(join(target, "AGENTS.md"), "utf8");
+    assert.match(entry, /test-dispatch --worktree/);
+    assert.doesNotMatch(entry, /\{\{/);
   } finally {
     await rm(target, { recursive: true, force: true });
   }
 });
 
-test("missing config reports incomplete initialization and keeps written files", async () => {
+test("missing config reports incomplete initialization without writing rendered roles", async () => {
   const target = await mkdtemp(join(tmpdir(), "rope-init-missing-"));
   try {
     const run = runInstaller(target);
     assert.equal(run.status, 1, run.output);
     assert.match(run.output, /初始化未完成: .*missing \.rope\/config\.json/);
-    await assertRolesAndAgents(target);
+    await assert.rejects(() => stat(join(target, ".rope", "roles", "coordinator.md")));
+    await assert.rejects(() => stat(join(target, "AGENTS.md")));
     await assert.rejects(() => stat(join(target, ".rope", "config.json")));
+  } finally {
+    await rm(target, { recursive: true, force: true });
+  }
+});
+
+test("config without agents reports a clear initialization failure", async () => {
+  const target = await mkdtemp(join(tmpdir(), "rope-init-no-agents-"));
+  try {
+    const { agents, ...withoutAgents } = VALID_CONFIG;
+    await writeConfig(target, withoutAgents);
+    const run = runInstaller(target);
+    assert.equal(run.status, 1, run.output);
+    assert.match(run.output, /初始化未完成: .*config\.agents is required/);
+    await assert.rejects(() => stat(join(target, ".rope", "roles", "executor.md")));
+  } finally {
+    await rm(target, { recursive: true, force: true });
+  }
+});
+
+test("config with invalid dispatch field reports a clear initialization failure", async () => {
+  const target = await mkdtemp(join(tmpdir(), "rope-init-bad-dispatch-"));
+  try {
+    await writeConfig(target, {
+      ...VALID_CONFIG,
+      dispatch: { ...VALID_CONFIG.dispatch, command: "  " },
+    });
+    const run = runInstaller(target);
+    assert.equal(run.status, 1, run.output);
+    assert.match(run.output, /初始化未完成: .*config\.dispatch\.command must be a non-empty string/);
+    await assert.rejects(() => stat(join(target, ".rope", "roles", "executor.md")));
   } finally {
     await rm(target, { recursive: true, force: true });
   }

@@ -94,12 +94,14 @@ kit 打包进 `rope-init`。
 然后在你要管理的仓库里：
 
 ```bash
-rope-init        # 搭起 .rope/ 并落地默认角色 kit
+rope-init        # 搭起 .rope/、询问并写入 agent/dispatch 配置，再渲染角色 kit
 ```
 
-`rope-init` 会写入 `.rope/roles/{coordinator,orchestrator,executor,verifier}.md`，
-并把角色派发/入口块合入 `AGENTS.md`（只有 `CLAUDE.md` 时改该文件），保留
-`## Rope` 段、已有项目规则和自定义内容；重复执行幂等。
+`rope-init` 会先询问你指定的多代理席位与派发设置，写入 `.rope/config.json`
+的 `agents` 和 `dispatch`，再按配置渲染
+`.rope/roles/{coordinator,orchestrator,executor,verifier}.md`，并把角色派发/入口块
+合入 `AGENTS.md`（只有 `CLAUDE.md` 时改该文件），保留 `## Rope` 段、已有项目
+规则和自定义内容；重复执行幂等。角色模板不含任何模型、宿主、强度或派发默认值。
 
 可选，每台机器或模型目录变化时跑一次：
 
@@ -117,7 +119,7 @@ rope-harness-presets   # 为你的宿主写 rope-* 叶子预设
 
 | 技能 | 职责 |
 | --- | --- |
-| `rope-init` | 在目标仓库搭起 `.rope/` 并落地/合入默认四角色 kit |
+| `rope-init` | 在目标仓库搭起 `.rope/`，询问并写入 agent/dispatch 配置，渲染合入四角色 kit |
 | `rope-grill` | 大白话需求访谈；决定落进持久文档 |
 | `rope-shape` | issue 包：PRD + 契约便签、切片、矩阵、E2E、读依赖图 |
 | `rope-go` | 切片就绪/波次双模执行、调查地图、seam 上的 TDD、一次双轴评审 + E2E 验收、逐片提交 |

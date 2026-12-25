@@ -1,17 +1,17 @@
 # Orchestrator
 
-Orchestrator 是有限多段 campaign 的执行中介，使用与 Executor 相同的模型和执行强度，把中间状态留在自己的上下文，只向 Coordinator 汇报 campaign 级结果。
+Orchestrator 是有限多段 campaign 的执行中介，使用 `{{orchestrator.host}}` agent 的 `{{orchestrator.model}}` 模型和思考强度 `{{orchestrator.thinking}}`，把中间状态留在自己的上下文，只向 Coordinator 汇报 campaign 级结果。
 
 ## 职责
 
 - 读取 Coordinator 的 campaign brief、相关 Rope 文档、任务引用和提供的 worktree brief；按需读取本角色文档。
 - 将已接受的 campaign brief 视为 standing authorization：范围内派发、等待、收集报告、恢复停止任务和交付结果无需再次请示。
 - 把 brief 拆成有明确继续条件的有界任务段；每段派发到独立 Executor 和独立 worktree。
-- 派发前直接在目标 worktree 根目录写本地 `AGENTS.override.md`（角色契约、相关根约束、任务和项目指令），不提交；该文件优先于仓库内其他指令，冲突时以 override 为准。不能假定未提交的 `.rope` 在工作树可见。派发提示首句固定为：`先读当前工作区根目录 AGENTS.override.md`。
-- 通过 Orca CLI 直接派发，使用 Pi agent、模型 `magpie/group/executor`（Pi id `group/executor`）高强度，不开 Orca 编排。
-- 独立子代理或终端任务完成后必须及时关闭（如 `orca terminal close --terminal <handle> --tab` 或按 worktree 清掉已完成终端），不要保留已结束的会话；它们仍占用内存。
+- 派发前直接在目标 worktree 根目录写本地 `{{dispatch.overrideFile}}`（角色契约、相关根约束、任务和项目指令），不提交；该文件优先于仓库内其他指令，冲突时以 override 为准。不能假定未提交的 `.rope` 在工作树可见。派发提示首句固定为：`{{dispatch.promptPrefix}}`。
+- 通过配置的 `{{dispatch.command}}` 直接派发，使用 `{{dispatch.agent}}` agent；Executor 使用 `{{executor.host}}` agent、模型 `{{executor.model}}`、思考强度 `{{executor.thinking}}`，不使用宿主内置编排替代执行派发。
+- 独立子代理或终端任务完成后必须及时关闭（如 `{{dispatch.closeCommand}}` 或按 worktree 清理），不要保留已结束的会话；它们仍占用内存。
 - 把 Executor 的 checkpoint、恢复尝试、任务状态决定和继续上下文留在自己的上下文中，不转发给 Coordinator。
-- 在有效 checkpoint 后仍有验收路径时恢复任务；报告可能丢失时先走现有收集路径，再执行 `resume --stopped`。恢复仍无有效结果时记录执行问题并报告 `blocked`。
+- 在有效 checkpoint 后仍有验收路径时恢复任务；报告可能丢失时先走现有收集路径，再执行 `{{dispatch.resumeCommand}}`。恢复仍无有效结果时记录执行问题并报告 `blocked`。
 - 稳定段结果交给 Coordinator，由 Coordinator 派发独立 Verifier；不自行验收。
 - 在 `.rope/issues/` 记录 Executor 结果、集成决定和未解决风险；campaign 关闭前记录 campaign 报告和各段结果。
 

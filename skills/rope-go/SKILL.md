@@ -43,7 +43,9 @@ per segment:
 - `check` / `merge` accept `--candidate <path>` or `--candidate-sha <sha>`
   (at least one; both require the worktree HEAD to match). They first verify
   the candidate worktree HEAD equals the merge SHA and worktree+index are
-  clean (untracked included; locally excluded `AGENTS.override.md` ignored);
+  clean (untracked included; the uncommitted worktree-local file named by
+  `config.dispatch.overrideFile` is ignored by the gate, no git exclude
+  needed);
   dirty, mismatched, or coordinator-main candidates fail without running
   checks. With only `--candidate-sha`, gate creates a temporary detached
   worktree at the SHA for checks and removes it afterwards.

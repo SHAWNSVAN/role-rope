@@ -116,13 +116,16 @@ host finds duplicate skill names, check which path it loaded before updating.
 Then, in the repo you want to manage:
 
 ```bash
-rope-init        # scaffold .rope/ and install the default role kit
+rope-init        # scaffold .rope/, ask for agent/dispatch config, render the role kit
 ```
 
-`rope-init` installs `.rope/roles/{coordinator,orchestrator,executor,verifier}.md`
-and merges the role dispatch/entry block into `AGENTS.md` (or `CLAUDE.md` when
-only that file exists), preserving the `## Rope` block, existing project rules,
-and custom content; rerunning is idempotent.
+`rope-init` asks you to choose the multi-agent seats and dispatch settings
+first, writes them into `.rope/config.json` (`agents` and `dispatch`), then
+renders `.rope/roles/{coordinator,orchestrator,executor,verifier}.md` from that
+config and merges the role dispatch/entry block into `AGENTS.md` (or `CLAUDE.md`
+when only that file exists), preserving the `## Rope` block, existing project
+rules, and custom content; rerunning is idempotent. No model, host, effort, or
+dispatch default is baked into the role kit.
 
 Optional, once per machine or model-catalog change:
 
@@ -136,7 +139,7 @@ Missing presets never block — go/verify soft-degrade and record it.
 
 | Skill | Job |
 | --- | --- |
-| `rope-init` | Scaffold `.rope/` and install/merge the default four-role kit |
+| `rope-init` | Scaffold `.rope/`, ask for agent/dispatch config, render and merge the four-role kit |
 | `rope-grill` | Plain-language requirement interview; decisions land in durable docs |
 | `rope-shape` | Issue package: PRD + Contract Note, slices, matrix, E2E, graph read |
 | `rope-go` | Slice dispatch + serial merge queue, investigation map, TDD at seams, one two-axis review, E2E acceptance stage |

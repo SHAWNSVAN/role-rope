@@ -2,12 +2,27 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 const GATE = new URL("../skills/rope-go/scripts/merge-gate.mjs", import.meta.url).pathname;
 const SLUG = "gate-demo";
+const AGENT_CONFIG = {
+  agents: {
+    executor: { host: "test-host", model: "provider/executor-model", thinking: "medium" },
+    orchestrator: { host: "test-host", model: "provider/orchestrator-model", thinking: "medium" },
+    verifier: [{ host: "verify-a", model: "provider/verifier-a", thinking: "medium" }],
+  },
+  dispatch: {
+    command: "test-dispatch --worktree",
+    agent: "test-agent",
+    overrideFile: "LOCAL_BRIEF.md",
+    promptPrefix: "Read LOCAL_BRIEF.md first.",
+    closeCommand: "test-close --handle <id>",
+    resumeCommand: "test-resume --stopped",
+  },
+};
 
 function sha256(data) {
   return createHash("sha256").update(data).digest("hex");
@@ -66,6 +81,7 @@ function makeFixture({ check = 'node -e "process.exit(0)"', handles = null } = {
     checkScripts: ["scripts/check.mjs"],
     seats: { executor: 1, verifier: 1 },
     worktreeSetup: "host-managed",
+    ...AGENT_CONFIG,
   }, null, 2));
   const criteriaText = "# criteria\nacceptance\n";
   write(join(coordinator, "docs", "criteria.md"), criteriaText);
@@ -153,7 +169,7 @@ test("dry-run validates config and optional manifests without git or check", () 
       const result = runGate(["dry-run", "--repo", badJson.coordinator]);
       assert.equal(result.status, 1);
       assert.match(result.output, /invalid JSON/i);
-      write(join(badJson.coordinator, ".rope", "config.json"), JSON.stringify({ check: "true" }));
+      write(join(badJson.coordinator, ".rope", "config.json"), JSON.stringify({ check: "true", ...AGENT_CONFIG }));
 
       const manifest = JSON.parse(readFileSync(badJson.manifestPath, "utf8"));
       manifest.criteria[0].blob = "abc";
@@ -165,6 +181,60 @@ test("dry-run validates config and optional manifests without git or check", () 
     } finally {
       badJson.cleanup();
     }
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test("dry-run accepts legacy config without agents or dispatch", () => {
+  const fixture = makeFixture();
+  try {
+    write(join(fixture.coordinator, ".rope", "config.json"), JSON.stringify({
+      check: "true",
+      checkScripts: [],
+      seats: { executor: 1, verifier: 1 },
+      worktreeSetup: "host-managed",
+    }));
+    const result = runGate(["dry-run", "--repo", fixture.coordinator]);
+    assert.equal(result.status, 0, result.output);
+    assert.match(result.output, /PASS config/);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test("dry-run rejects malformed agents fields with named reasons", () => {
+  const fixture = makeFixture();
+  try {
+    const config = JSON.parse(readFileSync(join(fixture.coordinator, ".rope", "config.json"), "utf8"));
+    config.agents = {
+      ...config.agents,
+      executor: { host: "test-host", model: "  ", thinking: "medium" },
+    };
+    write(join(fixture.coordinator, ".rope", "config.json"), JSON.stringify(config));
+    const badSeat = runGate(["dry-run", "--repo", fixture.coordinator]);
+    assert.equal(badSeat.status, 1, badSeat.output);
+    assert.match(badSeat.output, /config\.agents\.executor\.model must be a non-empty string/);
+
+    config.agents = { ...AGENT_CONFIG.agents, verifier: [] };
+    write(join(fixture.coordinator, ".rope", "config.json"), JSON.stringify(config));
+    const badVerifier = runGate(["dry-run", "--repo", fixture.coordinator]);
+    assert.equal(badVerifier.status, 1, badVerifier.output);
+    assert.match(badVerifier.output, /config\.agents\.verifier must be a non-empty ordered array/);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test("dry-run rejects malformed dispatch fields with named reasons", () => {
+  const fixture = makeFixture();
+  try {
+    const config = JSON.parse(readFileSync(join(fixture.coordinator, ".rope", "config.json"), "utf8"));
+    config.dispatch = { ...config.dispatch, closeCommand: "" };
+    write(join(fixture.coordinator, ".rope", "config.json"), JSON.stringify(config));
+    const result = runGate(["dry-run", "--repo", fixture.coordinator]);
+    assert.equal(result.status, 1, result.output);
+    assert.match(result.output, /config\.dispatch\.closeCommand must be a non-empty string/);
   } finally {
     fixture.cleanup();
   }
@@ -485,11 +555,10 @@ test("dirty, staged, HEAD-mismatched, and main-worktree candidates are rejected 
   }
 });
 
-test("locally excluded AGENTS.override.md does not make candidate dirty", () => {
+test("configured override file does not make candidate dirty without git exclude", () => {
   const fixture = makeFixture();
   try {
-    appendFileSync(join(fixture.coordinator, ".git", "info", "exclude"), "/AGENTS.override.md\n");
-    write(join(fixture.candidate, "AGENTS.override.md"), "local brief\n");
+    write(join(fixture.candidate, "LOCAL_BRIEF.md"), "local brief\n");
     const result = runGate(checkArgs(fixture));
     assert.equal(result.status, 0, result.output);
     assert.match(result.output, /PASS G5/);

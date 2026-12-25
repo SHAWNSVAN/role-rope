@@ -18,6 +18,42 @@ import { tmpdir } from "node:os";
 const ROOT = new URL("..", import.meta.url).pathname;
 const ROLE_KIT = join(ROOT, "skills", "rope-init", "references", "role-kit");
 const ROLE_NAMES = ["coordinator", "orchestrator", "executor", "verifier"];
+const LEGACY_DEFAULTS = [
+  "magpie",
+  "group/executor",
+  "codebuddy",
+  "hy4flash",
+  "MiniMax",
+  "mcode/",
+  "Orca",
+  "orca ",
+  "ccsi",
+  "/Users/",
+  "agent-seat-availability.md",
+  "`resume --stopped`",
+];
+const VALID_CONFIG = {
+  check: "true",
+  checkScripts: [],
+  seats: { executor: 1, verifier: 1 },
+  worktreeSetup: "host-managed",
+  agents: {
+    executor: { host: "test-host", model: "provider/executor-model", thinking: "medium" },
+    orchestrator: { host: "test-host", model: "provider/orchestrator-model", thinking: "medium" },
+    verifier: [
+      { host: "verify-a", model: "provider/verifier-a", thinking: "medium" },
+      { host: "verify-b", model: "provider/verifier-b", thinking: "high" },
+    ],
+  },
+  dispatch: {
+    command: "test-dispatch --worktree",
+    agent: "test-agent",
+    overrideFile: "LOCAL_BRIEF.md",
+    promptPrefix: "Read LOCAL_BRIEF.md first.",
+    closeCommand: "test-close --handle <id>",
+    resumeCommand: "test-resume --stopped",
+  },
+};
 
 async function skills() {
   const dir = join(ROOT, "skills");
@@ -108,12 +144,24 @@ test("rope-init ships the five role kit templates in references", async () => {
   const entry = await readFile(join(ROLE_KIT, "AGENTS.md"), "utf8");
   assert.ok(!entry.includes("合并说明"), "role kit entry must not carry template installation notes");
   assert.match(entry, /Coordinator[^\n]*Verifier/);
-  assert.match(entry, /AGENTS\.override\.md`? 优先/);
-  assert.match(entry, /magpie\/group\/executor/);
-  assert.match(entry, /codebuddy\/hy4flash-free/);
+  assert.match(entry, /\{\{dispatch\.overrideFile\}\}/);
+  assert.match(entry, /\{\{executor\.model\}\}/);
+  assert.match(entry, /\{\{verifier\.seats\}\}/);
   const verifier = await readFile(join(ROLE_KIT, "roles", "verifier.md"), "utf8");
   assert.match(verifier, /Coordinator 派发验证/);
-  assert.match(verifier, /AGENTS\.override\.md`?（优先/);
+  assert.match(verifier, /\{\{dispatch\.overrideFile\}\}/);
+});
+
+test("role kit templates carry no baked-in model, provider, or personal tool defaults", async () => {
+  const files = ["AGENTS.md", ...ROLE_NAMES.map((name) => `roles/${name}.md`)];
+  const violations = [];
+  for (const file of files) {
+    const body = await readFile(join(ROLE_KIT, file), "utf8");
+    for (const needle of LEGACY_DEFAULTS) {
+      if (body.includes(needle)) violations.push(`${file}: ${needle}`);
+    }
+  }
+  assert.deepEqual(violations, [], "role kit templates contain baked-in defaults:\n" + violations.join("\n"));
 });
 
 test("the CLI still reports usage and installs the bundled skills", async () => {
@@ -157,10 +205,7 @@ test("role kit installer merges idempotently and preserves existing content", as
     await writeFile(join(target, "AGENTS.md"), originalEntry);
     await mkdir(join(target, ".rope", "roles"), { recursive: true });
     await writeFile(join(target, ".rope", "roles", "verifier.md"), "# Custom Verifier\n- keep custom role\n");
-    await writeFile(
-      join(target, ".rope", "config.json"),
-      JSON.stringify({ check: "true", checkScripts: [], seats: { executor: 1, verifier: 1 }, worktreeSetup: "host-managed" })
-    );
+    await writeFile(join(target, ".rope", "config.json"), JSON.stringify(VALID_CONFIG));
 
     const run = () =>
       spawnSync("node", [join(ROOT, "skills", "rope-init", "scripts", "install-roles.mjs"), "--target", target], {
@@ -177,18 +222,40 @@ test("role kit installer merges idempotently and preserves existing content", as
       "# Custom Verifier\n- keep custom role\n"
     );
     for (const role of ["coordinator", "orchestrator", "executor"]) {
-      assert.equal(
-        await readFile(join(target, ".rope", "roles", `${role}.md`), "utf8"),
-        await readFile(join(ROLE_KIT, "roles", `${role}.md`), "utf8")
-      );
+      const rendered = await readFile(join(target, ".rope", "roles", `${role}.md`), "utf8");
+      assert.doesNotMatch(rendered, /\{\{/, `${role}.md has unresolved placeholders`);
     }
+    const renderedExecutor = await readFile(join(target, ".rope", "roles", "executor.md"), "utf8");
+    assert.match(renderedExecutor, /provider\/executor-model/);
+    assert.match(renderedExecutor, /LOCAL_BRIEF\.md/);
+    const renderedOrchestrator = await readFile(join(target, ".rope", "roles", "orchestrator.md"), "utf8");
+    assert.match(renderedOrchestrator, /test-resume --stopped/);
+    const renderedCoordinator = await readFile(join(target, ".rope", "roles", "coordinator.md"), "utf8");
+    assert.match(renderedCoordinator, /test-close --handle <id>/);
+    assert.match(renderedCoordinator, /verify-a\/provider\/verifier-a` \(thinking: `medium`\) -> `verify-b\/provider\/verifier-b/);
 
     const entry = await readFile(join(target, "AGENTS.md"), "utf8");
     assert.ok(entry.includes("## Rope\n\nThis repository uses `.rope/`."));
     assert.ok(entry.includes("## Existing rules\n\n- Keep this custom rule."));
     assert.match(entry, /## 多代理流程/);
-    assert.match(entry, /AGENTS\.override\.md`? 优先/);
+    assert.match(entry, /test-dispatch --worktree/);
+    assert.match(entry, /LOCAL_BRIEF\.md/);
+    assert.doesNotMatch(entry, /\{\{/);
     assert.equal(entry.split("<!-- role-rope:start -->").length - 1, 1);
+
+    const generated = [
+      entry,
+      ...(await Promise.all(
+        ROLE_NAMES.map((role) => readFile(join(target, ".rope", "roles", `${role}.md`), "utf8"))
+      )),
+    ];
+    const violations = [];
+    generated.forEach((body, index) => {
+      for (const needle of LEGACY_DEFAULTS) {
+        if (body.includes(needle)) violations.push(`generated[${index}]: ${needle}`);
+      }
+    });
+    assert.deepEqual(violations, [], "generated role kit contains baked-in defaults:\n" + violations.join("\n"));
 
     const second = run();
     assert.equal(second.status, 0, second.stderr);
@@ -207,10 +274,7 @@ test("role kit installer handles fresh repos and CLAUDE-only entrypoints", async
   const claudeOnly = await mkdtemp(join(tmpdir(), "role-rope-claude-"));
   try {
     await mkdir(join(fresh, ".rope"), { recursive: true });
-    await writeFile(
-      join(fresh, ".rope", "config.json"),
-      JSON.stringify({ check: "true", checkScripts: [], seats: { executor: 1, verifier: 1 }, worktreeSetup: "host-managed" })
-    );
+    await writeFile(join(fresh, ".rope", "config.json"), JSON.stringify(VALID_CONFIG));
     const freshRun = spawnSync(
       "node",
       [join(ROOT, "skills", "rope-init", "scripts", "install-roles.mjs"), "--target", fresh],
@@ -221,16 +285,14 @@ test("role kit installer handles fresh repos and CLAUDE-only entrypoints", async
     assert.match(freshEntry, /^# 项目指令/);
     assert.match(freshEntry, /<!-- role-rope:start -->/);
     for (const role of ROLE_NAMES) {
-      await assertReadable(join(fresh, ".rope", "roles", `${role}.md`));
+      const body = await assertReadable(join(fresh, ".rope", "roles", `${role}.md`));
+      assert.doesNotMatch(body, /\{\{/, `${role}.md has unresolved placeholders`);
     }
 
     const claudeBody = "# Claude Rules\n\n## Rope\n\nKeep this section.\n";
     await writeFile(join(claudeOnly, "CLAUDE.md"), claudeBody);
     await mkdir(join(claudeOnly, ".rope"), { recursive: true });
-    await writeFile(
-      join(claudeOnly, ".rope", "config.json"),
-      JSON.stringify({ check: "true", checkScripts: [], seats: { executor: 1, verifier: 1 }, worktreeSetup: "host-managed" })
-    );
+    await writeFile(join(claudeOnly, ".rope", "config.json"), JSON.stringify(VALID_CONFIG));
     const claudeRun = spawnSync(
       "node",
       [join(ROOT, "skills", "rope-init", "scripts", "install-roles.mjs"), "--target", claudeOnly],
