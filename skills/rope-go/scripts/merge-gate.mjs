@@ -15,6 +15,7 @@ import { tmpdir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 
 const CHECK_IDS = ["G1", "G2", "G3", "G4", "G5", "H1", "F1"];
+const WORKTREE_OVERRIDE = "AGENTS.override.md";
 const HEX64 = /^[a-f0-9]{64}$/i;
 const HEX_OBJECT = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i;
 
@@ -58,9 +59,9 @@ function validateAgentsShape(agents) {
 
 function validateDispatchShape(dispatch) {
   if (!isObject(dispatch)) {
-    return "config.dispatch must be an object with command, agent, overrideFile, promptPrefix, closeCommand, and resumeCommand";
+    return "config.dispatch must be an object with command, agent, promptPrefix, closeCommand, and resumeCommand";
   }
-  for (const field of ["command", "agent", "overrideFile", "promptPrefix", "closeCommand", "resumeCommand"]) {
+  for (const field of ["command", "agent", "promptPrefix", "closeCommand", "resumeCommand"]) {
     if (!isNonEmptyString(dispatch[field])) {
       return `config.dispatch.${field} must be a non-empty string`;
     }
@@ -399,8 +400,8 @@ function parseVerdictMetadata(text, key) {
   return match[1].trim();
 }
 
-function untrackedOverrideLine(line, overrideRelPath) {
-  if (!overrideRelPath || !line.startsWith("?? ")) return false;
+function untrackedOverrideLine(line) {
+  if (!line.startsWith("?? ")) return false;
   let candidate = line.slice(3);
   if (candidate.startsWith('"') && candidate.endsWith('"')) {
     try {
@@ -409,11 +410,10 @@ function untrackedOverrideLine(line, overrideRelPath) {
       return false;
     }
   }
-  return normalizeRelPath(candidate) === overrideRelPath;
+  return normalizeRelPath(candidate) === WORKTREE_OVERRIDE;
 }
 
-function resolveCandidateContext(opts, coordinator, overrideFile = null) {
-  const overrideRelPath = normalizeRelPath(overrideFile);
+function resolveCandidateContext(opts, coordinator) {
   const candidatePath = opts.candidate ? resolve(opts.candidate) : null;
   const shaArg = opts.candidateSha ? opts.candidateSha.trim().toLowerCase() : null;
   if (!candidatePath && !shaArg) {
@@ -477,7 +477,7 @@ function resolveCandidateContext(opts, coordinator, overrideFile = null) {
     };
   }
   const statusLines = status.stdout
-    ? status.stdout.split(/\r?\n/).filter(Boolean).filter((line) => !untrackedOverrideLine(line, overrideRelPath))
+    ? status.stdout.split(/\r?\n/).filter(Boolean).filter((line) => !untrackedOverrideLine(line))
     : [];
   if (statusLines.length > 0) {
     const sample = statusLines.slice(0, 5).join(", ");
@@ -503,11 +503,7 @@ async function evaluate(opts, options = {}) {
   const dispatchPath = join(issueDir, "dispatch.json");
 
   const config = loadConfig(coordinator);
-  const overrideFile =
-    config.ok && config.config.dispatch && isNonEmptyString(config.config.dispatch.overrideFile)
-      ? config.config.dispatch.overrideFile
-      : null;
-  const candidateCtx = resolveCandidateContext(opts, coordinator, overrideFile);
+  const candidateCtx = resolveCandidateContext(opts, coordinator);
   if (!candidateCtx.ok) {
     console.log(`FAIL CANDIDATE: ${candidateCtx.error}`);
     return { ok: false, candidateSha: null };

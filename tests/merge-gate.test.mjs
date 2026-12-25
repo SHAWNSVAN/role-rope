@@ -17,8 +17,7 @@ const AGENT_CONFIG = {
   dispatch: {
     command: "test-dispatch --worktree",
     agent: "test-agent",
-    overrideFile: "LOCAL_BRIEF.md",
-    promptPrefix: "Read LOCAL_BRIEF.md first.",
+    promptPrefix: "Read AGENTS.override.md first.",
     closeCommand: "test-close --handle <id>",
     resumeCommand: "test-resume --stopped",
   },
@@ -65,7 +64,7 @@ function write(path, content) {
   writeFileSync(path, content);
 }
 
-function makeFixture({ check = 'node -e "process.exit(0)"', handles = null } = {}) {
+function makeFixture({ check = 'node -e "process.exit(0)"', handles = null, dispatchExtra = null } = {}) {
   const root = mkdtempSync(join(tmpdir(), "merge-gate-"));
   const coordinator = join(root, "coord");
   const candidate = join(root, "candidate");
@@ -76,13 +75,15 @@ function makeFixture({ check = 'node -e "process.exit(0)"', handles = null } = {
 
   mkdirSync(coordinator, { recursive: true });
   git(coordinator, ["init", "-b", "main"]);
-  write(join(coordinator, ".rope", "config.json"), JSON.stringify({
+  const config = {
     check: checkCommand,
     checkScripts: ["scripts/check.mjs"],
     seats: { executor: 1, verifier: 1 },
     worktreeSetup: "host-managed",
     ...AGENT_CONFIG,
-  }, null, 2));
+  };
+  if (dispatchExtra) config.dispatch = { ...config.dispatch, ...dispatchExtra };
+  write(join(coordinator, ".rope", "config.json"), JSON.stringify(config, null, 2));
   const criteriaText = "# criteria\nacceptance\n";
   write(join(coordinator, "docs", "criteria.md"), criteriaText);
   write(join(coordinator, "scripts", "check.mjs"), "process.exit(0);\n");
@@ -195,6 +196,17 @@ test("dry-run accepts legacy config without agents or dispatch", () => {
       seats: { executor: 1, verifier: 1 },
       worktreeSetup: "host-managed",
     }));
+    const result = runGate(["dry-run", "--repo", fixture.coordinator]);
+    assert.equal(result.status, 0, result.output);
+    assert.match(result.output, /PASS config/);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test("dry-run accepts legacy dispatch.overrideFile and ignores it", () => {
+  const fixture = makeFixture({ dispatchExtra: { overrideFile: "LOCAL_BRIEF.md" } });
+  try {
     const result = runGate(["dry-run", "--repo", fixture.coordinator]);
     assert.equal(result.status, 0, result.output);
     assert.match(result.output, /PASS config/);
@@ -569,13 +581,64 @@ test("dirty, staged, HEAD-mismatched, and main-worktree candidates are rejected 
   }
 });
 
-test("configured override file does not make candidate dirty without git exclude", () => {
+test("fixed untracked AGENTS.override.md does not make candidate dirty without git exclude", () => {
   const fixture = makeFixture();
   try {
-    write(join(fixture.candidate, "LOCAL_BRIEF.md"), "local brief\n");
+    write(join(fixture.candidate, "AGENTS.override.md"), "local brief\n");
     const result = runGate(checkArgs(fixture));
     assert.equal(result.status, 0, result.output);
     assert.match(result.output, /PASS G5/);
+    write(join(fixture.candidate, "LOCAL_BRIEF.md"), "other untracked file\n");
+    const dirty = runGate(checkArgs(fixture));
+    assert.equal(dirty.status, 1, dirty.output);
+    assert.match(dirty.output, /FAIL CANDIDATE/);
+    assert.match(dirty.output, /dirty/);
+    assert.match(dirty.output, /LOCAL_BRIEF\.md/);
+    assert.doesNotMatch(dirty.output, /PASS G5/);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test("legacy dispatch.overrideFile is ignored and only fixed AGENTS.override.md is ignored", () => {
+  const fixture = makeFixture({ dispatchExtra: { overrideFile: "LOCAL_BRIEF.md" } });
+  try {
+    write(join(fixture.candidate, "LOCAL_BRIEF.md"), "legacy local brief\n");
+    const legacy = runGate(checkArgs(fixture));
+    assert.equal(legacy.status, 1, legacy.output);
+    assert.match(legacy.output, /FAIL CANDIDATE/);
+    assert.match(legacy.output, /LOCAL_BRIEF\.md/);
+    assert.doesNotMatch(legacy.output, /PASS G5/);
+    unlinkSync(join(fixture.candidate, "LOCAL_BRIEF.md"));
+    write(join(fixture.candidate, "AGENTS.override.md"), "fixed local brief\n");
+    const fixed = runGate(checkArgs(fixture));
+    assert.equal(fixed.status, 0, fixed.output);
+    assert.match(fixed.output, /PASS G5/);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test("merge-gate script stays repository-agnostic and host-agnostic", () => {
+  const source = readFileSync(GATE, "utf8");
+  for (const needle of ["pi-extensions", "role-rope", "/Users/", "magpie", "overrideFile"]) {
+    assert.ok(!source.includes(needle), `merge-gate.mjs must not contain ${needle}`);
+  }
+  assert.doesNotMatch(source, /\borca\b/i);
+  assert.doesNotMatch(source, /\bpi\b/);
+});
+
+test("copied project gate checks an ordinary fixture project", () => {
+  const fixture = makeFixture();
+  try {
+    const installed = join(fixture.coordinator, ".rope", "scripts", "merge-gate.mjs");
+    write(installed, readFileSync(GATE, "utf8"));
+    const result = spawnSync(process.execPath, [installed, ...checkArgs(fixture)], {
+      encoding: "utf8",
+    });
+    const output = `${result.stdout ?? ""}${result.stderr ?? ""}`;
+    assert.equal(result.status, 0, output);
+    assert.match(output, /PASS G5/);
   } finally {
     fixture.cleanup();
   }

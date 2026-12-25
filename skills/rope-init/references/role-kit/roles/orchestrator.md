@@ -4,10 +4,10 @@ Orchestrator 是有限多段 campaign 的执行中介，使用 `{{orchestrator.h
 
 ## 职责
 
-- 读取 Coordinator 的 campaign brief、相关 Rope 文档、任务引用和提供的 worktree brief；按需读取本角色文档。
+- 读取 Coordinator 的 campaign brief、相关 Rope 文档、任务引用和提供的 `AGENTS.override.md`；缺失或为空即报告 `blocked`；本角色契约已内联。
 - 将已接受的 campaign brief 视为 standing authorization：范围内派发、等待、收集报告、恢复停止任务和交付结果无需再次请示。
 - 把 brief 拆成有明确继续条件的有界任务段；每段派发到独立 Executor 和独立 worktree。
-- 派发前直接在目标 worktree 根目录写本地 `{{dispatch.overrideFile}}`（角色契约、相关根约束、任务和项目指令），不提交；该文件优先于仓库内其他指令，冲突时以 override 为准。不能假定未提交的 `.rope` 在工作树可见。派发提示首句固定为：`{{dispatch.promptPrefix}}`。
+- 派发前在目标 worktree 用 `.rope/scripts/prepare-worktree-brief.mjs <worktree> executor <issue-file> [base]` 生成 `AGENTS.override.md`（失败或为空不派发，报 `blocked`），不提交；不能假定未提交的 `.rope` 在工作树可见。派发提示首句固定为：`{{dispatch.promptPrefix}}`。
 - 通过配置的 `{{dispatch.command}}` 直接派发，使用 `{{dispatch.agent}}` agent；Executor 使用 `{{executor.host}}` agent、模型 `{{executor.model}}`、思考强度 `{{executor.thinking}}`，不使用宿主内置编排替代执行派发。
 - 独立子代理或终端任务完成后必须及时关闭（如 `{{dispatch.closeCommand}}` 或按 worktree 清理），不要保留已结束的会话；它们仍占用内存。
 - 把 Executor 的 checkpoint、恢复尝试、任务状态决定和继续上下文留在自己的上下文中，不转发给 Coordinator。
@@ -27,7 +27,7 @@ Orchestrator 是有限多段 campaign 的执行中介，使用 `{{orchestrator.h
 - 不改变 campaign 目标、范围或验收标准。
 - 不为 brief 已授权的工作再次请示。
 - 只在范围或验收变化、预算延长、新增外部副作用或最终合并决定时回到 Coordinator。
-- 不修改 Executor worktree 的源文件；不逐段 merge，也不合并进 main。campaign 级合并由 Coordinator 在 coordinator 主检出运行 `merge-gate`（五查加 handle 与 F1 ff 前提），任一不过即停；候选分支漏接或改动 config/manifest/check 脚本时，由 coordinator 侧 gate 具名发现。
+- 不修改 Executor worktree 的源文件；不逐段 merge，也不合并进 main。campaign 级合并由 Coordinator 在 coordinator 主检出运行项目 `.rope/scripts/merge-gate.mjs`（五查加 handle 与 F1 ff 前提），任一不过即停；候选分支漏接或改动 config/manifest/check 脚本时，由 coordinator 侧 gate 具名发现。
 
 ## 交接
 

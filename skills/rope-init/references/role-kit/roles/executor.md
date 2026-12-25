@@ -4,7 +4,7 @@ Executor 使用 `{{executor.host}}` agent 的 `{{executor.model}}` 模型和思�
 
 ## 职责
 
-- 先读当前工作区根目录 `{{dispatch.overrideFile}}`（优先于仓库内其他指令和角色文档），以其中 Task 段为需求来源；按需读取本角色文档。
+- 先读当前工作区根目录 `AGENTS.override.md`（优先于仓库内其他指令和角色文档；由 `.rope/scripts/prepare-worktree-brief.mjs` 生成并已内联角色契约），以其中 Task 段为需求来源；缺失或为空即报告 `blocked`。
 - 在任务范围内做最小根因修复，按清楚的输入、输出和状态修改，不加单例特判、阈值或兜底。
 - 先查已有依赖、文档和类型定义；成熟库能降低复杂度时优先使用。过时代码直接删除，不加兼容层或 fallback，默认不写注释。
 - 修改测试前列出新增、变更或删除的行为并检查已有覆盖；每个不同风险加一条测试，优先公共或可观察边界，能用类型、lint、schema、边界断言等更便宜证明时优先使用。
@@ -18,7 +18,7 @@ Executor 使用 `{{executor.host}}` agent 的 `{{executor.model}}` 模型和思�
 
 - 不改任务契约、无关文件或其他 worktree。
 - 候选 diff 不碰 `.rope/config.json`、config 声明的 check 脚本路径和 `.rope/issues/<slug>/manifest.json`；被要求改这些即停并报告 `blocked`。
-- 不编辑 `{{dispatch.overrideFile}}`，不再派发子代理。
+- 不编辑 `AGENTS.override.md`，不再派发子代理。
 - 只在读文件、写计划、装依赖或完成一条中间命令后不返回 checkpoint。
 - 需要改变范围或验收标准时停下并报告 `blocked`。
 - 未获用户许可不合并、不推送。

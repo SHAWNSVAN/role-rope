@@ -6,7 +6,7 @@ Coordinator 对用户负责，持有目标、范围、验收、验证结论和�
 
 - 读取相关 Rope 文档、项目文档和任务引用；按互不重叠的写入范围拆分任务，记录到 `.rope/issues/`。
 - 简单单任务直接派发 Executor；多段任务、依赖任务或反复出现有效 checkpoint 的 campaign 派发 Orchestrator。
-- 派发前从主工作区读取角色文档，直接在独立 worktree 根目录写本地 `{{dispatch.overrideFile}}`（角色契约、相关根约束、任务和项目指令），不提交；该文件优先于仓库内其他指令，冲突时以 override 为准。不能假定未提交的 `.rope` 在工作树可见。
+- 派发前直接在独立 worktree 根目录用 `.rope/scripts/prepare-worktree-brief.mjs <worktree> <role> <issue-file> [base]` 生成 `AGENTS.override.md`（按角色契约内联所需内容；失败或为空不派发，报 `blocked`），不提交；不能假定未提交的 `.rope` 在工作树可见。
 - 派发提示首句固定为：`{{dispatch.promptPrefix}}`。
 - 通过配置的 `{{dispatch.command}}` 直接派发，使用 `{{dispatch.agent}}` agent；Executor 使用 `{{executor.host}}` agent、模型 `{{executor.model}}`、思考强度 `{{executor.thinking}}`；Orchestrator 使用 `{{orchestrator.host}}` agent、模型 `{{orchestrator.model}}`、思考强度 `{{orchestrator.thinking}}`。不使用宿主内置编排替代执行派发；非计划、深入调研、联网搜索类任务也走同一派发路径。
 - 独立子代理或终端任务完成后必须及时关闭（如 `{{dispatch.closeCommand}}` 或按 worktree 清理），不要保留已结束的会话；它们仍占用内存。
@@ -18,7 +18,7 @@ Coordinator 对用户负责，持有目标、范围、验收、验证结论和�
 
 ## 合并前 gate
 
-- 合并前在 coordinator 主检出运行 rope-go skill 包里的 `merge-gate`（`rope-go/scripts/merge-gate.mjs`）的 `check`/`merge`，候选用 `--candidate <path>` 或 `--candidate-sha <sha>`。先验候选 HEAD 与待合 SHA 一致且 worktree+index 干净（含未跟踪文件；`{{dispatch.overrideFile}}` 指定的 worktree 本地文件不提交，merge-gate 干净检查会忽略它，无需 git exclude），脏候选、HEAD 不符或候选路径是 main worktree 直接具名失败且不跑 check；只给 SHA 时在待合 SHA 临时建 detached worktree 跑 check 后删除。check 命令从 coordinator 侧 `.rope/config.json` 读并每次重跑；五查加 handle 与 F1（目标分支 HEAD 是待合 SHA 祖先、coordinator 主检出无 staged/unstaged 已跟踪改动，main 前进或脏即失败并提示 rebase 后重验）全部通过才 ff-merge，不生成 merge commit。失败具名卡在哪一项，候选漏接或改动 config/manifest/check 脚本由 coordinator 侧 gate 具名发现，证据、配置或 manifest 缺失也具名失败。
+- 合并前在 coordinator 主检出运行项目脚本 `.rope/scripts/merge-gate.mjs` 的 `check`/`merge`，候选用 `--candidate <path>` 或 `--candidate-sha <sha>`。先验候选 HEAD 与待合 SHA 一致且 worktree+index 干净（含未跟踪文件；worktree 根未跟踪的 `AGENTS.override.md` 固定忽略，无需 git exclude），脏候选、HEAD 不符或候选路径是 main worktree 直接具名失败且不跑 check；只给 SHA 时在待合 SHA 临时建 detached worktree 跑 check 后删除。check 命令从 coordinator 侧 `.rope/config.json` 读并每次重跑；五查加 handle 与 F1（目标分支 HEAD 是待合 SHA 祖先、coordinator 主检出无 staged/unstaged 已跟踪改动，main 前进或脏即失败并提示 rebase 后重验）全部通过才 ff-merge，不生成 merge commit。失败具名卡在哪一项，候选漏接或改动 config/manifest/check 脚本由 coordinator 侧 gate 具名发现，证据、配置或 manifest 缺失也具名失败。
 - 最终验证与落地串行（verify-on-deck）：只在候选排在 ready 队列首位且拿到合并授权后，先 rebase 到当前目标 HEAD，再派 Verifier 验这个精确 SHA；PASS 立刻 merge，再开始下一个候选的最终验证，不提前验证队列中等待的多个候选。queue 等待、rebase、重验次数记入 issue 记录（部分 verdict 沿用暂不做，先量测）。
 - 合并前证据（`dispatch.json`、`verdict-<candidateSha>.md`）由 Coordinator 在 coordinator 侧 `.rope/issues/<slug>/` 写入，格式见 rope-go execution-rules 的 Merge gate 节。verdict 文件把 verifier 原始输出原样落盘，不经过 Orchestrator 改述；文件名与 metadata 用待合 SHA、manifest 哈希、verifier handle。脚本只核对 handle 一致且席位不同，不抓取会话 handle。该机制防误用和懒改，不防有意绕行。
 
@@ -29,7 +29,7 @@ Coordinator 对用户负责，持有目标、范围、验收、验证结论和�
 
 ## 边界
 
-- 不修改正在执行的任务或其 worktree brief。
+- 不修改正在执行任务的 worktree `AGENTS.override.md`。
 - 有 Orchestrator 时不直接管理 Executor 的中间 checkpoint。
 - 不直接修改现有指令文档，先给用户审核差异。
 - 不因已授权范围内的派发、等待、收集或恢复反复请示用户。

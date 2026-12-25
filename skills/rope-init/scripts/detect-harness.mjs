@@ -4,7 +4,6 @@ import { spawnSync } from "node:child_process";
 
 const ORCA_DISPATCH = {
   command: "orca",
-  overrideFile: "AGENTS.override.md",
   promptPrefix: "[AGENT-DISPATCH] 先读当前工作区根目录 AGENTS.override.md",
   closeCommand: "orca terminal close --terminal <handle> --tab",
   resumeCommand: "none",
@@ -130,7 +129,7 @@ function printReadable(result) {
     console.log(`Detected host preset: ${preset.id}`);
     console.log(`  binary: ${preset.binary}`);
     console.log("  dispatch preset values (confirm with the user before writing):");
-    for (const field of ["command", "agent", "overrideFile", "promptPrefix", "closeCommand", "resumeCommand"]) {
+    for (const field of ["command", "agent", "promptPrefix", "closeCommand", "resumeCommand"]) {
       const value = preset.values[field];
       if (field === "agent" && value === null) {
         console.log("    agent: <from selected executor.host>");
@@ -198,7 +197,8 @@ user-confirmed installed agent). Never selects an agent, model, or effort
 automatically. When no known host preset is found, use the advanced custom
 path and ask the user for raw dispatch commands.
 
-resumeCommand "none" means the host provides no supported resume command.`);
+resumeCommand "none" means the host provides no supported resume command.
+The worktree override filename is fixed to AGENTS.override.md, not a config field.`);
 } else {
   printReadable(result);
 }

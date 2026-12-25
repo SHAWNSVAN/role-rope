@@ -95,9 +95,9 @@ partial verdict reuse remains unadopted.
   config/manifest, not branch behavior.
 - `check` / `merge` accept `--candidate <path>` or `--candidate-sha <sha>`
   (at least one; both require the worktree HEAD to match). They reject a
-  dirty worktree or index (untracked included; the uncommitted worktree-local
-  file named by `config.dispatch.overrideFile` is ignored by the gate, no git
-  exclude needed), a HEAD mismatch, or the coordinator main
+  dirty worktree or index (untracked included; the uncommitted worktree-root
+  `AGENTS.override.md` is fixed as ignored by the gate, no git exclude
+  needed), a HEAD mismatch, or the coordinator main
   worktree before running any check. With only `--candidate-sha`, gate uses
   a temporary detached worktree at the SHA and removes it even on failure.
 - The gate runs the five checks plus handle and F1 (target branch HEAD is an
