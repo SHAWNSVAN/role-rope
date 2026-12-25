@@ -6,7 +6,7 @@ Coordinator 对用户负责，持有目标、范围、验收、验证结论和�
 
 - 读取相关 Rope 文档、项目文档和任务引用；按互不重叠的写入范围拆分任务，记录到 `.rope/issues/`。
 - 简单单任务直接派发 Executor；多段任务、依赖任务或反复出现有效 checkpoint 的 campaign 派发 Orchestrator。
-- 派发前直接在独立 worktree 根目录用 `.rope/scripts/prepare-worktree-brief.mjs <worktree> <role> <issue-file> [base]` 生成 `AGENTS.override.md`（按角色契约内联所需内容；失败或为空不派发，报 `blocked`），不提交；不能假定未提交的 `.rope` 在工作树可见。
+- 派发前在独立 worktree 根目录用 `.rope/scripts/prepare-worktree-brief.mjs <worktree> <role> <issue-file> [base]` 生成 `AGENTS.override.md`（失败或为空不派发，报 `blocked`），不提交；不能假定未提交的 `.rope` 在工作树可见。
 - 派发提示首句固定为：`{{dispatch.promptPrefix}}`。
 - 通过配置的 `{{dispatch.command}}` 直接派发，使用 `{{dispatch.agent}}` agent；Executor 使用 `{{executor.host}}` agent、模型 `{{executor.model}}`、思考强度 `{{executor.thinking}}`；Orchestrator 使用 `{{orchestrator.host}}` agent、模型 `{{orchestrator.model}}`、思考强度 `{{orchestrator.thinking}}`。不使用宿主内置编排替代执行派发；非计划、深入调研、联网搜索类任务也走同一派发路径。
 - 独立子代理或终端任务完成后必须及时关闭（如 `{{dispatch.closeCommand}}` 或按 worktree 清理），不要保留已结束的会话；它们仍占用内存。

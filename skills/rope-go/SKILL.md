@@ -41,14 +41,9 @@ per segment:
   present) without git or checks; failure means malformed configuration or
   manifest, not branch content.
 - `check` / `merge` accept `--candidate <path>` or `--candidate-sha <sha>`
-  (at least one; both require the worktree HEAD to match). They first verify
-  the candidate worktree HEAD equals the merge SHA and worktree+index are
-  clean (untracked included; the uncommitted worktree-root
-  `AGENTS.override.md` is fixed as ignored by the gate, no git exclude
-  needed);
-  dirty, mismatched, or coordinator-main candidates fail without running
-  checks. With only `--candidate-sha`, gate creates a temporary detached
-  worktree at the SHA for checks and removes it afterwards.
+  (at least one; both require HEAD match). Candidate cleanliness, HEAD
+  matching, and temporary detached-worktree handling are specified in
+  `references/execution-rules.md` Merge gate; failures occur before any check.
 - The gate runs the five checks plus handle and F1 (target branch HEAD must
   be an ancestor of the candidate, and the coordinator checkout must have no
   staged/unstaged tracked changes). Failure stops the merge and names the
