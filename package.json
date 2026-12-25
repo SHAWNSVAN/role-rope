@@ -1,6 +1,6 @@
 {
   "name": "role-rope",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Lightweight repo-local coding harness skills for agentic coding tools.",
   "repository": {
