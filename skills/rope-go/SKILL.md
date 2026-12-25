@@ -31,33 +31,35 @@ Architecture constraints, guard/exception evidence, and merge gates: [references
 4. Report initial ready count, maximum graph width, planned parallelism,
    and serialization reasons.
 
-## Merge gate
+## Delivery gate
 
-Coordinator runs `rope-go/scripts/merge-gate.mjs` before the
-campaign-level merge into main, once for the candidate branch rather than
-per segment:
+Coordinator runs `rope-go/scripts/delivery-gate.mjs` for main-branch delivery,
+once per candidate/commit rather than per segment; feature-branch work does not
+use this gate. Approval evidence, `delivery.*` config keys, and push/publish
+contracts are in [role-kit config reference](../rope-init/references/role-kit-config.md).
 
 - `dry-run --repo <path>` validates `.rope/config.json` (and manifest if
   present) without git or checks; failure means malformed configuration or
   manifest, not branch content.
-- `check` / `merge` accept `--candidate <path>` or `--candidate-sha <sha>`
-  (at least one; both require HEAD match). Candidate cleanliness, HEAD
-  matching, and temporary detached-worktree handling are specified in
-  `references/execution-rules.md` Merge gate; failures occur before any check.
-- The gate runs the five checks plus handle and F1 (target branch HEAD must
-  be an ancestor of the candidate, and the coordinator checkout must have no
-  staged/unstaged tracked changes). Failure stops the merge and names the
-  failed check; main advanced or dirty requires rebase and re-verification.
-  Only fast-forward merges are allowed, never a merge commit. The check
-  command comes from the coordinator-side `.rope/config.json` and runs on
-  every invocation; G3 compares each criterion's frozen `blob` against
-  `<candidateSha>:<path>`. A candidate that omits wiring or modifies
-  config/manifest/check scripts is named by the coordinator-side gate.
-- Evidence (`manifest.json`, `dispatch.json`, `verdict-<candidateSha>.md`,
-  waivers) lives on the coordinator side under `.rope/issues/<slug>/`.
-  File formats and write ownership are in `references/execution-rules.md`
-  Merge gate; the script checks only consistency and distinct seats, not
-  handle authenticity.
+- `merge` accepts `--candidate <path>` or `--candidate-sha <sha>` (at least
+  one; both require HEAD match), targets only the configured main branch, and
+  requires `--approval <file>` matching `action:"merge"` and candidate SHA;
+  `--check-only` checks without approval or merging. Candidate cleanliness,
+  HEAD matching, temporary detached-worktree handling, five checks + H1 + F1,
+  and waivers are specified in `references/execution-rules.md` Delivery gate;
+  only fast-forward merge is allowed, never a merge commit. Failures name the
+  failed check; main advanced or dirty requires rebase and re-verification;
+  missing wiring or changes to config/manifest/check scripts are named by the
+  coordinator-side gate.
+- `push` and `publish` require current branch = main branch, clean worktree,
+  HEAD = approval `sha`, and matching approval action; `publish` also
+  checks version/tag and config `check` against `delivery.versionCommand` and
+  runs `delivery.publishCommand` only on all-pass.
+- Evidence (`manifest.json`, `dispatch.json`, `approval.json`,
+  `verdict-<candidateSha>.md`, waivers) lives on the coordinator side under
+  `.rope/issues/<slug>/`. File formats and write ownership are in
+  `references/execution-rules.md` Delivery gate; the script checks only
+  consistency and distinct seats, not handle authenticity.
 
 ## Slice loop
 

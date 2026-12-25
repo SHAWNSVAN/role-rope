@@ -17,7 +17,7 @@
   "license": "SEE LICENSE IN LICENSE",
   "scripts": {
     "test": "node --test tests/smoke.test.mjs tests/rope-init-config.test.mjs tests/detect-harness.test.mjs tests/prepare-worktree-brief.test.mjs",
-    "test:gate": "node --test tests/merge-gate.test.mjs",
+    "test:gate": "node --test tests/delivery-gate.test.mjs",
     "test:all": "node --test tests/*.test.mjs"
   }
 }

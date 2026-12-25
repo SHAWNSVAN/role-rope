@@ -8,7 +8,7 @@ Stable implementation contracts and project coding rules.
 - `<area>/` - area-specific implementation contracts.
 - `review-cost-optimization.md` - end-of-issue review cost contract (ADR 0010): two parallel read-only leaves, scanner/reviewer brief budgets, diff hygiene, blocking-only fix protocol with delta re-review.
 - `plan-artifact-reader-layering.md` - reader layering contract (ADR 0005): Contract Note, Minimal Leaf Brief allowlist + line cap, unresolved-question policy.
-- `role-kit-config.md` - pointer to the shipped rope-init reference contract for `.rope/config.json`, installed project scripts, and worktree overrides.
+- `role-kit-config.md` - pointer to the shipped rope-init reference contract for `.rope/config.json`, installed project scripts, main-branch delivery, and worktree overrides.
 
 ## Usage
 

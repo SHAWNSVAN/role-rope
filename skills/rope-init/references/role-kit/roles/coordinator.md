@@ -18,9 +18,40 @@ Coordinator 对用户负责，持有目标、范围、验收、验证结论和�
 
 ## 合并前 gate
 
-- 合并前在 coordinator 主检出运行项目脚本 `.rope/scripts/merge-gate.mjs` 的 `check`/`merge`，候选用 `--candidate <path>` 或 `--candidate-sha <sha>`。先验候选 HEAD 与待合 SHA 一致且 worktree+index 干净（含未跟踪文件；worktree 根未跟踪的 `AGENTS.override.md` 固定忽略，无需 git exclude），脏候选、HEAD 不符或候选路径是 main worktree 直接具名失败且不跑 check；只给 SHA 时在待合 SHA 临时建 detached worktree 跑 check 后删除。check 命令从 coordinator 侧 `.rope/config.json` 读并每次重跑；五查加 handle 与 F1（目标分支 HEAD 是待合 SHA 祖先、coordinator 主检出无 staged/unstaged 已跟踪改动，main 前进或脏即失败并提示 rebase 后重验）全部通过才 ff-merge，不生成 merge commit。失败具名卡在哪一项，候选漏接或改动 config/manifest/check 脚本由 coordinator 侧 gate 具名发现，证据、配置或 manifest 缺失也具名失败。
-- 最终验证与落地串行（verify-on-deck）：只在候选排在 ready 队列首位且拿到合并授权后，先 rebase 到当前目标 HEAD，再派 Verifier 验这个精确 SHA；PASS 立刻 merge，再开始下一个候选的最终验证，不提前验证队列中等待的多个候选。queue 等待、rebase、重验次数记入 issue 记录（部分 verdict 沿用暂不做，先量测）。
-- 合并前证据（`dispatch.json`、`verdict-<candidateSha>.md`）由 Coordinator 在 coordinator 侧 `.rope/issues/<slug>/` 写入，格式见 rope-go execution-rules 的 Merge gate 节。verdict 文件把 verifier 原始输出原样落盘，不经过 Orchestrator 改述；文件名与 metadata 用待合 SHA、manifest 哈希、verifier handle。脚本只核对 handle 一致且席位不同，不抓取会话 handle。该机制防误用和懒改，不防有意绕行。
+- 主分支 merge/push/publish 一律在 coordinator 主检出经项目脚本
+  `.rope/scripts/delivery-gate.mjs`；feature 分支操作不走此闸门，
+  Orchestrator、Executor、Verifier 不合并、推送或发布主分支。merge、push、
+  publish 是三个独立动作，各自必须在执行前获得用户当次明确同意并写入对应
+  `action` 的审批证据 `.rope/issues/<slug>/approval.json`；旧审批、其他动作
+  审批、批量同意均不可复用，push/publish 即便同批任务或此前已同意合并，也须
+  再次向用户确认后才写 approval 并执行。审批证据含 `action`、`sha`、
+  `approvedBy`、`quote` 用户授权原话、`approvedAt` 严格 ISO 8601 时间、目标
+  `targetBranch`；publish 另需 `version`、`tag`。缺失、非法、过期或不匹配即
+  具名失败且不执行动作。
+- `merge` 候选用 `--candidate <path>` 或 `--candidate-sha <sha>`，目标只允许
+  `.rope/config.json` 的主分支（`delivery.mainBranch`，默认 `main`），必须带
+  `--approval <file>`（`action:"merge"`、`sha` 等于候选 SHA、`targetBranch`
+  匹配主分支）；`--check-only` 只检查不合并。候选 HEAD/clean/临时 worktree、
+  五查加 handle 与 F1、waiver/manifest 证据规则沿用既有 gate；PASS 且审批有效
+  才 ff-merge，不生成 merge commit。失败具名卡在哪一项，候选漏接或改动
+  config/manifest/check 脚本由 coordinator 侧 gate 具名发现，证据、配置或
+  manifest 缺失也具名失败。
+- `push` 仅当前分支为主分支、工作区干净、HEAD 等于审批 `sha`、审批
+  `action:"push"`；通过后运行 `git push <delivery.remote|origin> <mainBranch>`。
+  `publish` 仅主分支、干净、HEAD 等于审批 `sha`、`action:"publish"`、审批
+  `version`/`tag` 与 `delivery.versionCommand` 输出及指向 HEAD 的 git tag 一致、
+  config check 通过且 `delivery.publishCommand` 非空，通过后在主检出执行该命令。
+  完整配置与审批契约见 `rope-init` skill 的 `references/role-kit-config.md`。
+- 最终验证与落地串行（verify-on-deck）：只在候选排在 ready 队列首位且拿到合并
+  授权后，先 rebase 到当前目标 HEAD，再派 Verifier 验这个精确 SHA；PASS 立刻
+  merge，再开始下一个候选的最终验证，不提前验证队列中等待的多个候选。queue
+  等待、rebase、重验次数记入 issue 记录（部分 verdict 沿用暂不做，先量测）。
+- 合并前证据（`dispatch.json`、`verdict-<candidateSha>.md`、`approval.json`）由
+  Coordinator 在 coordinator 侧 `.rope/issues/<slug>/` 写入，格式见 rope-go
+  execution-rules 的 Delivery gate 节。verdict 文件把 verifier 原始输出原样
+  落盘，不经过 Orchestrator 改述；文件名与 metadata 用待合 SHA、manifest
+  哈希、verifier handle。脚本只核对 handle 一致且席位不同，不抓取会话 handle。
+  该机制防误用和懒改，不防有意绕行。
 
 ## 沟通
 

@@ -104,7 +104,7 @@ host/model/thinking；所选预设自动填好 `command`、`promptPrefix`、
 `agents` 一起写入 `.rope/config.json`（保留已有值，只补缺失字段）；无已知预设或
 选择 custom 时才走高级分支询问最少必要字段，`resumeCommand: "none"` 表示宿主未
 提供恢复命令。随后渲染 `.rope/roles/{coordinator,orchestrator,executor,verifier}.md`，
-安装 `.rope/scripts/merge-gate.mjs`（`rope-go` 单源）与
+安装 `.rope/scripts/delivery-gate.mjs`（`rope-go` 单源）与
 `.rope/scripts/prepare-worktree-brief.mjs`，再把角色块合入 `AGENTS.md`；仅在
 `AGENTS.md` 不存在且只有 `CLAUDE.md` 时改 `CLAUDE.md`，保留 `## Rope`、已有规则
 和自定义内容；重复执行幂等，角色模板不含任何模型、宿主、强度、席位顺序或派发
@@ -117,6 +117,11 @@ node .rope/scripts/prepare-worktree-brief.mjs <worktree> <role> <issue-file> [ba
 ```
 
 生成规则、角色权责、缺失/为空处理与旧配置兼容见
+[role-kit 配置参考](skills/rope-init/references/role-kit-config.md)。
+
+主分支交付经 `.rope/scripts/delivery-gate.mjs`（`merge`、`push`、`publish`、
+`dry-run`），凭 Coordinator 在用户同意后写的审批证据执行；feature 分支不走此
+闸门。配置键、审批结构与命令契约见同一份
 [role-kit 配置参考](skills/rope-init/references/role-kit-config.md)。
 
 可选，每台机器或模型目录变化时跑一次：
@@ -155,7 +160,7 @@ rope-harness-presets   # 为你的宿主写 rope-* 叶子预设
   research/         # 已验证的内部/外部事实
   specs/            # 架构契约
   roles/            # 已安装角色契约
-  scripts/          # 已安装 merge-gate.mjs 与 prepare-worktree-brief.mjs
+  scripts/          # 已安装 delivery-gate.mjs 与 prepare-worktree-brief.mjs
   issues/<slug>/
     prd.md          # 契约、矩阵来源、约束束
     tasks.md        # 切片 + 状态 + 评审结论

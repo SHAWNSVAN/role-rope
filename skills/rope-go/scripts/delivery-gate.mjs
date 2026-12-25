@@ -16,8 +16,34 @@ import { isAbsolute, join, resolve } from "node:path";
 
 const CHECK_IDS = ["G1", "G2", "G3", "G4", "G5", "H1", "F1"];
 const WORKTREE_OVERRIDE = "AGENTS.override.md";
+const ACTIONS = ["merge", "push", "publish"];
 const HEX64 = /^[a-f0-9]{64}$/i;
 const HEX_OBJECT = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i;
+const ISO_TIME = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
+
+function parseIsoTime(value) {
+  if (typeof value !== "string") return null;
+  const match = ISO_TIME.exec(value);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const hour = Number(match[4]);
+  const minute = Number(match[5]);
+  const second = Number(match[6]);
+  const offset = match[7];
+  const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  const daysInMonth = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  if (month < 1 || month > 12 || day < 1 || day > daysInMonth[month - 1]) return null;
+  if (hour > 23 || minute > 59 || second > 59) return null;
+  if (offset !== "Z") {
+    const offsetHour = Number(offset.slice(1, 3));
+    const offsetMinute = Number(offset.slice(4, 6));
+    if (offsetHour > 23 || offsetMinute > 59) return null;
+  }
+  const timestamp = Date.parse(value);
+  return Number.isFinite(timestamp) ? timestamp : null;
+}
 
 function isObject(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -64,6 +90,17 @@ function validateDispatchShape(dispatch) {
   for (const field of ["command", "agent", "promptPrefix", "closeCommand", "resumeCommand"]) {
     if (!isNonEmptyString(dispatch[field])) {
       return `config.dispatch.${field} must be a non-empty string`;
+    }
+  }
+  return null;
+}
+
+function validateDeliveryShape(delivery) {
+  if (delivery === undefined) return null;
+  if (!isObject(delivery)) return "config.delivery must be an object";
+  for (const field of ["mainBranch", "remote", "publishCommand", "versionCommand", "tagPrefix"]) {
+    if (delivery[field] !== undefined && !isNonEmptyString(delivery[field])) {
+      return `config.delivery.${field} must be a non-empty string`;
     }
   }
   return null;
@@ -145,6 +182,9 @@ function validateConfig(value) {
     const dispatchFailure = validateDispatchShape(value.dispatch);
     if (dispatchFailure) return { ok: false, error: dispatchFailure };
   }
+  const deliveryFailure = validateDeliveryShape(value.delivery);
+  if (deliveryFailure) return { ok: false, error: deliveryFailure };
+  const delivery = value.delivery ?? {};
   return {
     ok: true,
     config: {
@@ -154,6 +194,13 @@ function validateConfig(value) {
       worktreeSetup,
       agents: value.agents,
       dispatch: value.dispatch,
+      delivery: {
+        mainBranch: delivery.mainBranch ?? "main",
+        remote: delivery.remote ?? "origin",
+        publishCommand: delivery.publishCommand,
+        versionCommand: delivery.versionCommand,
+        tagPrefix: delivery.tagPrefix ?? "v",
+      },
     },
   };
 }
@@ -221,11 +268,16 @@ function parseArgs(argv) {
     "--candidate",
     "--candidate-sha",
     "--target-branch",
+    "--approval",
     "--reason",
     "--waive",
   ]);
   for (let index = 0; index < rest.length; index += 1) {
     const flag = rest[index];
+    if (flag === "--check-only") {
+      opts.checkOnly = true;
+      continue;
+    }
     if (!valueFlags.has(flag)) throw new Error(`unknown argument: ${flag}`);
     if (index + 1 >= rest.length) throw new Error(`missing value for ${flag}`);
     const value = rest[++index];
@@ -247,6 +299,9 @@ function parseArgs(argv) {
         break;
       case "--target-branch":
         opts.targetBranch = value;
+        break;
+      case "--approval":
+        opts.approval = value;
         break;
       case "--waive": {
         const id = value.trim().toUpperCase();
@@ -276,6 +331,12 @@ function requireOpt(opts, name) {
   return opts[name];
 }
 
+function resolveRepo(opts) {
+  const value = opts.coordinator ?? opts.repo;
+  if (!value) throw new Error("missing required argument --coordinator <path> (or --repo <path>)");
+  return resolve(value);
+}
+
 function loadConfig(coordinator) {
   const path = join(coordinator, ".rope", "config.json");
   const loaded = loadJson(path, ".rope/config.json");
@@ -286,7 +347,7 @@ function loadConfig(coordinator) {
 }
 
 function runDryRun(opts) {
-  const repo = resolve(requireOpt(opts, "repo"));
+  const repo = resolveRepo(opts);
   const config = loadConfig(repo);
   if (!config.ok) {
     console.log(`FAIL config: ${config.error}`);
@@ -400,17 +461,27 @@ function parseVerdictMetadata(text, key) {
   return match[1].trim();
 }
 
-function untrackedOverrideLine(line) {
-  if (!line.startsWith("?? ")) return false;
+function untrackedPath(line) {
+  if (!line.startsWith("?? ")) return null;
   let candidate = line.slice(3);
   if (candidate.startsWith('"') && candidate.endsWith('"')) {
     try {
       candidate = JSON.parse(candidate);
     } catch {
-      return false;
+      return null;
     }
   }
-  return normalizeRelPath(candidate) === WORKTREE_OVERRIDE;
+  return normalizeRelPath(candidate);
+}
+
+function untrackedOverrideLine(line) {
+  return untrackedPath(line) === WORKTREE_OVERRIDE;
+}
+
+function localUntrackedLine(line) {
+  const rel = untrackedPath(line);
+  if (!rel) return false;
+  return rel === WORKTREE_OVERRIDE || rel === ".rope" || rel.startsWith(".rope/");
 }
 
 function resolveCandidateContext(opts, coordinator) {
@@ -496,7 +567,7 @@ function cleanupTempWorktree(coordinator, dir) {
 }
 
 async function evaluate(opts, options = {}) {
-  const coordinator = resolve(requireOpt(opts, "coordinator"));
+  const coordinator = resolveRepo(opts);
   const slug = requireOpt(opts, "issue");
   const issueDir = join(coordinator, ".rope", "issues", slug);
   const manifestPath = join(issueDir, "manifest.json");
@@ -510,6 +581,21 @@ async function evaluate(opts, options = {}) {
   }
   const candidateSha = candidateCtx.candidateSha;
   const candidateDir = candidateCtx.candidateDir;
+
+  let approval = null;
+  if (options.requireApproval) {
+    const checked = validateApproval(opts, {
+      action: "merge",
+      sha: candidateSha,
+      mainBranch: options.mainBranch,
+    });
+    if (!checked.ok) {
+      console.log(`FAIL APPROVAL: ${checked.error}`);
+      return { ok: false, candidateSha };
+    }
+    approval = checked.approval;
+    console.log(`PASS APPROVAL: merge approved by ${approval.approvedBy}`);
+  }
 
   if (opts.waivers.length > 0) {
     const written = writeWaivers(opts, issueDir, candidateSha);
@@ -640,7 +726,7 @@ async function evaluate(opts, options = {}) {
       try {
         let runDir = candidateDir;
         if (!runDir) {
-          const base = mkdtempSync(join(tmpdir(), "merge-gate-wt-"));
+          const base = mkdtempSync(join(tmpdir(), "delivery-gate-wt-"));
           rmSync(base, { recursive: true, force: true });
           tempDir = base;
           const added = git(["worktree", "add", "--detach", base, candidateSha], coordinator);
@@ -769,37 +855,136 @@ async function evaluate(opts, options = {}) {
   }
 
   if (failures.length > 0) {
-    console.log(`merge-gate failed: ${failures.join(", ")}`);
+    console.log(`delivery-gate failed: ${failures.join(", ")}`);
     return { ok: false, candidateSha };
   }
-  return { ok: true, candidateSha };
+  return { ok: true, candidateSha, approval };
 }
 
-async function runCheck(opts) {
-  const outcome = await evaluate(opts);
-  return outcome.ok ? 0 : 1;
+function validateApproval(opts, expected) {
+  if (!opts.approval) return { ok: false, error: "missing required argument --approval <file>" };
+  const loaded = loadJson(resolve(opts.approval), "approval file");
+  if (!loaded.ok) return loaded;
+  const approval = loaded.value;
+  if (!isObject(approval)) return { ok: false, error: "approval must be a JSON object" };
+  for (const field of ["action", "sha", "approvedBy", "quote", "approvedAt"]) {
+    if (!isNonEmptyString(approval[field])) {
+      return { ok: false, error: `approval.${field} must be a non-empty string` };
+    }
+  }
+  if (!ACTIONS.includes(approval.action)) {
+    return { ok: false, error: `approval.action must be one of merge, push, publish: ${approval.action}` };
+  }
+  if (approval.action !== expected.action) {
+    return { ok: false, error: `approval action ${approval.action} does not match ${expected.action}` };
+  }
+  const sha = approval.sha.trim().toLowerCase();
+  if (!HEX_OBJECT.test(approval.sha.trim())) {
+    return { ok: false, error: `approval.sha must be a full 40 or 64 hex commit SHA: ${approval.sha}` };
+  }
+  if (sha !== expected.sha.toLowerCase()) {
+    return { ok: false, error: `approval sha ${sha} does not match expected ${expected.sha.toLowerCase()}` };
+  }
+  const targetBranch = approval.targetBranch === undefined ? expected.mainBranch : approval.targetBranch;
+  if (!isNonEmptyString(targetBranch)) {
+    return { ok: false, error: "approval.targetBranch must be a non-empty string" };
+  }
+  if (targetBranch !== expected.mainBranch) {
+    return {
+      ok: false,
+      error: `approval targetBranch ${targetBranch} does not match main branch ${expected.mainBranch}`,
+    };
+  }
+  const approvedAt = approval.approvedAt.trim();
+  if (parseIsoTime(approvedAt) === null) {
+    return { ok: false, error: `approval.approvedAt must be a valid ISO time: ${approval.approvedAt}` };
+  }
+  if (approval.expiresAt !== undefined) {
+    if (!isNonEmptyString(approval.expiresAt)) {
+      return { ok: false, error: "approval.expiresAt must be a valid ISO time" };
+    }
+    const expiresAt = approval.expiresAt.trim();
+    const expiresAtMs = parseIsoTime(expiresAt);
+    if (expiresAtMs === null) {
+      return { ok: false, error: `approval.expiresAt must be a valid ISO time: ${approval.expiresAt}` };
+    }
+    if (expiresAtMs <= Date.now()) {
+      return { ok: false, error: `approval expired at ${expiresAt}` };
+    }
+  }
+  return {
+    ok: true,
+    approval: {
+      ...approval,
+      sha,
+      targetBranch,
+      approvedBy: approval.approvedBy.trim(),
+      quote: approval.quote.trim(),
+      approvedAt,
+    },
+  };
+}
+
+function validateMainCheckout(repo, mainBranch) {
+  const current = git(["symbolic-ref", "--quiet", "--short", "HEAD"], repo);
+  const branch = current.status === 0 ? current.stdout : "";
+  if (branch !== mainBranch) {
+    console.log(`FAIL BRANCH: current branch ${branch || "detached HEAD"} is not main branch ${mainBranch}`);
+    return false;
+  }
+  console.log(`PASS BRANCH: current branch is ${mainBranch}`);
+  const status = git(["status", "--porcelain", "--untracked-files=all"], repo);
+  if (status.status !== 0) {
+    console.log(`FAIL CLEAN: cannot read worktree status: ${status.stderr || status.error}`);
+    return false;
+  }
+  const lines = status.stdout
+    ? status.stdout.split(/\r?\n/).filter(Boolean).filter((line) => !localUntrackedLine(line))
+    : [];
+  if (lines.length > 0) {
+    const sample = lines.slice(0, 5).join(", ");
+    console.log(`FAIL CLEAN: main worktree is dirty (tracked changes or untracked files): ${sample}`);
+    return false;
+  }
+  console.log("PASS CLEAN: main worktree is clean");
+  return true;
 }
 
 async function runMerge(opts) {
-  const targetBranch = requireOpt(opts, "targetBranch");
-  const coordinator = resolve(opts.coordinator);
-  const outcome = await evaluate(opts, { targetBranch });
+  const coordinator = resolveRepo(opts);
+  const config = loadConfig(coordinator);
+  const mainBranch = config.ok ? config.config.delivery.mainBranch : "main";
+  const targetBranch = opts.targetBranch ?? mainBranch;
+  if (targetBranch !== mainBranch) {
+    console.log(`FAIL BRANCH: target branch ${targetBranch} is not the configured main branch ${mainBranch}`);
+    return 1;
+  }
+  const outcome = await evaluate(opts, {
+    targetBranch: mainBranch,
+    requireApproval: !opts.checkOnly,
+    mainBranch,
+  });
   if (!outcome.ok) return 1;
 
-  const targetRef = `refs/heads/${targetBranch}`;
+  if (opts.checkOnly) {
+    console.log(`PASS CHECK ONLY: candidate ${outcome.candidateSha} satisfies gate checks`);
+    return 0;
+  }
+
+  const targetRef = `refs/heads/${mainBranch}`;
   const targetCommit = git(["rev-parse", "--verify", targetRef], coordinator);
   if (targetCommit.status !== 0) {
-    console.log(`FAIL MERGE: target branch ${targetBranch} not found: ${targetCommit.stderr || targetCommit.error}`);
+    console.log(`FAIL MERGE: target branch ${mainBranch} not found: ${targetCommit.stderr || targetCommit.error}`);
     return 1;
   }
   const ancestor = git(["merge-base", "--is-ancestor", targetCommit.stdout, outcome.candidateSha], coordinator);
   if (ancestor.status !== 0) {
-    console.log(`FAIL MERGE: ${targetBranch} cannot fast-forward to ${outcome.candidateSha}`);
+    console.log(`FAIL MERGE: ${mainBranch} cannot fast-forward to ${outcome.candidateSha}`);
     return 1;
   }
 
   const current = git(["symbolic-ref", "--quiet", "--short", "HEAD"], coordinator);
-  if (current.status === 0 && current.stdout === targetBranch) {
+  if (current.status === 0 && current.stdout === mainBranch) {
     const merged = git(["merge", "--ff-only", outcome.candidateSha], coordinator);
     if (merged.status !== 0) {
       console.log(`FAIL MERGE: git merge --ff-only failed: ${merged.stderr || merged.error || merged.stdout}`);
@@ -812,7 +997,132 @@ async function runMerge(opts) {
       return 1;
     }
   }
-  console.log(`MERGED ${targetBranch} ${targetCommit.stdout} -> ${outcome.candidateSha}`);
+  console.log(`MERGED ${mainBranch} ${targetCommit.stdout} -> ${outcome.candidateSha}`);
+  return 0;
+}
+
+function runPush(opts) {
+  const repo = resolveRepo(opts);
+  const config = loadConfig(repo);
+  if (!config.ok) {
+    console.log(`FAIL CONFIG: ${config.error}`);
+    return 1;
+  }
+  const { mainBranch, remote } = config.config.delivery;
+  if (!validateMainCheckout(repo, mainBranch)) return 1;
+  const head = git(["rev-parse", "HEAD"], repo);
+  if (head.status !== 0 || !HEX_OBJECT.test(head.stdout)) {
+    console.log(`FAIL HEAD: cannot read HEAD: ${head.stderr || head.error || head.stdout}`);
+    return 1;
+  }
+  const approval = validateApproval(opts, { action: "push", sha: head.stdout, mainBranch });
+  if (!approval.ok) {
+    console.log(`FAIL APPROVAL: ${approval.error}`);
+    return 1;
+  }
+  console.log(`PASS APPROVAL: push approved by ${approval.approval.approvedBy}`);
+  const pushed = git(["push", remote, mainBranch], repo);
+  if (pushed.status !== 0) {
+    console.log(`FAIL PUSH: git push ${remote} ${mainBranch} failed: ${pushed.stderr || pushed.error || pushed.stdout}`);
+    return 1;
+  }
+  console.log(`PUSHED ${mainBranch} to ${remote}`);
+  return 0;
+}
+
+function runPublish(opts) {
+  const repo = resolveRepo(opts);
+  const config = loadConfig(repo);
+  if (!config.ok) {
+    console.log(`FAIL CONFIG: ${config.error}`);
+    return 1;
+  }
+  const { mainBranch, publishCommand, versionCommand, tagPrefix } = config.config.delivery;
+  if (!validateMainCheckout(repo, mainBranch)) return 1;
+  const head = git(["rev-parse", "HEAD"], repo);
+  if (head.status !== 0 || !HEX_OBJECT.test(head.stdout)) {
+    console.log(`FAIL HEAD: cannot read HEAD: ${head.stderr || head.error || head.stdout}`);
+    return 1;
+  }
+  const approval = validateApproval(opts, { action: "publish", sha: head.stdout, mainBranch });
+  if (!approval.ok) {
+    console.log(`FAIL APPROVAL: ${approval.error}`);
+    return 1;
+  }
+  console.log(`PASS APPROVAL: publish approved by ${approval.approval.approvedBy}`);
+  let missingCommand = false;
+  if (!isNonEmptyString(versionCommand)) {
+    console.log("FAIL VERSION: config.delivery.versionCommand is required for publish");
+    missingCommand = true;
+  }
+  if (!isNonEmptyString(publishCommand)) {
+    console.log("FAIL PUBLISH: config.delivery.publishCommand is required for publish");
+    missingCommand = true;
+  }
+  if (missingCommand) return 1;
+  const approvedVersion = isNonEmptyString(approval.approval.version)
+    ? approval.approval.version.trim()
+    : null;
+  if (!approvedVersion) {
+    console.log("FAIL VERSION: approval.version must be a non-empty string");
+    return 1;
+  }
+  const approvedTag = isNonEmptyString(approval.approval.tag) ? approval.approval.tag.trim() : null;
+  if (!approvedTag) {
+    console.log("FAIL TAG: approval.tag must be a non-empty string");
+    return 1;
+  }
+
+  const versionRun = spawnSync(versionCommand, { cwd: repo, shell: true, encoding: "utf8" });
+  if (versionRun.status !== 0) {
+    const output = `${versionRun.stdout ?? ""}${versionRun.stderr ?? ""}`.trim();
+    const tail = output.length > 800 ? output.slice(-800) : output;
+    const status = versionRun.status === null ? `signal ${versionRun.signal}` : `exit ${versionRun.status}`;
+    console.log(`FAIL VERSION: versionCommand failed (${status})${tail ? `: ${tail}` : ""}`);
+    return 1;
+  }
+  const version = (versionRun.stdout ?? "").trim();
+  if (version !== approvedVersion) {
+    console.log(`FAIL VERSION: approval.version ${approvedVersion} does not match versionCommand output ${version}`);
+    return 1;
+  }
+  console.log(`PASS VERSION: ${version}`);
+
+  const expectedTag = `${tagPrefix}${approvedVersion}`;
+  if (approvedTag !== expectedTag) {
+    console.log(`FAIL TAG: approval.tag ${approvedTag} does not match expected ${expectedTag}`);
+    return 1;
+  }
+  const tagCommit = git(["rev-parse", "--verify", `refs/tags/${approvedTag}^{commit}`], repo);
+  if (tagCommit.status !== 0 || !HEX_OBJECT.test(tagCommit.stdout)) {
+    console.log(`FAIL TAG: tag ${approvedTag} does not exist`);
+    return 1;
+  }
+  if (tagCommit.stdout.toLowerCase() !== head.stdout.toLowerCase()) {
+    console.log(`FAIL TAG: tag ${approvedTag} points to ${tagCommit.stdout} not HEAD ${head.stdout}`);
+    return 1;
+  }
+  console.log(`PASS TAG: ${approvedTag} points to HEAD`);
+
+  const checkRun = spawnSync(config.config.check, { cwd: repo, shell: true, encoding: "utf8" });
+  if (checkRun.status !== 0) {
+    const output = `${checkRun.stdout ?? ""}${checkRun.stderr ?? ""}`.trim();
+    const tail = output.length > 800 ? output.slice(-800) : output;
+    const status = checkRun.status === null ? `signal ${checkRun.signal}` : `exit ${checkRun.status}`;
+    console.log(`FAIL CHECK: check command failed (${status})${tail ? `: ${tail}` : ""}`);
+    return 1;
+  }
+  console.log("PASS CHECK: check command exited 0");
+
+  const publishRun = spawnSync(publishCommand, { cwd: repo, shell: true, encoding: "utf8" });
+  if (publishRun.status !== 0) {
+    const output = `${publishRun.stdout ?? ""}${publishRun.stderr ?? ""}`.trim();
+    const tail = output.length > 800 ? output.slice(-800) : output;
+    const status = publishRun.status === null ? `signal ${publishRun.signal}` : `exit ${publishRun.status}`;
+    console.log(`FAIL PUBLISH: publishCommand failed (${status})${tail ? `: ${tail}` : ""}`);
+    return 1;
+  }
+  console.log(`PUBLISHED ${approvedVersion} (${approvedTag})`);
   return 0;
 }
 
@@ -826,8 +1136,9 @@ async function main() {
   }
   try {
     if (opts.command === "dry-run") return runDryRun(opts);
-    if (opts.command === "check") return await runCheck(opts);
     if (opts.command === "merge") return await runMerge(opts);
+    if (opts.command === "push") return runPush(opts);
+    if (opts.command === "publish") return runPublish(opts);
     console.log(`FAIL ARGS: unknown subcommand: ${opts.command ?? ""}`);
     return 1;
   } catch (error) {

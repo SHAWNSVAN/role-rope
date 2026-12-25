@@ -99,8 +99,9 @@ Role kit templates (rendered from `.rope/config.json`):
    node "<skill-dir>/scripts/install-roles.mjs" --target <repo-root>
    ```
    The helper is idempotent and prints `初始化完成` with exit 0 only after roles
-   and scripts are installed, the entry block merged, the installed gate
-   dry-run passes, and the config `check` passes; contract details live in
+   and scripts are installed, the entry block merged, the installed
+   `delivery-gate.mjs` dry-run passes, and the config `check` passes; contract
+   details live in
    [references/role-kit-config.md](references/role-kit-config.md).
    On `初始化未完成: <reason>` or exit 1, fix the reported config or check
    problem and rerun; already-written files remain in place. Treat that as a
