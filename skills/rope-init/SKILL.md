@@ -64,13 +64,36 @@ Role kit templates (rendered from `.rope/config.json`):
    - add or update a `## Rope` block
    - tell agents to read `.rope/GLOSSARY.md` (legacy CONTEXT until migrated),
      `.rope/routes.md`, relevant `.rope/specs/`, `.rope/adr/`, and `.rope/research/`
-7. Write `.rope/config.json` before installing the role kit, derived from
-   the project inspection. Preserve the file if it already exists. Ask the
-   user to specify every agent and dispatch value; never silently fill model,
-   host, effort, or seat defaults. When an existing config lacks `agents` or
-   `dispatch`, keep its current `check`, `checkScripts`, `seats`, and
-   `worktreeSetup` values untouched, ask the user for the missing fields, and
-   add them without replacing user-chosen values. Include:
+7. Before writing `.rope/config.json`, run host detection:
+   ```bash
+   node "<skill-dir>/scripts/detect-harness.mjs"
+   ```
+   Show detected host presets, their built-in dispatch preset values, and the
+   installed agent/model/effort candidates. Ask only:
+   - which detected dispatch host preset to use (confirm the single or
+     recommended candidate; allow an explicit advanced custom choice)
+   - the `executor`, `orchestrator`, and non-empty ordered `verifier` seats:
+     each `{host, model, thinking}` chosen from detected candidates
+   Do not ask the user to type or memorize `command`, `agent`,
+   `overrideFile`, `promptPrefix`, `closeCommand`, or `resumeCommand`, and do
+   not treat `overrideFile` as a user question: the selected preset fills
+   `command`, `overrideFile`, `promptPrefix`, `closeCommand`, and
+   `resumeCommand` automatically, with `AGENTS.override.md` as the standard
+   override file. `dispatch.agent` is not preset-defaulted: derive it from the
+   user's selected `executor.host` (or confirm an installed agent choice from
+   the candidates). Show the auto-filled dispatch values on the confirmation
+   page with the chosen seats; advanced users may override them explicitly.
+   If no known host preset is detected or the user chooses custom, enter the
+   advanced custom path and only then ask for the minimum raw dispatch fields
+   needed. `resumeCommand: "none"` means the host provides no supported resume
+   command.
+   Write `.rope/config.json` before installing the role kit, derived from the
+   project inspection. Preserve the file if it already exists. Never silently
+   choose model, host, effort, or seat order. When an existing config lacks
+   `agents` or `dispatch`, keep its current `check`, `checkScripts`, `seats`,
+   and `worktreeSetup` values untouched, ask only for the missing preset/seat
+   selections, and add the missing fields without replacing user-chosen
+   values. Include:
    - `check` — the project's test/check command
    - `checkScripts` — repo-relative paths of scripts the check runs
    - `seats` — default seat counts for the workflow roles
@@ -79,15 +102,11 @@ Role kit templates (rendered from `.rope/config.json`):
      - `executor` — `{host, model, thinking}`
      - `orchestrator` — `{host, model, thinking}`
      - `verifier` — non-empty ordered array of `{host, model, thinking}` seats
-   - `dispatch` — how work is dispatched and isolated:
-     - `command` — CLI/command used to launch isolated worktree tasks
-     - `agent` — dispatch agent/runtime name
-     - `overrideFile` — per-worktree local brief file name chosen by the user
-       (repo-relative path or filename)
-     - `promptPrefix` — fixed first line of every dispatch prompt
-     - `closeCommand` — command that closes finished independent
-       terminals/sessions
-     - `resumeCommand` — command that resumes a stopped task
+   - `dispatch` — preset-filled fields `command`, `overrideFile`,
+     `promptPrefix`, `closeCommand`, `resumeCommand` (or entered only in the
+     advanced custom path), plus `agent` derived from the selected
+     `executor.host`; built-in presets use `AGENTS.override.md`;
+     `resumeCommand: "none"` means no supported resume command.
 8. Install the role kit and merge its entry block:
    ```bash
    node "<skill-dir>/scripts/install-roles.mjs" --target <repo-root>
@@ -122,5 +141,5 @@ Role kit templates (rendered from `.rope/config.json`):
 - Do not overwrite existing `.rope/` files or role docs without reading and preserving user content.
 - Do not create `AGENTS.md` when only `CLAUDE.md` exists; update the existing entrypoint in place.
 - Do not duplicate Parent/leaf dispatch rules alongside the installed role section.
-- Do not write model, host, effort, seat-order, dispatch, or override-file defaults without asking the user.
+- Do not silently choose model, host, effort, seat order, or dispatch presets; show detected preset values for confirmation and ask the user to choose seats.
 - Do not run destructive commands, install dependencies, push, deploy, or change root config.

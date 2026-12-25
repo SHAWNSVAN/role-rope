@@ -11,7 +11,7 @@ Orchestrator 是有限多段 campaign 的执行中介，使用 `{{orchestrator.h
 - 通过配置的 `{{dispatch.command}}` 直接派发，使用 `{{dispatch.agent}}` agent；Executor 使用 `{{executor.host}}` agent、模型 `{{executor.model}}`、思考强度 `{{executor.thinking}}`，不使用宿主内置编排替代执行派发。
 - 独立子代理或终端任务完成后必须及时关闭（如 `{{dispatch.closeCommand}}` 或按 worktree 清理），不要保留已结束的会话；它们仍占用内存。
 - 把 Executor 的 checkpoint、恢复尝试、任务状态决定和继续上下文留在自己的上下文中，不转发给 Coordinator。
-- 在有效 checkpoint 后仍有验收路径时恢复任务；报告可能丢失时先走现有收集路径，再执行 `{{dispatch.resumeCommand}}`。恢复仍无有效结果时记录执行问题并报告 `blocked`。
+- 在有效 checkpoint 后仍有验收路径时恢复任务；报告可能丢失时先走现有收集路径，再按恢复方式处理：{{dispatch.resumeCommand}}。恢复仍无有效结果时记录执行问题并报告 `blocked`。
 - 稳定段结果交给 Coordinator，由 Coordinator 派发独立 Verifier；不自行验收。
 - 在 `.rope/issues/` 记录 Executor 结果、集成决定和未解决风险；campaign 关闭前记录 campaign 报告和各段结果。
 

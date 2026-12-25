@@ -67,8 +67,25 @@ bug or discovering a reusable contract, update the smallest relevant spec.
 
 ## `.rope/config.json`
 
-Ask the user for every value below before writing the config. Placeholder
-values in angle brackets are prompts, not defaults.
+Run `scripts/detect-harness.mjs` from the loaded skill first. Present the
+detected host preset with its auto-filled `dispatch` values and the installed
+agent/model/effort candidates. The user only chooses the dispatch host preset
+and the executor/orchestrator/verifier `{host, model, thinking}` seats; the
+preset fills `command`, `overrideFile`, `promptPrefix`, `closeCommand`, and
+`resumeCommand` automatically, and built-in presets use `AGENTS.override.md`
+without asking the user. `dispatch.agent` is not preset-defaulted: it is
+derived from the user's selected `executor.host` (or a user-confirmed
+installed agent choice). Never ask the user to type
+dispatch commands, never make `overrideFile` a user question, and never
+silently choose a model or thinking level. Enter the advanced custom path only
+when no known preset is detected or the user explicitly chooses custom; then
+ask only the minimum raw dispatch fields needed. Placeholder values in angle
+brackets are prompts, not defaults; `resumeCommand: "none"` means the host
+provides no supported resume command. The `dispatch` block below shows the
+built-in orca preset's auto-filled shape; built-in presets fill the five
+command/override/prompt fields without asking the user, while `dispatch.agent`
+is derived from the selected `executor.host`. Only the advanced custom path
+replaces them with host-specific raw values.
 
 ```json
 {
@@ -84,12 +101,12 @@ values in angle brackets are prompts, not defaults.
     ]
   },
   "dispatch": {
-    "command": "<dispatch CLI/command>",
-    "agent": "<dispatch agent>",
-    "overrideFile": "<per-worktree brief file>",
-    "promptPrefix": "<fixed first line of dispatch prompts>",
-    "closeCommand": "<close finished terminal/session>",
-    "resumeCommand": "<resume stopped task>"
+    "command": "orca",
+    "agent": "<selected executor.host>",
+    "overrideFile": "AGENTS.override.md",
+    "promptPrefix": "[AGENT-DISPATCH] 先读当前工作区根目录 AGENTS.override.md",
+    "closeCommand": "orca terminal close --terminal <handle> --tab",
+    "resumeCommand": "none"
   }
 }
 ```

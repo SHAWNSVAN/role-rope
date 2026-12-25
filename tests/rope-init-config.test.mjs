@@ -80,6 +80,61 @@ test("valid config with passing check reports initialization complete", async ()
   }
 });
 
+test("resumeCommand none is valid and renders as unavailable instead of a command", async () => {
+  const target = await mkdtemp(join(tmpdir(), "rope-init-resume-none-"));
+  try {
+    await writeConfig(target, {
+      ...VALID_CONFIG,
+      dispatch: { ...VALID_CONFIG.dispatch, resumeCommand: "none" },
+    });
+    const run = runInstaller(target);
+    assert.equal(run.status, 0, run.output);
+    assert.match(run.output, /初始化完成/);
+    const orchestrator = await readFile(join(target, ".rope", "roles", "orchestrator.md"), "utf8");
+    assert.match(orchestrator, /宿主未提供恢复命令，无需执行/);
+    assert.doesNotMatch(orchestrator, /`none`/);
+  } finally {
+    await rm(target, { recursive: true, force: true });
+  }
+});
+
+test("missing dispatch reports preset-selection guidance instead of raw command fields", async () => {
+  const target = await mkdtemp(join(tmpdir(), "rope-init-no-dispatch-"));
+  try {
+    const { dispatch, ...withoutDispatch } = VALID_CONFIG;
+    await writeConfig(target, withoutDispatch);
+    const run = runInstaller(target);
+    assert.equal(run.status, 1, run.output);
+    assert.match(run.output, /初始化未完成: .*choose a detected dispatch preset \(or the advanced custom path\)/);
+    assert.doesNotMatch(run.output, /ask the user for command/);
+    await assert.rejects(() => stat(join(target, ".rope", "roles", "executor.md")));
+  } finally {
+    await rm(target, { recursive: true, force: true });
+  }
+});
+
+test("rope-init docs describe preset detection instead of asking for every dispatch field", async () => {
+  const skill = await readFile(join(ROOT, "skills", "rope-init", "SKILL.md"), "utf8");
+  assert.match(skill, /detect-harness\.mjs/);
+  assert.match(skill, /Do not ask the user to type or memorize/);
+  assert.match(skill, /advanced custom path/);
+  assert.match(skill, /resumeCommand: "none"` means the host provides no supported resume/);
+  assert.match(skill, /dispatch\.agent` is not preset-defaulted/);
+  assert.match(skill, /derive it from the\s+user's selected `executor\.host`/);
+
+  const templates = await readFile(
+    join(ROOT, "skills", "rope-init", "references", "templates.md"),
+    "utf8"
+  );
+  assert.match(templates, /detect-harness\.mjs/);
+  assert.match(templates, /Never ask the user to type/);
+  assert.match(templates, /AGENTS\.override\.md/);
+  assert.match(templates, /"command": "orca"/);
+  assert.match(templates, /"agent": "<selected executor\.host>"/);
+  assert.match(templates, /"resumeCommand": "none"/);
+  assert.doesNotMatch(templates, /Ask the user for every value below/);
+});
+
 test("missing config reports incomplete initialization without writing rendered roles", async () => {
   const target = await mkdtemp(join(tmpdir(), "rope-init-missing-"));
   try {
