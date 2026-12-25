@@ -86,7 +86,7 @@ test("installer copies project scripts from single sources and refreshes them", 
     const first = runInstaller(target);
     assert.equal(first.status, 0, first.output);
     const gateSource = await readFile(
-      join(ROOT, "skills", "rope-go", "scripts", "merge-gate.mjs"),
+      join(ROOT, "skills", "rope-go", "scripts", "delivery-gate.mjs"),
       "utf8"
     );
     const briefSource = await readFile(
@@ -94,10 +94,10 @@ test("installer copies project scripts from single sources and refreshes them", 
       "utf8"
     );
     await assert.doesNotReject(() =>
-      readFile(join(target, ".rope", "scripts", "merge-gate.mjs"), "utf8")
+      readFile(join(target, ".rope", "scripts", "delivery-gate.mjs"), "utf8")
     );
     assert.equal(
-      await readFile(join(target, ".rope", "scripts", "merge-gate.mjs"), "utf8"),
+      await readFile(join(target, ".rope", "scripts", "delivery-gate.mjs"), "utf8"),
       gateSource
     );
     assert.equal(
@@ -105,25 +105,27 @@ test("installer copies project scripts from single sources and refreshes them", 
       briefSource
     );
     const coordinator = await readFile(join(target, ".rope", "roles", "coordinator.md"), "utf8");
-    assert.match(coordinator, /\.rope\/scripts\/merge-gate\.mjs/);
-    assert.doesNotMatch(coordinator, /rope-go\/scripts\/merge-gate\.mjs/);
+    assert.match(coordinator, /\.rope\/scripts\/delivery-gate\.mjs/);
+    assert.doesNotMatch(coordinator, /merge-gate\.mjs/);
     const orchestrator = await readFile(join(target, ".rope", "roles", "orchestrator.md"), "utf8");
-    assert.match(orchestrator, /\.rope\/scripts\/merge-gate\.mjs/);
+    assert.match(orchestrator, /\.rope\/scripts\/delivery-gate\.mjs/);
 
     const dryRun = spawnSync(
       process.execPath,
-      [join(target, ".rope", "scripts", "merge-gate.mjs"), "dry-run", "--repo", target],
+      [join(target, ".rope", "scripts", "delivery-gate.mjs"), "dry-run", "--repo", target],
       { encoding: "utf8" }
     );
     assert.equal(dryRun.status, 0, `${dryRun.stdout ?? ""}${dryRun.stderr ?? ""}`);
 
-    await writeFile(join(target, ".rope", "scripts", "merge-gate.mjs"), "stale\n");
+    await writeFile(join(target, ".rope", "scripts", "delivery-gate.mjs"), "stale\n");
+    await writeFile(join(target, ".rope", "scripts", "merge-gate.mjs"), "legacy\n");
     const second = runInstaller(target);
     assert.equal(second.status, 0, second.output);
     assert.equal(
-      await readFile(join(target, ".rope", "scripts", "merge-gate.mjs"), "utf8"),
+      await readFile(join(target, ".rope", "scripts", "delivery-gate.mjs"), "utf8"),
       gateSource
     );
+    await assert.rejects(() => stat(join(target, ".rope", "scripts", "merge-gate.mjs")));
   } finally {
     await rm(target, { recursive: true, force: true });
   }
@@ -300,13 +302,31 @@ test("config with invalid dispatch field reports a clear initialization failure"
     assert.equal(run.status, 1, run.output);
     assert.match(run.output, /初始化未完成: .*config\.dispatch\.command must be a non-empty string/);
     await assert.rejects(() => stat(join(target, ".rope", "roles", "executor.md")));
+    await assert.rejects(() => stat(join(target, ".rope", "scripts", "delivery-gate.mjs")));
     await assert.rejects(() => stat(join(target, ".rope", "scripts", "merge-gate.mjs")));
   } finally {
     await rm(target, { recursive: true, force: true });
   }
 });
 
-test("invalid config fails the merge-gate dry-run and reports incomplete initialization", async () => {
+test("config with invalid delivery field reports a clear initialization failure", async () => {
+  const target = await mkdtemp(join(tmpdir(), "rope-init-bad-delivery-"));
+  try {
+    await writeConfig(target, {
+      ...VALID_CONFIG,
+      delivery: { mainBranch: "  " },
+    });
+    const run = runInstaller(target);
+    assert.equal(run.status, 1, run.output);
+    assert.match(run.output, /初始化未完成: .*config\.delivery\.mainBranch must be a non-empty string/);
+    await assert.rejects(() => stat(join(target, ".rope", "roles", "executor.md")));
+    await assert.rejects(() => stat(join(target, ".rope", "scripts", "delivery-gate.mjs")));
+  } finally {
+    await rm(target, { recursive: true, force: true });
+  }
+});
+
+test("invalid config fails the delivery-gate dry-run and reports incomplete initialization", async () => {
   const target = await mkdtemp(join(tmpdir(), "rope-init-dryrun-"));
   try {
     await writeConfig(target, { ...VALID_CONFIG, checkScripts: "../outside.sh" });

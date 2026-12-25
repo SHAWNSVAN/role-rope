@@ -167,12 +167,17 @@ test("rope-init ships the five role kit templates in references", async () => {
   assert.match(executor, /不编辑 `AGENTS\.override\.md`/);
   const coordinator = await readFile(join(ROLE_KIT, "roles", "coordinator.md"), "utf8");
   assert.match(coordinator, /\.rope\/scripts\/prepare-worktree-brief\.mjs/);
-  assert.match(coordinator, /\.rope\/scripts\/merge-gate\.mjs/);
-  assert.doesNotMatch(coordinator, /rope-go\/scripts\/merge-gate\.mjs/);
+  assert.match(coordinator, /\.rope\/scripts\/delivery-gate\.mjs/);
+  assert.match(coordinator, /approval\.json/);
+  assert.doesNotMatch(coordinator, /merge-gate\.mjs/);
   const orchestrator = await readFile(join(ROLE_KIT, "roles", "orchestrator.md"), "utf8");
   assert.match(orchestrator, /\.rope\/scripts\/prepare-worktree-brief\.mjs/);
-  assert.match(orchestrator, /\.rope\/scripts\/merge-gate\.mjs/);
+  assert.match(orchestrator, /\.rope\/scripts\/delivery-gate\.mjs/);
+  assert.doesNotMatch(orchestrator, /merge-gate\.mjs/);
   assert.match(entry, /Coordinator 和 Orchestrator 负责写入，Executor 和 Verifier 只读且不得修改/);
+  assert.match(entry, /\.rope\/scripts\/delivery-gate\.mjs/);
+  assert.match(entry, /approval\.json/);
+  assert.doesNotMatch(entry, /merge-gate\.mjs/);
 });
 
 test("rope-init ships the canonical role-kit config and override reference", async () => {
@@ -188,16 +193,26 @@ test("rope-init ships the canonical role-kit config and override reference", asy
   assert.match(reference, /dispatch\.overrideFile/);
   assert.match(reference, /blocked/);
   assert.match(reference, /failed/);
-  assert.match(reference, /\.rope\/scripts\/merge-gate\.mjs/);
+  assert.match(reference, /\.rope\/scripts\/delivery-gate\.mjs/);
+  assert.match(reference, /merge-gate\.mjs/);
+  assert.match(reference, /approval\.json/);
+  assert.match(reference, /delivery\.mainBranch/);
+  assert.match(reference, /approvedBy/);
+  assert.match(reference, /quote/);
+  assert.match(reference, /approvedAt/);
+  assert.match(reference, /publishCommand/);
+  assert.match(reference, /versionCommand/);
   assert.doesNotMatch(reference, /pi-extensions|\/Users\/|orca\b/i);
 });
 
 test("rope-go gate docs keep candidate-clean contract in execution-rules with a SKILL pointer", async () => {
   const skill = await readFile(join(ROOT, "skills", "rope-go", "SKILL.md"), "utf8");
   const rules = await readFile(join(ROOT, "skills", "rope-go", "references", "execution-rules.md"), "utf8");
-  assert.match(rules, /untracked worktree-root `AGENTS\.override\.md`/);
-  assert.match(skill, /references\/execution-rules\.md` Merge gate/);
+  assert.match(rules, /untracked worktree-root\s+`AGENTS\.override\.md`/);
+  assert.match(skill, /references\/execution-rules\.md` Delivery gate/);
   assert.doesNotMatch(skill, /AGENTS\.override\.md/);
+  assert.match(skill, /delivery-gate\.mjs/);
+  assert.match(rules, /delivery-gate\.mjs/);
 });
 
 test("role kit templates carry no baked-in model, provider, or personal tool defaults", async () => {
@@ -279,13 +294,13 @@ test("role kit installer merges idempotently and preserves existing content", as
     assert.doesNotMatch(renderedExecutor, /\{\{/);
     const renderedOrchestrator = await readFile(join(target, ".rope", "roles", "orchestrator.md"), "utf8");
     assert.match(renderedOrchestrator, /test-resume --stopped/);
-    assert.match(renderedOrchestrator, /\.rope\/scripts\/merge-gate\.mjs/);
+    assert.match(renderedOrchestrator, /\.rope\/scripts\/delivery-gate\.mjs/);
     const renderedCoordinator = await readFile(join(target, ".rope", "roles", "coordinator.md"), "utf8");
     assert.match(renderedCoordinator, /test-close --handle <id>/);
     assert.match(renderedCoordinator, /verify-a\/provider\/verifier-a` \(thinking: `medium`\) -> `verify-b\/provider\/verifier-b/);
-    assert.match(renderedCoordinator, /\.rope\/scripts\/merge-gate\.mjs/);
-    assert.doesNotMatch(renderedCoordinator, /rope-go\/scripts\/merge-gate\.mjs/);
-    assert.ok(await stat(join(target, ".rope", "scripts", "merge-gate.mjs")));
+    assert.match(renderedCoordinator, /\.rope\/scripts\/delivery-gate\.mjs/);
+    assert.doesNotMatch(renderedCoordinator, /merge-gate\.mjs/);
+    assert.ok(await stat(join(target, ".rope", "scripts", "delivery-gate.mjs")));
     assert.ok(await stat(join(target, ".rope", "scripts", "prepare-worktree-brief.mjs")));
 
     const entry = await readFile(join(target, "AGENTS.md"), "utf8");

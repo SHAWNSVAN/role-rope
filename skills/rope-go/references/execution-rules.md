@@ -51,7 +51,7 @@ Rules:
 ## Merge queue (worktree mode)
 
 The parent runs this queue for landing slice branches inside the campaign
-candidate. Campaign-level merge into main is Coordinator's `merge-gate` call
+candidate. Campaign-level merge into main is Coordinator's `delivery-gate` call
 below, not a per-segment merge; the parent never merges into main. Landed
 branches merge **serially, one at a time**, in landing order, and the parent
 never merges while a leaf is running that could touch the same paths.
@@ -75,10 +75,15 @@ never merges while a leaf is running that could touch the same paths.
    parallel load → rerun only the failing tests to classify the flake; a
    full clean rerun needs a recorded reason.
 
-## Merge gate (coordinator side)
+## Delivery gate (coordinator side)
 
-Coordinator runs `rope-go/scripts/merge-gate.mjs` once before merging
-the campaign candidate branch into main, not per segment.
+Coordinator runs `rope-go/scripts/delivery-gate.mjs` once before main-branch
+delivery, not per segment; feature-branch operations do not use this gate.
+Config and approval evidence contract: [role-kit config reference](../../rope-init/references/role-kit-config.md). Coordinator writes
+`.rope/issues/<slug>/approval.json` only after explicit user consent with
+`action`, `sha`, `approvedBy`, `quote`, `approvedAt`, `targetBranch` (publish
+adds `version`/`tag`); missing/invalid/expired/mismatched evidence fails named
+without action.
 
 **Verify-on-deck scheduling:** serialize final verification with landing.
 Start a candidate's final verification only when it is next in the
@@ -93,13 +98,16 @@ partial verdict reuse remains unadopted.
 - `dry-run --repo <path>` validates `.rope/config.json` (and the issue
   manifest when present) without git or checks. Failure means malformed
   config/manifest, not branch behavior.
-- `check` / `merge` accept `--candidate <path>` or `--candidate-sha <sha>`
-  (at least one; both require the worktree HEAD to match). They reject a
-  dirty worktree or index (untracked included; the gate always ignores
-  untracked worktree-root `AGENTS.override.md`, no git exclude needed), a HEAD
-  mismatch, or the coordinator main
-  worktree before running any check. With only `--candidate-sha`, gate uses
-  a temporary detached worktree at the SHA and removes it even on failure.
+- `merge` accepts `--candidate <path>` or `--candidate-sha <sha>` (at least
+  one; both require the worktree HEAD to match), only the configured main branch
+  (`delivery.mainBranch`, default `main`) as target, and `--approval <file>`
+  with `action:"merge"`, candidate SHA, and matching main branch. `--check-only`
+  checks without approval or merging. It rejects a dirty worktree or index
+  (untracked included; the gate always ignores untracked worktree-root
+  `AGENTS.override.md`, no git exclude needed), a HEAD mismatch, or the
+  coordinator main worktree before running any check. With only
+  `--candidate-sha`, gate uses a temporary detached worktree at the SHA and
+  removes it even on failure.
 - The gate runs the five checks plus handle and F1 (target branch HEAD is an
   ancestor of the candidate and the coordinator checkout has no
   staged/unstaged tracked changes), then fast-forwards only on all-pass. Any
@@ -111,11 +119,20 @@ partial verdict reuse remains unadopted.
   bytes or a diff against main. Candidate branches that omit wiring or
   change config/manifest/check scripts are named by this coordinator-side
   gate.
-- `manifest.json`, `dispatch.json`, `verdict-<candidateSha>.md` and
-  `waivers.json` live on the coordinator side under `.rope/issues/<slug>/`,
-  never in the candidate branch. Coordinator writes dispatch and verdict;
-  the script only checks handle consistency and distinct seats, never
-  captures session handles or claims to prevent deliberate bypass.
+- `push` requires current branch = main branch, clean worktree (only local
+  `.rope/` content and untracked `AGENTS.override.md` are allowed untracked),
+  HEAD = approval `sha`, and `action:"push"`/matching branch, then runs
+  `git push <delivery.remote|origin> <mainBranch>`. `publish` requires the
+  same branch/clean/SHA/action checks, approval `version`/`tag` matching
+  `delivery.versionCommand` output and a tag at HEAD (`tagPrefix` default `v`),
+  config `check` passing, non-empty `delivery.publishCommand`, then runs it in
+  the main checkout.
+- `manifest.json`, `dispatch.json`, `approval.json`, `verdict-<candidateSha>.md`
+  and `waivers.json` live on the coordinator side under
+  `.rope/issues/<slug>/`, never in the candidate branch. Coordinator writes
+  dispatch, approval, and verdict; the script checks handle consistency and
+  distinct seats, never captures session handles or claims to prevent
+  deliberate bypass.
 - `dispatch.json` records `issue`, `candidateSha` (the SHA to merge),
   `manifestSha256` (sha256 of the coordinator-side `manifest.json`),
   `handles.{executor,orchestrator,verifier}`, plus `model`, `seats`, and

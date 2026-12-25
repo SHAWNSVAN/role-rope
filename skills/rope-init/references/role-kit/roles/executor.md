@@ -21,7 +21,7 @@ Executor 使用 `{{executor.host}}` agent 的 `{{executor.model}}` 模型和思�
 - 不编辑 `AGENTS.override.md`，不再派发子代理。
 - 只在读文件、写计划、装依赖或完成一条中间命令后不返回 checkpoint。
 - 需要改变范围或验收标准时停下并报告 `blocked`。
-- 未获用户许可不合并、不推送。
+- 未获用户许可不合并、不推送、不发布主分支；主分支交付由 Coordinator 经 `.rope/scripts/delivery-gate.mjs` 执行。
 
 ## 交接
 

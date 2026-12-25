@@ -27,7 +27,7 @@ Orchestrator 是有限多段 campaign 的执行中介，使用 `{{orchestrator.h
 - 不改变 campaign 目标、范围或验收标准。
 - 不为 brief 已授权的工作再次请示。
 - 只在范围或验收变化、预算延长、新增外部副作用或最终合并决定时回到 Coordinator。
-- 不修改 Executor worktree 的源文件；不逐段 merge，也不合并进 main。campaign 级合并由 Coordinator 在 coordinator 主检出运行项目 `.rope/scripts/merge-gate.mjs`（五查加 handle 与 F1 ff 前提），任一不过即停；候选分支漏接或改动 config/manifest/check 脚本时，由 coordinator 侧 gate 具名发现。
+- 不修改 Executor worktree 的源文件；不逐段 merge，也不合并、推送或发布主分支。campaign 级合并由 Coordinator 在 coordinator 主检出运行项目 `.rope/scripts/delivery-gate.mjs`（五查加 handle 与 F1 ff 前提及审批证据），任一不过即停；候选分支漏接或改动 config/manifest/check 脚本时，由 coordinator 侧 gate 具名发现。
 
 ## 交接
 

@@ -28,5 +28,6 @@
 - 稳定结果由 Coordinator 派发独立只读 Verifier，席位顺序 {{verifier.seats}}；如项目存在席位状态记录则先查并跳过失效席位。
 - 派发提示首句固定为：`{{dispatch.promptPrefix}}`。
 - Worktree 本地 override 固定为 `AGENTS.override.md`（不提交），由项目脚本 `.rope/scripts/prepare-worktree-brief.mjs` 生成：Coordinator 和 Orchestrator 负责写入，Executor 和 Verifier 只读且不得修改；缺失或为空按角色报 `blocked`/`failed`。
+- 主分支 merge/push/publish 只在 Coordinator 主检出经 `.rope/scripts/delivery-gate.mjs` 凭用户审批证据 `.rope/issues/<slug>/approval.json` 执行；feature 分支操作不走此闸门；Orchestrator、Executor、Verifier 不执行主分支交付。
 - 角色职责、判断、权限、边界、交接格式、checkpoint 语义、Verifier 证据、任务关闭记录、报告格式和合并前 gate 流程按需读取：`.rope/roles/coordinator.md`、`.rope/roles/orchestrator.md`、`.rope/roles/executor.md`、`.rope/roles/verifier.md`。
 - 面向用户的交接与报告格式按 `.rope/roles/coordinator.md`。

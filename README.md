@@ -129,7 +129,7 @@ preserving existing values and filling only missing fields. Without a known
 preset or under custom, the advanced path asks only the needed raw dispatch
 fields; `resumeCommand: "none"` means no supported resume command. `rope-init`
 renders `.rope/roles/{coordinator,orchestrator,executor,verifier}.md`, installs
-`.rope/scripts/merge-gate.mjs` (rope-go single source) and
+`.rope/scripts/delivery-gate.mjs` (rope-go single source) and
 `.rope/scripts/prepare-worktree-brief.mjs`, then merges the role block into
 `AGENTS.md`, or into `CLAUDE.md` only when `AGENTS.md` is absent and
 `CLAUDE.md` exists, preserving `## Rope`, project rules, and custom content;
@@ -145,6 +145,11 @@ node .rope/scripts/prepare-worktree-brief.mjs <worktree> <role> <issue-file> [ba
 
 Generation rules, role ownership, missing/empty handling, and legacy config
 compatibility: [role-kit config reference](skills/rope-init/references/role-kit-config.md).
+
+Main-branch delivery uses `.rope/scripts/delivery-gate.mjs` (`merge`, `push`,
+`publish`, `dry-run`) with Coordinator-written user approval evidence; feature
+branches do not use this gate. Config keys, approval schema, and command
+contracts: [role-kit config reference](skills/rope-init/references/role-kit-config.md).
 
 Optional, once per machine or model-catalog change:
 
@@ -178,7 +183,7 @@ Missing presets never block — go/verify soft-degrade and record it.
   research/         # verified external/internal facts
   specs/            # architecture contracts
   roles/            # installed role contracts
-  scripts/          # installed merge-gate.mjs and prepare-worktree-brief.mjs
+  scripts/          # installed delivery-gate.mjs and prepare-worktree-brief.mjs
   issues/<slug>/
     prd.md          # contract, matrix source, constraint bundle
     tasks.md        # slices + statuses + review verdict

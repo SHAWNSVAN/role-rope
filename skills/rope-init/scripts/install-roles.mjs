@@ -73,6 +73,20 @@ function validateAgentsConfig(value) {
   return null;
 }
 
+function validateDeliveryConfig(value) {
+  const delivery = value.delivery;
+  if (delivery === undefined) return null;
+  if (!delivery || typeof delivery !== "object" || Array.isArray(delivery)) {
+    return "config.delivery must be an object";
+  }
+  for (const field of ["mainBranch", "remote", "publishCommand", "versionCommand", "tagPrefix"]) {
+    if (delivery[field] !== undefined && !isNonEmptyString(delivery[field])) {
+      return `config.delivery.${field} must be a non-empty string`;
+    }
+  }
+  return null;
+}
+
 function loadConfig(target) {
   const configPath = path.join(target, ".rope", "config.json");
   if (!fs.existsSync(configPath)) {
@@ -87,7 +101,7 @@ function loadConfig(target) {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     return { ok: false, error: "invalid .rope/config.json: config must be a JSON object" };
   }
-  const failure = validateAgentsConfig(value);
+  const failure = validateAgentsConfig(value) ?? validateDeliveryConfig(value);
   if (failure) return { ok: false, error: `invalid .rope/config.json: ${failure}` };
   return { ok: true, config: value };
 }
@@ -199,8 +213,8 @@ function installScripts(target) {
   const scriptsDest = path.join(target, ".rope", "scripts");
   const sources = [
     {
-      src: path.resolve(scriptDir, "..", "..", "rope-go", "scripts", "merge-gate.mjs"),
-      name: "merge-gate.mjs",
+      src: path.resolve(scriptDir, "..", "..", "rope-go", "scripts", "delivery-gate.mjs"),
+      name: "delivery-gate.mjs",
     },
     { src: path.join(scriptDir, "prepare-worktree-brief.mjs"), name: "prepare-worktree-brief.mjs" },
   ];
@@ -214,6 +228,7 @@ function installScripts(target) {
     fs.writeFileSync(dest, body);
     fs.chmodSync(dest, 0o755);
   }
+  fs.rmSync(path.join(scriptsDest, "merge-gate.mjs"), { force: true });
   return scriptsDest;
 }
 
@@ -243,7 +258,7 @@ function verifyInit(target) {
     return "missing .rope/config.json";
   }
 
-  const gateScript = path.join(target, ".rope", "scripts", "merge-gate.mjs");
+  const gateScript = path.join(target, ".rope", "scripts", "delivery-gate.mjs");
   const dryRun = spawnSync(process.execPath, [gateScript, "dry-run", "--repo", target], {
     cwd: target,
     encoding: "utf8",

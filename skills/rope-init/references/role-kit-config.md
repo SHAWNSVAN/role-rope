@@ -1,7 +1,7 @@
 # Role Kit Config and Worktree Override Reference
 
-Canonical contract for `.rope/config.json`, installed project scripts, and the
-worktree-local override.
+Canonical contract for `.rope/config.json`, installed project scripts, main
+branch delivery, and the worktree-local override.
 
 ## Fields
 
@@ -19,6 +19,11 @@ Existing `check`, `checkScripts`, `seats`, `worktreeSetup` keep their semantics.
 - `dispatch.resumeCommand`: command to resume a stopped task, or `"none"` when
   the host provides no supported resume command; rendered as
   `宿主未提供恢复命令，无需执行`, not as an executable command.
+- `delivery` (optional): `mainBranch` default `main`, `remote` default `origin`,
+  `publishCommand`, `versionCommand`, `tagPrefix` default `v`. Present values
+  must be non-empty strings; invalid values fail validation. Legacy configs
+  without `delivery` still work for `dry-run`/`merge`, `push` defaults to
+  `origin`, and `publish` fails named when a required command is missing.
 
 The worktree override filename is fixed to `AGENTS.override.md` at the worktree
 root, not a config field. Legacy extra `dispatch.overrideFile` is accepted and
@@ -29,9 +34,10 @@ ignored.
 `install-roles.mjs` copies two single-source scripts on each successful
 install, refreshing existing copies:
 
-- `.rope/scripts/merge-gate.mjs` from sibling `rope-go/scripts/merge-gate.mjs`;
-  the rope-go skill keeps its own copy and role-kit Coordinator/Orchestrator use
-  the project path.
+- `.rope/scripts/delivery-gate.mjs` from sibling
+  `rope-go/scripts/delivery-gate.mjs`; the rope-go skill keeps its own copy and
+  role-kit Coordinator/Orchestrator use the project path. The installer removes
+  any stale `.rope/scripts/merge-gate.mjs` copy.
 - `.rope/scripts/prepare-worktree-brief.mjs` from
   `rope-init/scripts/prepare-worktree-brief.mjs`.
 
@@ -39,6 +45,60 @@ The installed gate is generic: no repository-specific names, personal paths,
 or host-specific coupling; it uses only generic `.rope/config.json` keys,
 `.rope/issues/` evidence conventions, and git. It always ignores an untracked
 worktree-root `AGENTS.override.md` without relying on git exclude.
+
+## Delivery Gate
+
+Main-branch delivery uses `.rope/scripts/delivery-gate.mjs`; feature-branch
+operations do not use this gate. Only the configured main branch
+(`delivery.mainBranch`, default `main`) may be merged, pushed, or published.
+
+- `dry-run --repo <path>`: validate config and issue manifests without git or
+  checks.
+- `merge --coordinator <path> --issue <slug> (--candidate <path> |
+  --candidate-sha <sha>) [--target-branch <branch>] [--approval <file>]
+  [--waive <id> --reason <text>] [--check-only]`: target must equal the
+  configured main branch; rejects non-main targets. Preserves candidate
+  HEAD/clean/temp-worktree checks, G1-G5, H1, F1, waivers, manifest handling,
+  and fast-forward-only merge (no merge commit). `--check-only` stops after
+  checks without requiring approval or merging. Otherwise `--approval` must be
+  a valid approval with `action:"merge"`, `sha` equal to the candidate SHA, and
+  `targetBranch` matching the main branch; only then ff-merge.
+- `push --coordinator <path> --approval <file>`: requires current branch =
+  configured main branch, clean worktree (no tracked changes or untracked files
+  besides local `.rope/` content and untracked `AGENTS.override.md`), HEAD equal
+  to approval `sha`, approval `action:"push"` and matching `targetBranch`; runs
+  `git push <delivery.remote|origin> <mainBranch>`.
+- `publish --coordinator <path> --approval <file>`: requires current branch =
+  main branch, clean worktree, HEAD equal to approval `sha`, approval
+  `action:"publish"` and matching `targetBranch`. Requires non-empty
+  `delivery.versionCommand` and `delivery.publishCommand`; approval `version`
+  must equal `versionCommand` output, approval `tag` must equal
+  `${delivery.tagPrefix}${version}` and point to HEAD, and config `check` must
+  exit 0. Then runs `delivery.publishCommand` in the main checkout. Commands
+  are configured, never hard-coded to npm or a repository.
+
+## Approval Evidence
+
+Coordinator writes `.rope/issues/<slug>/approval.json` only after explicit user
+consent; the gate reads it with `--approval <path>`.
+
+`merge`, `push`, and `publish` are three independent actions. Each requires
+fresh explicit user consent for that action before execution and its own
+approval evidence with the matching `action`; old approvals, approvals for a
+different action, and blanket/batch consent cannot be reused. Even when
+`push` or `publish` follows a task or change already approved for `merge`, the
+Coordinator must ask the user again and write a matching approval before
+executing that action.
+
+Required fields: `action` (`merge`, `push`, or `publish`), `sha` (full 40/64 hex
+commit SHA bound exactly to candidate or current HEAD), `approvedBy` (non-empty
+user identifier), `quote` (non-empty user authorization words), `approvedAt`
+(strict ISO 8601 time, rejecting calendar/time overflow), and `targetBranch`
+(default `delivery.mainBranch`, `main` by default, and must match the
+configured main branch). `publish` additionally requires non-empty `version`
+and `tag`. Optional `expiresAt` must be a valid strict ISO time and not in the
+past. Missing, invalid, expired, or mismatched action/SHA/branch/version/tag
+fails by name and performs no action.
 
 ## Worktree Override
 
@@ -84,10 +144,10 @@ block into `AGENTS.md`, or into `CLAUDE.md` only when `AGENTS.md` is absent and
 
 `install-roles.mjs` requires `agents` and `dispatch` and fails with a named
 upgrade hint when missing; `dispatch.resumeCommand: "none"` is valid.
-`merge-gate.mjs` keeps legacy configs without `agents`/`dispatch` valid and
-validates each block only when present; malformed present fields fail with a
-named reason. Missing/invalid agent/dispatch config writes nothing; post-write
-dry-run/check failures leave already-written files in place. Existing
-`.rope/roles/*.md` files and custom content are preserved on rerun; installed
-`.rope/scripts/` copies are refreshed; existing config values stay while
-`/rope-init` asks only for missing fields.
+`delivery-gate.mjs` keeps legacy configs without `agents`/`dispatch`/`delivery`
+valid and validates each block only when present; malformed present fields fail
+with a named reason. Missing/invalid agent/dispatch/delivery config writes
+nothing; post-write dry-run/check failures leave already-written files in
+place. Existing `.rope/roles/*.md` files and custom content are preserved on
+rerun; installed `.rope/scripts/` copies are refreshed; existing config values
+stay while `/rope-init` asks only for missing fields.
