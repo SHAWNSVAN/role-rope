@@ -65,6 +65,35 @@ Before changing code, read the specs relevant to the target area. After fixing a
 bug or discovering a reusable contract, update the smallest relevant spec.
 ```
 
+## `.rope/config.json`
+
+Ask the user for every value below before writing the config. Placeholder
+values in angle brackets are prompts, not defaults.
+
+```json
+{
+  "check": "<test or check command>",
+  "checkScripts": [],
+  "seats": { "executor": 1, "verifier": 1 },
+  "worktreeSetup": "<setup command | host-managed | unknown>",
+  "agents": {
+    "executor": { "host": "<host>", "model": "<model>", "thinking": "<effort>" },
+    "orchestrator": { "host": "<host>", "model": "<model>", "thinking": "<effort>" },
+    "verifier": [
+      { "host": "<host>", "model": "<model>", "thinking": "<effort>" }
+    ]
+  },
+  "dispatch": {
+    "command": "<dispatch CLI/command>",
+    "agent": "<dispatch agent>",
+    "overrideFile": "<per-worktree brief file>",
+    "promptPrefix": "<fixed first line of dispatch prompts>",
+    "closeCommand": "<close finished terminal/session>",
+    "resumeCommand": "<resume stopped task>"
+  }
+}
+```
+
 ## Agent Doc Block
 
 ```md

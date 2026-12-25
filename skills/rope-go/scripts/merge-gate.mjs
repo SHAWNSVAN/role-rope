@@ -22,6 +22,52 @@ function isObject(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
+function isNonEmptyString(value) {
+  return typeof value === "string" && value.trim().length > 0;
+}
+
+function validateSeat(value, label) {
+  if (!isObject(value)) {
+    return `config.${label} must be an object with host, model, thinking`;
+  }
+  for (const field of ["host", "model", "thinking"]) {
+    if (!isNonEmptyString(value[field])) {
+      return `config.${label}.${field} must be a non-empty string`;
+    }
+  }
+  return null;
+}
+
+function validateAgentsShape(agents) {
+  if (!isObject(agents)) {
+    return "config.agents must be an object with executor, orchestrator, and verifier seats";
+  }
+  for (const role of ["executor", "orchestrator"]) {
+    const failure = validateSeat(agents[role], `agents.${role}`);
+    if (failure) return failure;
+  }
+  if (!Array.isArray(agents.verifier) || agents.verifier.length === 0) {
+    return "config.agents.verifier must be a non-empty ordered array of seats";
+  }
+  for (let index = 0; index < agents.verifier.length; index += 1) {
+    const failure = validateSeat(agents.verifier[index], `agents.verifier[${index}]`);
+    if (failure) return failure;
+  }
+  return null;
+}
+
+function validateDispatchShape(dispatch) {
+  if (!isObject(dispatch)) {
+    return "config.dispatch must be an object with command, agent, overrideFile, promptPrefix, closeCommand, and resumeCommand";
+  }
+  for (const field of ["command", "agent", "overrideFile", "promptPrefix", "closeCommand", "resumeCommand"]) {
+    if (!isNonEmptyString(dispatch[field])) {
+      return `config.dispatch.${field} must be a non-empty string`;
+    }
+  }
+  return null;
+}
+
 function sha256(data) {
   return createHash("sha256").update(data).digest("hex");
 }
@@ -90,6 +136,14 @@ function validateConfig(value) {
   if (typeof worktreeSetup !== "string" || !worktreeSetup.trim()) {
     return { ok: false, error: "config.worktreeSetup must be a non-empty string" };
   }
+  if (value.agents !== undefined) {
+    const agentFailure = validateAgentsShape(value.agents);
+    if (agentFailure) return { ok: false, error: agentFailure };
+  }
+  if (value.dispatch !== undefined) {
+    const dispatchFailure = validateDispatchShape(value.dispatch);
+    if (dispatchFailure) return { ok: false, error: dispatchFailure };
+  }
   return {
     ok: true,
     config: {
@@ -97,6 +151,8 @@ function validateConfig(value) {
       checkScripts,
       seats,
       worktreeSetup,
+      agents: value.agents,
+      dispatch: value.dispatch,
     },
   };
 }
@@ -343,7 +399,21 @@ function parseVerdictMetadata(text, key) {
   return match[1].trim();
 }
 
-function resolveCandidateContext(opts, coordinator) {
+function untrackedOverrideLine(line, overrideRelPath) {
+  if (!overrideRelPath || !line.startsWith("?? ")) return false;
+  let candidate = line.slice(3);
+  if (candidate.startsWith('"') && candidate.endsWith('"')) {
+    try {
+      candidate = JSON.parse(candidate);
+    } catch {
+      return false;
+    }
+  }
+  return normalizeRelPath(candidate) === overrideRelPath;
+}
+
+function resolveCandidateContext(opts, coordinator, overrideFile = null) {
+  const overrideRelPath = normalizeRelPath(overrideFile);
   const candidatePath = opts.candidate ? resolve(opts.candidate) : null;
   const shaArg = opts.candidateSha ? opts.candidateSha.trim().toLowerCase() : null;
   if (!candidatePath && !shaArg) {
@@ -406,12 +476,14 @@ function resolveCandidateContext(opts, coordinator) {
       error: `cannot read candidate worktree status: ${status.stderr || status.error}`,
     };
   }
-  if (status.stdout) {
-    const lines = status.stdout.split(/\r?\n/).filter(Boolean);
-    const sample = lines.slice(0, 5).join(", ");
+  const statusLines = status.stdout
+    ? status.stdout.split(/\r?\n/).filter(Boolean).filter((line) => !untrackedOverrideLine(line, overrideRelPath))
+    : [];
+  if (statusLines.length > 0) {
+    const sample = statusLines.slice(0, 5).join(", ");
     return {
       ok: false,
-      error: `candidate worktree is dirty (worktree+index including untracked): ${sample}${lines.length > 5 ? ", ..." : ""}`,
+      error: `candidate worktree is dirty (worktree+index including untracked): ${sample}${statusLines.length > 5 ? ", ..." : ""}`,
     };
   }
   return { ok: true, candidateSha: headSha, candidateDir: candidatePath };
@@ -430,7 +502,12 @@ async function evaluate(opts, options = {}) {
   const manifestPath = join(issueDir, "manifest.json");
   const dispatchPath = join(issueDir, "dispatch.json");
 
-  const candidateCtx = resolveCandidateContext(opts, coordinator);
+  const config = loadConfig(coordinator);
+  const overrideFile =
+    config.ok && config.config.dispatch && isNonEmptyString(config.config.dispatch.overrideFile)
+      ? config.config.dispatch.overrideFile
+      : null;
+  const candidateCtx = resolveCandidateContext(opts, coordinator, overrideFile);
   if (!candidateCtx.ok) {
     console.log(`FAIL CANDIDATE: ${candidateCtx.error}`);
     return { ok: false, candidateSha: null };
@@ -451,8 +528,6 @@ async function evaluate(opts, options = {}) {
     console.log(`FAIL WAIVER: ${waivers.error}`);
     return { ok: false, candidateSha };
   }
-
-  const config = loadConfig(coordinator);
   const verdictName = `verdict-${candidateSha}.md`;
   const verdictPath = join(issueDir, verdictName);
   const results = [];

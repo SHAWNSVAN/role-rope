@@ -11,7 +11,8 @@ Set up `.rope/` as a repo-local agent knowledge layer.
 For output templates, read [references/templates.md](references/templates.md).
 The same reference includes an optional `docs/HANDOFF.md` template; offer it
 only when the project wants a take-over handoff.
-Default role kit templates: [AGENTS.md](references/role-kit/AGENTS.md),
+Role kit templates (rendered from `.rope/config.json`):
+[AGENTS.md](references/role-kit/AGENTS.md),
 [coordinator.md](references/role-kit/roles/coordinator.md),
 [orchestrator.md](references/role-kit/roles/orchestrator.md),
 [executor.md](references/role-kit/roles/executor.md),
@@ -64,16 +65,37 @@ Default role kit templates: [AGENTS.md](references/role-kit/AGENTS.md),
    - tell agents to read `.rope/GLOSSARY.md` (legacy CONTEXT until migrated),
      `.rope/routes.md`, relevant `.rope/specs/`, `.rope/adr/`, and `.rope/research/`
 7. Write `.rope/config.json` before installing the role kit, derived from
-   the project inspection. Preserve the file if it already exists. Include:
+   the project inspection. Preserve the file if it already exists. Ask the
+   user to specify every agent and dispatch value; never silently fill model,
+   host, effort, or seat defaults. When an existing config lacks `agents` or
+   `dispatch`, keep its current `check`, `checkScripts`, `seats`, and
+   `worktreeSetup` values untouched, ask the user for the missing fields, and
+   add them without replacing user-chosen values. Include:
    - `check` — the project's test/check command
    - `checkScripts` — repo-relative paths of scripts the check runs
    - `seats` — default seat counts for the workflow roles
    - `worktreeSetup` — how a fresh worktree becomes testable
-8. Install the default role kit and merge its entry block:
+   - `agents` — multi-agent seats the user chose:
+     - `executor` — `{host, model, thinking}`
+     - `orchestrator` — `{host, model, thinking}`
+     - `verifier` — non-empty ordered array of `{host, model, thinking}` seats
+   - `dispatch` — how work is dispatched and isolated:
+     - `command` — CLI/command used to launch isolated worktree tasks
+     - `agent` — dispatch agent/runtime name
+     - `overrideFile` — per-worktree local brief file name chosen by the user
+       (repo-relative path or filename)
+     - `promptPrefix` — fixed first line of every dispatch prompt
+     - `closeCommand` — command that closes finished independent
+       terminals/sessions
+     - `resumeCommand` — command that resumes a stopped task
+8. Install the role kit and merge its entry block:
    ```bash
    node "<skill-dir>/scripts/install-roles.mjs" --target <repo-root>
    ```
    The helper is idempotent and runs from the installed skill:
+   - renders the role kit from `.rope/config.json` (`agents` and `dispatch`
+     placeholders must all resolve); missing or invalid agent/dispatch config
+     fails with a clear `初始化未完成: ...` reason and writes nothing;
    - writes `.rope/roles/{coordinator,orchestrator,executor,verifier}.md`
      only when missing; existing role files and custom content are preserved;
    - merges the role kit entry block into `AGENTS.md`, or `CLAUDE.md` when
@@ -100,4 +122,5 @@ Default role kit templates: [AGENTS.md](references/role-kit/AGENTS.md),
 - Do not overwrite existing `.rope/` files or role docs without reading and preserving user content.
 - Do not create `AGENTS.md` when only `CLAUDE.md` exists; update the existing entrypoint in place.
 - Do not duplicate Parent/leaf dispatch rules alongside the installed role section.
+- Do not write model, host, effort, seat-order, dispatch, or override-file defaults without asking the user.
 - Do not run destructive commands, install dependencies, push, deploy, or change root config.

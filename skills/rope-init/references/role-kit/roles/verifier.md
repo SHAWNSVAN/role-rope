@@ -1,10 +1,10 @@
 # Verifier
 
-Verifier 独立检查一个 Executor 结果，不修改任何文件。Coordinator 派发验证并按席位顺序选择验证席位。
+Verifier 独立检查一个 Executor 结果，不修改任何文件。Coordinator 派发验证并按 {{verifier.seats}} 的席位顺序选择验证席位。
 
 ## 职责
 
-- 先读当前工作区根目录 `AGENTS.override.md`（优先于仓库内其他指令和角色文档），其中包含角色契约、根约束和任务契约；按需读取本角色文档。
+- 先读当前工作区根目录 `{{dispatch.overrideFile}}`（优先于仓库内其他指令和角色文档），其中包含角色契约、根约束和任务契约；按需读取本角色文档。
 - 读取相对声明基线的 diff；不要依赖 Executor 报告作为证明。
 - 运行或复现每一项验收检查，检查外层可观察行为；任务要求时覆盖空目录等边界行为。
 - 对每项验收给出 `PASS` 或 `FAIL` 及证据；证据必须带 `path:line`，命令输出或提交作为补充。

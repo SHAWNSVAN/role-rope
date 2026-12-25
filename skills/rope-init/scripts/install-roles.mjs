@@ -17,8 +17,9 @@ function usage() {
 Usage:
   node install-roles.mjs [--target <repo-root>]
 
-Installs .rope/roles/*.md when missing and merges the role kit entry block
-into AGENTS.md, or CLAUDE.md when only that file exists.
+Renders .rope/roles/*.md from .rope/config.json when missing and merges the
+rendered role kit entry block into AGENTS.md, or CLAUDE.md when only that file
+exists.
 `);
 }
 
@@ -30,9 +31,97 @@ function parseTarget(argv) {
   return path.resolve(value);
 }
 
-function templateBody() {
+function isNonEmptyString(value) {
+  return typeof value === "string" && value.trim().length > 0;
+}
+
+function validateSeat(value, label) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return `config.${label} must be an object with host, model, thinking`;
+  }
+  for (const field of ["host", "model", "thinking"]) {
+    if (!isNonEmptyString(value[field])) {
+      return `config.${label}.${field} must be a non-empty string`;
+    }
+  }
+  return null;
+}
+
+function validateAgentsConfig(value) {
+  if (!value.agents || typeof value.agents !== "object" || Array.isArray(value.agents)) {
+    return "config.agents is required; run rope-init to ask the user for executor, orchestrator, and verifier seats while keeping existing config values";
+  }
+  for (const role of ["executor", "orchestrator"]) {
+    const failure = validateSeat(value.agents[role], `agents.${role}`);
+    if (failure) return failure;
+  }
+  if (!Array.isArray(value.agents.verifier) || value.agents.verifier.length === 0) {
+    return "config.agents.verifier must be a non-empty ordered array of seats";
+  }
+  for (let index = 0; index < value.agents.verifier.length; index += 1) {
+    const failure = validateSeat(value.agents.verifier[index], `agents.verifier[${index}]`);
+    if (failure) return failure;
+  }
+  if (!value.dispatch || typeof value.dispatch !== "object" || Array.isArray(value.dispatch)) {
+    return "config.dispatch is required; run rope-init to ask the user for command, agent, overrideFile, promptPrefix, closeCommand, and resumeCommand while keeping existing config values";
+  }
+  for (const field of ["command", "agent", "overrideFile", "promptPrefix", "closeCommand", "resumeCommand"]) {
+    if (!isNonEmptyString(value.dispatch[field])) {
+      return `config.dispatch.${field} must be a non-empty string`;
+    }
+  }
+  return null;
+}
+
+function loadConfig(target) {
+  const configPath = path.join(target, ".rope", "config.json");
+  if (!fs.existsSync(configPath)) {
+    return { ok: false, error: "missing .rope/config.json" };
+  }
+  let value;
+  try {
+    value = JSON.parse(fs.readFileSync(configPath, "utf8"));
+  } catch (error) {
+    return { ok: false, error: `cannot read .rope/config.json: ${error.message}` };
+  }
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return { ok: false, error: "invalid .rope/config.json: config must be a JSON object" };
+  }
+  const failure = validateAgentsConfig(value);
+  if (failure) return { ok: false, error: `invalid .rope/config.json: ${failure}` };
+  return { ok: true, config: value };
+}
+
+function renderTemplate(text, config) {
+  const seats = config.agents.verifier
+    .map((seat) => `\`${seat.host}/${seat.model}\` (thinking: \`${seat.thinking}\`)`)
+    .join(" -> ");
+  const values = {
+    "executor.host": config.agents.executor.host,
+    "executor.model": config.agents.executor.model,
+    "executor.thinking": config.agents.executor.thinking,
+    "orchestrator.host": config.agents.orchestrator.host,
+    "orchestrator.model": config.agents.orchestrator.model,
+    "orchestrator.thinking": config.agents.orchestrator.thinking,
+    "verifier.seats": seats,
+    "dispatch.command": config.dispatch.command,
+    "dispatch.agent": config.dispatch.agent,
+    "dispatch.overrideFile": config.dispatch.overrideFile,
+    "dispatch.promptPrefix": config.dispatch.promptPrefix,
+    "dispatch.closeCommand": config.dispatch.closeCommand,
+    "dispatch.resumeCommand": config.dispatch.resumeCommand,
+  };
+  return text.replace(/\{\{\s*([A-Za-z0-9_.]+)\s*\}\}/g, (match, key) => {
+    if (!Object.hasOwn(values, key)) {
+      throw new Error(`unknown template placeholder: ${match}`);
+    }
+    return values[key];
+  });
+}
+
+function templateBody(config) {
   const text = fs.readFileSync(path.join(kitDir, "AGENTS.md"), "utf8");
-  return text.replace(/^# .*\n+/, "").trimEnd();
+  return renderTemplate(text, config).replace(/^# .*\n+/, "").trimEnd();
 }
 
 function renderBlock(body) {
@@ -78,23 +167,27 @@ function mergeEntry(target, block) {
   return { entry, status: "updated" };
 }
 
-function installRoles(target) {
+function installRoles(target, config) {
   const rolesDest = path.join(target, ".rope", "roles");
-  fs.mkdirSync(rolesDest, { recursive: true });
   const files = fs
     .readdirSync(rolesSrc, { withFileTypes: true })
     .filter((entry) => entry.isFile() && entry.name.endsWith(".md"))
     .map((entry) => entry.name)
     .sort();
+  const rendered = files.map((name) => ({
+    name,
+    body: renderTemplate(fs.readFileSync(path.join(rolesSrc, name), "utf8"), config),
+  }));
+  fs.mkdirSync(rolesDest, { recursive: true });
   let created = 0;
   let preserved = 0;
-  for (const name of files) {
+  for (const { name, body } of rendered) {
     const dest = path.join(rolesDest, name);
     if (fs.existsSync(dest)) {
       preserved += 1;
       continue;
     }
-    fs.copyFileSync(path.join(rolesSrc, name), dest);
+    fs.writeFileSync(dest, body);
     created += 1;
   }
   return { rolesDest, created, preserved };
@@ -161,8 +254,24 @@ function verifyInit(target) {
   return null;
 }
 
-const { rolesDest, created, preserved } = installRoles(target);
-const { entry, status } = mergeEntry(target, renderBlock(templateBody()));
+const loaded = loadConfig(target);
+if (!loaded.ok) {
+  console.log(`初始化未完成: ${loaded.error}`);
+  process.exit(1);
+}
+
+let rendered;
+try {
+  rendered = {
+    block: renderBlock(templateBody(loaded.config)),
+    roles: installRoles(target, loaded.config),
+  };
+} catch (error) {
+  console.log(`初始化未完成: ${error.message}`);
+  process.exit(1);
+}
+const { rolesDest, created, preserved } = rendered.roles;
+const { entry, status } = mergeEntry(target, rendered.block);
 console.log(
   `Installed role kit to ${target}: ${path.relative(target, rolesDest)} (${created} created, ${preserved} preserved); ${path.relative(target, entry)} ${status}.`
 );
