@@ -17,9 +17,9 @@ function usage() {
 Usage:
   node install-roles.mjs [--target <repo-root>]
 
-Renders .rope/roles/*.md from .rope/config.json when missing and merges the
-rendered role kit entry block into AGENTS.md, or CLAUDE.md when only that file
-exists.
+Renders .rope/roles/*.md from .rope/config.json when missing, copies the
+project scripts to .rope/scripts/, and merges the rendered role kit entry block
+into AGENTS.md, or CLAUDE.md when only that file exists.
 `);
 }
 
@@ -65,7 +65,7 @@ function validateAgentsConfig(value) {
   if (!value.dispatch || typeof value.dispatch !== "object" || Array.isArray(value.dispatch)) {
     return "config.dispatch is required; run rope-init to choose a detected dispatch preset (or the advanced custom path) while keeping existing config values";
   }
-  for (const field of ["command", "agent", "overrideFile", "promptPrefix", "closeCommand", "resumeCommand"]) {
+  for (const field of ["command", "agent", "promptPrefix", "closeCommand", "resumeCommand"]) {
     if (!isNonEmptyString(value.dispatch[field])) {
       return `config.dispatch.${field} must be a non-empty string`;
     }
@@ -106,7 +106,6 @@ function renderTemplate(text, config) {
     "verifier.seats": seats,
     "dispatch.command": config.dispatch.command,
     "dispatch.agent": config.dispatch.agent,
-    "dispatch.overrideFile": config.dispatch.overrideFile,
     "dispatch.promptPrefix": config.dispatch.promptPrefix,
     "dispatch.closeCommand": config.dispatch.closeCommand,
     "dispatch.resumeCommand":
@@ -196,6 +195,28 @@ function installRoles(target, config) {
   return { rolesDest, created, preserved };
 }
 
+function installScripts(target) {
+  const scriptsDest = path.join(target, ".rope", "scripts");
+  const sources = [
+    {
+      src: path.resolve(scriptDir, "..", "..", "rope-go", "scripts", "merge-gate.mjs"),
+      name: "merge-gate.mjs",
+    },
+    { src: path.join(scriptDir, "prepare-worktree-brief.mjs"), name: "prepare-worktree-brief.mjs" },
+  ];
+  const bodies = sources.map(({ src, name }) => {
+    if (!fs.existsSync(src)) throw new Error(`missing script source: ${src}`);
+    return { name, body: fs.readFileSync(src) };
+  });
+  fs.mkdirSync(scriptsDest, { recursive: true });
+  for (const { name, body } of bodies) {
+    const dest = path.join(scriptsDest, name);
+    fs.writeFileSync(dest, body);
+    fs.chmodSync(dest, 0o755);
+  }
+  return scriptsDest;
+}
+
 const argv = process.argv.slice(2);
 if (argv.includes("--help") || argv.includes("-h")) {
   usage();
@@ -222,14 +243,7 @@ function verifyInit(target) {
     return "missing .rope/config.json";
   }
 
-  const gateScript = path.resolve(
-    scriptDir,
-    "..",
-    "..",
-    "rope-go",
-    "scripts",
-    "merge-gate.mjs"
-  );
+  const gateScript = path.join(target, ".rope", "scripts", "merge-gate.mjs");
   const dryRun = spawnSync(process.execPath, [gateScript, "dry-run", "--repo", target], {
     cwd: target,
     encoding: "utf8",
@@ -268,6 +282,7 @@ try {
   rendered = {
     block: renderBlock(templateBody(loaded.config)),
     roles: installRoles(target, loaded.config),
+    scriptsDest: installScripts(target),
   };
 } catch (error) {
   console.log(`初始化未完成: ${error.message}`);
@@ -276,7 +291,7 @@ try {
 const { rolesDest, created, preserved } = rendered.roles;
 const { entry, status } = mergeEntry(target, rendered.block);
 console.log(
-  `Installed role kit to ${target}: ${path.relative(target, rolesDest)} (${created} created, ${preserved} preserved); ${path.relative(target, entry)} ${status}.`
+  `Installed role kit to ${target}: ${path.relative(target, rolesDest)} (${created} created, ${preserved} preserved); ${path.relative(target, rendered.scriptsDest)} copied; ${path.relative(target, entry)} ${status}.`
 );
 
 const failure = verifyInit(target);

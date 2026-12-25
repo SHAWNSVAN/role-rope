@@ -75,11 +75,11 @@ Role kit templates (rendered from `.rope/config.json`):
    - the `executor`, `orchestrator`, and non-empty ordered `verifier` seats:
      each `{host, model, thinking}` chosen from detected candidates
    Do not ask the user to type or memorize `command`, `agent`,
-   `overrideFile`, `promptPrefix`, `closeCommand`, or `resumeCommand`, and do
-   not treat `overrideFile` as a user question: the selected preset fills
-   `command`, `overrideFile`, `promptPrefix`, `closeCommand`, and
-   `resumeCommand` automatically, with `AGENTS.override.md` as the standard
-   override file. `dispatch.agent` is not preset-defaulted: derive it from the
+   `promptPrefix`, `closeCommand`, or `resumeCommand`. The selected preset fills
+   `command`, `promptPrefix`, `closeCommand`, and `resumeCommand`
+   automatically; the worktree override filename is fixed to
+   `AGENTS.override.md` and is not a config field.
+   `dispatch.agent` is not preset-defaulted: derive it from the
    user's selected `executor.host` (or confirm an installed agent choice from
    the candidates). Show the auto-filled dispatch values on the confirmation
    page with the chosen seats; advanced users may override them explicitly.
@@ -102,11 +102,13 @@ Role kit templates (rendered from `.rope/config.json`):
      - `executor` — `{host, model, thinking}`
      - `orchestrator` — `{host, model, thinking}`
      - `verifier` — non-empty ordered array of `{host, model, thinking}` seats
-   - `dispatch` — preset-filled fields `command`, `overrideFile`,
+   - `dispatch` — preset-filled fields `command`,
      `promptPrefix`, `closeCommand`, `resumeCommand` (or entered only in the
      advanced custom path), plus `agent` derived from the selected
-     `executor.host`; built-in presets use `AGENTS.override.md`;
-     `resumeCommand: "none"` means no supported resume command.
+     `executor.host`; `resumeCommand: "none"` means no supported resume
+     command. The worktree override file is fixed to `AGENTS.override.md`;
+     legacy configs with an extra `dispatch.overrideFile` field are accepted
+     and ignored.
 8. Install the role kit and merge its entry block:
    ```bash
    node "<skill-dir>/scripts/install-roles.mjs" --target <repo-root>
@@ -117,14 +119,30 @@ Role kit templates (rendered from `.rope/config.json`):
      fails with a clear `初始化未完成: ...` reason and writes nothing;
    - writes `.rope/roles/{coordinator,orchestrator,executor,verifier}.md`
      only when missing; existing role files and custom content are preserved;
+   - copies `.rope/scripts/merge-gate.mjs` from the sibling
+     `rope-go/scripts/merge-gate.mjs` single source and
+     `.rope/scripts/prepare-worktree-brief.mjs` from the installer scripts,
+     refreshing both on rerun; the copied gate is generic (only
+     `.rope/config.json`, `.rope/issues/` evidence, and git);
+   - `prepare-worktree-brief.mjs <worktree> <role> <issue-file> [base]` writes
+     `<worktree>/AGENTS.override.md` from the worktree root `AGENTS.md` full
+     text (preserving text and order), deleting only the complete
+     `## 多代理流程` section for executor/verifier/orchestrator and keeping all
+     other sections, then appending `## Role contract` (`.rope/roles/<role>.md`
+     full text) and `## Task` (issue original, optional `Base: <sha>`); all
+     needed content is inlined (no uncommitted `.rope` dependency), no
+     credentials, refuses to overwrite a tracked override; Coordinator and
+     Orchestrator write it, Executor and Verifier read-only never modify it;
+     missing/empty override means `blocked`/`failed`;
    - merges the role kit entry block into `AGENTS.md`, or `CLAUDE.md` when
      only that file exists, inside `<!-- role-rope:start -->` /
      `<!-- role-rope:end -->`; the `## Rope` block, existing project rules,
      and custom text remain intact;
    - repeated runs replace only the managed block, without duplicates;
-   - requires `.rope/config.json`, runs the sibling merge gate's
-     `dry-run --repo <target>`, then runs the config's `check` command in the
-     target directory. Only when both exit 0 does it print `初始化完成` and exit
+   - requires `.rope/config.json`, runs the installed
+     `.rope/scripts/merge-gate.mjs dry-run --repo <target>`, then runs the
+     config's `check` command in the target directory. Only when both exit 0
+     does it print `初始化完成` and exit
      0; otherwise it prints `初始化未完成: <reason>` and exits 1, leaving
      already-written files in place.
    Treat an incomplete-init report as a failed setup step: fix the reported

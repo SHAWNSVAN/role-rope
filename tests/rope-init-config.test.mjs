@@ -24,8 +24,7 @@ const VALID_CONFIG = {
   dispatch: {
     command: "test-dispatch --worktree",
     agent: "test-agent",
-    overrideFile: "LOCAL_BRIEF.md",
-    promptPrefix: "Read LOCAL_BRIEF.md first.",
+    promptPrefix: "Read AGENTS.override.md first.",
     closeCommand: "test-close --handle <id>",
     resumeCommand: "test-resume --stopped",
   },
@@ -61,7 +60,7 @@ test("valid config with passing check reports initialization complete", async ()
     await assertRolesAndAgents(target);
     const executor = await readFile(join(target, ".rope", "roles", "executor.md"), "utf8");
     assert.match(executor, /provider\/executor-model/);
-    assert.match(executor, /LOCAL_BRIEF\.md/);
+    assert.match(executor, /AGENTS\.override\.md/);
     assert.doesNotMatch(executor, /\{\{/);
     const coordinator = await readFile(join(target, ".rope", "roles", "coordinator.md"), "utf8");
     assert.match(coordinator, /verify-a\/provider\/verifier-a/);
@@ -75,6 +74,82 @@ test("valid config with passing check reports initialization complete", async ()
     const entry = await readFile(join(target, "AGENTS.md"), "utf8");
     assert.match(entry, /test-dispatch --worktree/);
     assert.doesNotMatch(entry, /\{\{/);
+  } finally {
+    await rm(target, { recursive: true, force: true });
+  }
+});
+
+test("installer copies project scripts from single sources and refreshes them", async () => {
+  const target = await mkdtemp(join(tmpdir(), "rope-init-scripts-"));
+  try {
+    await writeConfig(target, VALID_CONFIG);
+    const first = runInstaller(target);
+    assert.equal(first.status, 0, first.output);
+    const gateSource = await readFile(
+      join(ROOT, "skills", "rope-go", "scripts", "merge-gate.mjs"),
+      "utf8"
+    );
+    const briefSource = await readFile(
+      join(ROOT, "skills", "rope-init", "scripts", "prepare-worktree-brief.mjs"),
+      "utf8"
+    );
+    await assert.doesNotReject(() =>
+      readFile(join(target, ".rope", "scripts", "merge-gate.mjs"), "utf8")
+    );
+    assert.equal(
+      await readFile(join(target, ".rope", "scripts", "merge-gate.mjs"), "utf8"),
+      gateSource
+    );
+    assert.equal(
+      await readFile(join(target, ".rope", "scripts", "prepare-worktree-brief.mjs"), "utf8"),
+      briefSource
+    );
+    const coordinator = await readFile(join(target, ".rope", "roles", "coordinator.md"), "utf8");
+    assert.match(coordinator, /\.rope\/scripts\/merge-gate\.mjs/);
+    assert.doesNotMatch(coordinator, /rope-go\/scripts\/merge-gate\.mjs/);
+    const orchestrator = await readFile(join(target, ".rope", "roles", "orchestrator.md"), "utf8");
+    assert.match(orchestrator, /\.rope\/scripts\/merge-gate\.mjs/);
+
+    const dryRun = spawnSync(
+      process.execPath,
+      [join(target, ".rope", "scripts", "merge-gate.mjs"), "dry-run", "--repo", target],
+      { encoding: "utf8" }
+    );
+    assert.equal(dryRun.status, 0, `${dryRun.stdout ?? ""}${dryRun.stderr ?? ""}`);
+
+    await writeFile(join(target, ".rope", "scripts", "merge-gate.mjs"), "stale\n");
+    const second = runInstaller(target);
+    assert.equal(second.status, 0, second.output);
+    assert.equal(
+      await readFile(join(target, ".rope", "scripts", "merge-gate.mjs"), "utf8"),
+      gateSource
+    );
+  } finally {
+    await rm(target, { recursive: true, force: true });
+  }
+});
+
+test("legacy dispatch.overrideFile is accepted and ignored", async () => {
+  const target = await mkdtemp(join(tmpdir(), "rope-init-legacy-override-"));
+  try {
+    await writeConfig(target, {
+      ...VALID_CONFIG,
+      dispatch: { ...VALID_CONFIG.dispatch, overrideFile: "LOCAL_BRIEF.md" },
+    });
+    const run = runInstaller(target);
+    assert.equal(run.status, 0, run.output);
+    assert.match(run.output, /初始化完成/);
+    const generated = [
+      await readFile(join(target, "AGENTS.md"), "utf8"),
+      ...(await Promise.all(
+        ROLE_NAMES.map((role) => readFile(join(target, ".rope", "roles", `${role}.md`), "utf8"))
+      )),
+    ];
+    for (const body of generated) {
+      assert.match(body, /AGENTS\.override\.md/);
+      assert.doesNotMatch(body, /LOCAL_BRIEF\.md/);
+      assert.doesNotMatch(body, /\{\{dispatch\.overrideFile\}\}/);
+    }
   } finally {
     await rm(target, { recursive: true, force: true });
   }
@@ -129,6 +204,10 @@ test("rope-init docs describe preset detection instead of asking for every dispa
   assert.match(templates, /detect-harness\.mjs/);
   assert.match(templates, /Never ask the user to type/);
   assert.match(templates, /AGENTS\.override\.md/);
+  assert.match(templates, /prepare-worktree-brief\.mjs/);
+  assert.match(templates, /## Role contract/);
+  assert.match(templates, /## Task/);
+  assert.doesNotMatch(templates, /"overrideFile":/);
   assert.match(templates, /"command": "orca"/);
   assert.match(templates, /"agent": "<selected executor\.host>"/);
   assert.match(templates, /"resumeCommand": "none"/);
@@ -174,6 +253,7 @@ test("config with invalid dispatch field reports a clear initialization failure"
     assert.equal(run.status, 1, run.output);
     assert.match(run.output, /初始化未完成: .*config\.dispatch\.command must be a non-empty string/);
     await assert.rejects(() => stat(join(target, ".rope", "roles", "executor.md")));
+    await assert.rejects(() => stat(join(target, ".rope", "scripts", "merge-gate.mjs")));
   } finally {
     await rm(target, { recursive: true, force: true });
   }

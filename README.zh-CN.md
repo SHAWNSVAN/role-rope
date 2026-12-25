@@ -99,15 +99,32 @@ rope-init        # 搭起 .rope/、探测宿主预设、选席位/模型，再�
 
 `rope-init` 会先探测已安装宿主并展示内置 dispatch 预设及 agent/模型/强度候选。
 你只需选择 dispatch 宿主预设与 executor/orchestrator/verifier 席位的
-host/model/thinking；所选预设在确认页自动填好 `command`、`overrideFile`、
-`promptPrefix`、`closeCommand`、`resumeCommand`（内置预设固定
-`AGENTS.override.md`），`dispatch.agent` 跟随你选的 `executor.host`；这些值与
+host/model/thinking；所选预设在确认页自动填好 `command`、`promptPrefix`、
+`closeCommand`、`resumeCommand`；worktree override 文件名固定为
+`AGENTS.override.md`（不是配置字段），`dispatch.agent` 跟随你选的
+`executor.host`；旧配置里多余的 `dispatch.overrideFile` 字段会被接受并忽略。这些值与
 `agents` 一起写入 `.rope/config.json`，并保留已有配置值、只补缺失字段。探测不到已知宿主预设或你显式选择 custom 时，才走高级分支询问最少必要
 的原始 dispatch 字段；`resumeCommand: "none"` 表示宿主未提供受支持的恢复命令。
-随后按配置渲染 `.rope/roles/{coordinator,orchestrator,executor,verifier}.md`，并把
+随后按配置渲染 `.rope/roles/{coordinator,orchestrator,executor,verifier}.md`，安装
+`.rope/scripts/merge-gate.mjs`（从 `rope-go` 单源复制）与
+`.rope/scripts/prepare-worktree-brief.mjs`，并把
 角色派发/入口块合入 `AGENTS.md`（只有 `CLAUDE.md` 时改该文件），保留 `## Rope` 段、
 已有规则和自定义内容；重复执行幂等。角色模板不含任何模型、宿主、强度、席位顺序或
 派发默认值。
+
+worktree override 用项目脚本生成：
+
+```bash
+node .rope/scripts/prepare-worktree-brief.mjs <worktree> <role> <issue-file> [base]
+```
+
+它以 `<worktree>/AGENTS.md` 全文为起点（保持原文与顺序），只对
+executor/verifier/orchestrator 删除完整 `## 多代理流程` 节、保留其余章节，再追加
+`## Role contract`（`.rope/roles/<role>.md` 全文）和 `## Task`（issue 原文，可选
+`Base: <sha>`）；所需内容全部内联（不依赖未提交 `.rope`），不写凭据，拒绝覆盖已跟踪
+override；override 缺失或为空按角色报 blocked/failed。Coordinator 与 Orchestrator
+负责写入，Executor 与 Verifier 只读且不得修改。安装的闸门只依赖通用
+`.rope/config.json` 键与 git，并固定忽略未跟踪的 worktree 根 `AGENTS.override.md`。
 
 可选，每台机器或模型目录变化时跑一次：
 
@@ -144,6 +161,8 @@ rope-harness-presets   # 为你的宿主写 rope-* 叶子预设
   adr/              # 架构决策记录
   research/         # 已验证的内部/外部事实
   specs/            # 架构契约
+  roles/            # 已安装角色契约
+  scripts/          # 已安装 merge-gate.mjs 与 prepare-worktree-brief.mjs
   issues/<slug>/
     prd.md          # 契约、矩阵来源、约束束
     tasks.md        # 切片 + 状态 + 评审结论

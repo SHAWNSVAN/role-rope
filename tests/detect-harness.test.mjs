@@ -75,7 +75,6 @@ test("detect-harness fills the orca preset from mock PATH and JSON output", asyn
     assert.deepEqual(preset.values, {
       command: "orca",
       agent: null,
-      overrideFile: "AGENTS.override.md",
       promptPrefix: "[AGENT-DISPATCH] 先读当前工作区根目录 AGENTS.override.md",
       closeCommand: "orca terminal close --terminal <handle> --tab",
       resumeCommand: "none",
@@ -113,7 +112,8 @@ test("detect-harness prints readable candidates without choosing model or effort
     assert.match(result.output, /Detected host preset: orca/);
     assert.match(result.output, /agent: <from selected executor\.host>/);
     assert.match(result.output, /- pi \(default\)/);
-    assert.match(result.output, /overrideFile: AGENTS\.override\.md/);
+    assert.match(result.output, /promptPrefix: \[AGENT-DISPATCH\] 先读当前工作区根目录 AGENTS\.override\.md/);
+    assert.doesNotMatch(result.output, /overrideFile:/);
     assert.match(result.output, /resumeCommand: none \(host provides no supported resume command\)/);
     assert.match(result.output, /provider\/model-a/);
     assert.match(result.output, /efforts: low, high/);
@@ -147,7 +147,7 @@ esac
     assert.equal(result.status, 0, result.output);
     const preset = JSON.parse(result.stdout).presets[0];
     assert.equal(preset.values.agent, null);
-    assert.equal(preset.values.overrideFile, "AGENTS.override.md");
+    assert.equal(preset.values.promptPrefix, "[AGENT-DISPATCH] 先读当前工作区根目录 AGENTS.override.md");
     assert.equal(preset.values.resumeCommand, "none");
     assert.deepEqual(preset.agents, []);
     assert.match(preset.warnings.join("\n"), /invalid JSON/);

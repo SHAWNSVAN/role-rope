@@ -48,8 +48,7 @@ const VALID_CONFIG = {
   dispatch: {
     command: "test-dispatch --worktree",
     agent: "test-agent",
-    overrideFile: "LOCAL_BRIEF.md",
-    promptPrefix: "Read LOCAL_BRIEF.md first.",
+    promptPrefix: "Read AGENTS.override.md first.",
     closeCommand: "test-close --handle <id>",
     resumeCommand: "test-resume --stopped",
   },
@@ -144,12 +143,35 @@ test("rope-init ships the five role kit templates in references", async () => {
   const entry = await readFile(join(ROLE_KIT, "AGENTS.md"), "utf8");
   assert.ok(!entry.includes("合并说明"), "role kit entry must not carry template installation notes");
   assert.match(entry, /Coordinator[^\n]*Verifier/);
-  assert.match(entry, /\{\{dispatch\.overrideFile\}\}/);
+  assert.match(entry, /AGENTS\.override\.md/);
+  assert.match(entry, /\.rope\/scripts\/prepare-worktree-brief\.mjs/);
+  assert.match(entry, /## 多代理流程/);
+  assert.match(entry, /## Role contract/);
+  assert.match(entry, /## Task/);
+  assert.match(entry, /Base: <sha>/);
+  assert.doesNotMatch(entry, /\{\{dispatch\.overrideFile\}\}/);
   assert.match(entry, /\{\{executor\.model\}\}/);
   assert.match(entry, /\{\{verifier\.seats\}\}/);
   const verifier = await readFile(join(ROLE_KIT, "roles", "verifier.md"), "utf8");
   assert.match(verifier, /Coordinator 派发验证/);
-  assert.match(verifier, /\{\{dispatch\.overrideFile\}\}/);
+  assert.match(verifier, /AGENTS\.override\.md/);
+  assert.match(verifier, /prepare-worktree-brief\.mjs/);
+  assert.match(verifier, /缺失或为空即报告 `failed`/);
+  assert.match(verifier, /不得修改|不修改/);
+  assert.doesNotMatch(verifier, /\{\{dispatch\.overrideFile\}\}/);
+  const executor = await readFile(join(ROLE_KIT, "roles", "executor.md"), "utf8");
+  assert.match(executor, /prepare-worktree-brief\.mjs/);
+  assert.match(executor, /缺失或为空即报告 `blocked`/);
+  assert.match(executor, /不编辑 `AGENTS\.override\.md`/);
+  const coordinator = await readFile(join(ROLE_KIT, "roles", "coordinator.md"), "utf8");
+  assert.match(coordinator, /\.rope\/scripts\/prepare-worktree-brief\.mjs/);
+  assert.match(coordinator, /\.rope\/scripts\/merge-gate\.mjs/);
+  assert.doesNotMatch(coordinator, /rope-go\/scripts\/merge-gate\.mjs/);
+  const orchestrator = await readFile(join(ROLE_KIT, "roles", "orchestrator.md"), "utf8");
+  assert.match(orchestrator, /\.rope\/scripts\/prepare-worktree-brief\.mjs/);
+  assert.match(orchestrator, /\.rope\/scripts\/merge-gate\.mjs/);
+  assert.match(entry, /Coordinator 和 Orchestrator 负责写入，Executor 和 Verifier 只读且不得修改/);
+  assert.match(entry, /不写凭据/);
 });
 
 test("role kit templates carry no baked-in model, provider, or personal tool defaults", async () => {
@@ -227,19 +249,26 @@ test("role kit installer merges idempotently and preserves existing content", as
     }
     const renderedExecutor = await readFile(join(target, ".rope", "roles", "executor.md"), "utf8");
     assert.match(renderedExecutor, /provider\/executor-model/);
-    assert.match(renderedExecutor, /LOCAL_BRIEF\.md/);
+    assert.match(renderedExecutor, /AGENTS\.override\.md/);
+    assert.doesNotMatch(renderedExecutor, /\{\{/);
     const renderedOrchestrator = await readFile(join(target, ".rope", "roles", "orchestrator.md"), "utf8");
     assert.match(renderedOrchestrator, /test-resume --stopped/);
+    assert.match(renderedOrchestrator, /\.rope\/scripts\/merge-gate\.mjs/);
     const renderedCoordinator = await readFile(join(target, ".rope", "roles", "coordinator.md"), "utf8");
     assert.match(renderedCoordinator, /test-close --handle <id>/);
     assert.match(renderedCoordinator, /verify-a\/provider\/verifier-a` \(thinking: `medium`\) -> `verify-b\/provider\/verifier-b/);
+    assert.match(renderedCoordinator, /\.rope\/scripts\/merge-gate\.mjs/);
+    assert.doesNotMatch(renderedCoordinator, /rope-go\/scripts\/merge-gate\.mjs/);
+    assert.ok(await stat(join(target, ".rope", "scripts", "merge-gate.mjs")));
+    assert.ok(await stat(join(target, ".rope", "scripts", "prepare-worktree-brief.mjs")));
 
     const entry = await readFile(join(target, "AGENTS.md"), "utf8");
     assert.ok(entry.includes("## Rope\n\nThis repository uses `.rope/`."));
     assert.ok(entry.includes("## Existing rules\n\n- Keep this custom rule."));
     assert.match(entry, /## 多代理流程/);
     assert.match(entry, /test-dispatch --worktree/);
-    assert.match(entry, /LOCAL_BRIEF\.md/);
+    assert.match(entry, /AGENTS\.override\.md/);
+    assert.doesNotMatch(entry, /LOCAL_BRIEF\.md/);
     assert.doesNotMatch(entry, /\{\{/);
     assert.equal(entry.split("<!-- role-rope:start -->").length - 1, 1);
 
