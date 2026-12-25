@@ -123,40 +123,28 @@ rope-init        # scaffold .rope/, detect host presets, choose seats/models, re
 agent/model/effort candidates. You only choose the dispatch host preset and
 the executor/orchestrator/verifier seats (host, model, thinking); the selected
 preset auto-fills `command`, `promptPrefix`, `closeCommand`, and
-`resumeCommand`; the worktree override filename is fixed to
-`AGENTS.override.md` and is not a config field, while `dispatch.agent` follows
-the selected `executor.host`. Legacy configs that still carry an extra
-`dispatch.overrideFile` field are accepted and ignored. The values are shown
-with the seats for confirmation and written with `agents` into
-`.rope/config.json` while preserving existing config values and filling only
-missing fields. When no known host preset is detected, or
-you choose custom, an advanced path asks only for the raw dispatch fields
-needed; `resumeCommand: "none"` means the host provides no supported resume
-command. `rope-init` then renders
-`.rope/roles/{coordinator,orchestrator,executor,verifier}.md` from that config,
-installs `.rope/scripts/merge-gate.mjs` (copied from the `rope-go` single
-source) and `.rope/scripts/prepare-worktree-brief.mjs`, and
-merges the role dispatch/entry block into `AGENTS.md` (or `CLAUDE.md` when
-only that file exists), preserving the `## Rope` block, existing project
-rules, and custom content; rerunning is idempotent. No model, host, effort,
-seat order, or dispatch default is baked into the role kit.
+`resumeCommand` while `dispatch.agent` follows `executor.host`. Values are
+confirmed with the seats and written with `agents` to `.rope/config.json`,
+preserving existing values and filling only missing fields. Without a known
+preset or under custom, the advanced path asks only the needed raw dispatch
+fields; `resumeCommand: "none"` means no supported resume command. `rope-init`
+renders `.rope/roles/{coordinator,orchestrator,executor,verifier}.md`, installs
+`.rope/scripts/merge-gate.mjs` (rope-go single source) and
+`.rope/scripts/prepare-worktree-brief.mjs`, then merges the role block into
+`AGENTS.md`, or into `CLAUDE.md` only when `AGENTS.md` is absent and
+`CLAUDE.md` exists, preserving `## Rope`, project rules, and custom content;
+reruns are idempotent and no model/host/effort/seat/dispatch default is baked
+into the role kit.
 
-The worktree override is generated with:
+The worktree override filename is fixed to `AGENTS.override.md` at the
+worktree root:
 
 ```bash
 node .rope/scripts/prepare-worktree-brief.mjs <worktree> <role> <issue-file> [base]
 ```
 
-It starts from `<worktree>/AGENTS.md` full text (preserving text and order),
-deletes only the complete `## 多代理流程` section for executor/verifier/
-orchestrator while keeping all other sections, then appends `## Role contract`
-(`.rope/roles/<role>.md` full text) and `## Task` (issue original, optional
-`Base: <sha>`). All needed content is inlined (no uncommitted `.rope`
-dependency), no credentials; it refuses to overwrite a tracked override;
-missing/empty override is blocked/failed. Coordinator and Orchestrator write
-it; Executor and Verifier only read it and must not modify it. The installed
-gate is generic over `.rope/config.json` and git, and always ignores an
-untracked worktree-root `AGENTS.override.md`.
+Generation rules, role ownership, missing/empty handling, and legacy config
+compatibility: [role-kit config reference](skills/rope-init/references/role-kit-config.md).
 
 Optional, once per machine or model-catalog change:
 

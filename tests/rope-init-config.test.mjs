@@ -188,7 +188,7 @@ test("missing dispatch reports preset-selection guidance instead of raw command 
   }
 });
 
-test("rope-init docs describe preset detection instead of asking for every dispatch field", async () => {
+test("rope-init docs point to single-source config and override references", async () => {
   const skill = await readFile(join(ROOT, "skills", "rope-init", "SKILL.md"), "utf8");
   assert.match(skill, /detect-harness\.mjs/);
   assert.match(skill, /Do not ask the user to type or memorize/);
@@ -196,6 +196,9 @@ test("rope-init docs describe preset detection instead of asking for every dispa
   assert.match(skill, /resumeCommand: "none"` means the host provides no supported resume/);
   assert.match(skill, /dispatch\.agent` is not preset-defaulted/);
   assert.match(skill, /derive it from the\s+user's selected `executor\.host`/);
+  assert.match(skill, /\[references\/templates\.md\]\(references\/templates\.md\)/);
+  assert.match(skill, /\[references\/role-kit-config\.md\]\(references\/role-kit-config\.md\)/);
+  assert.doesNotMatch(skill, /## Role contract|## Task|Base: <sha>/);
 
   const templates = await readFile(
     join(ROOT, "skills", "rope-init", "references", "templates.md"),
@@ -204,14 +207,58 @@ test("rope-init docs describe preset detection instead of asking for every dispa
   assert.match(templates, /detect-harness\.mjs/);
   assert.match(templates, /Never ask the user to type/);
   assert.match(templates, /AGENTS\.override\.md/);
-  assert.match(templates, /prepare-worktree-brief\.mjs/);
-  assert.match(templates, /## Role contract/);
-  assert.match(templates, /## Task/);
+  assert.match(templates, /\[role-kit-config\.md\]\(role-kit-config\.md\)/);
+  assert.doesNotMatch(templates, /## Role contract|## Task|Base: <sha>/);
   assert.doesNotMatch(templates, /"overrideFile":/);
   assert.match(templates, /"command": "orca"/);
   assert.match(templates, /"agent": "<selected executor\.host>"/);
   assert.match(templates, /"resumeCommand": "none"/);
   assert.doesNotMatch(templates, /Ask the user for every value below/);
+
+  const reference = await readFile(
+    join(ROOT, "skills", "rope-init", "references", "role-kit-config.md"),
+    "utf8"
+  );
+  assert.match(reference, /\.rope\/scripts\/prepare-worktree-brief\.mjs/);
+  assert.match(reference, /## Role contract/);
+  assert.match(reference, /## Task/);
+  assert.match(reference, /Base: <sha>/);
+  assert.match(reference, /dispatch\.overrideFile/);
+
+  const spec = await readFile(join(ROOT, ".rope", "specs", "role-kit-config.md"), "utf8");
+  assert.match(spec, /\.\.\/\.\.\/skills\/rope-init\/references\/role-kit-config\.md/);
+  assert.doesNotMatch(spec, /dispatch\.overrideFile|## Role contract|## Task/);
+
+  for (const readme of ["README.md", "README.zh-CN.md"]) {
+    const body = await readFile(join(ROOT, readme), "utf8");
+    assert.match(body, /skills\/rope-init\/references\/role-kit-config\.md/);
+    assert.doesNotMatch(body, /dispatch\.overrideFile|## Role contract|## Task|Base: <sha>/);
+  }
+  assert.match(
+    await readFile(join(ROOT, "README.md"), "utf8"),
+    /`AGENTS\.md` is absent and\s+`CLAUDE\.md` exists/
+  );
+  assert.match(
+    await readFile(join(ROOT, "README.zh-CN.md"), "utf8"),
+    /`AGENTS\.md` 不存在且只有 `CLAUDE\.md`/
+  );
+
+  const legacyOnlyReference = [
+    "skills/rope-init/SKILL.md",
+    "skills/rope-init/references/templates.md",
+    "skills/rope-init/references/role-kit/AGENTS.md",
+    ...ROLE_NAMES.map((role) => `skills/rope-init/references/role-kit/roles/${role}.md`),
+    "README.md",
+    "README.zh-CN.md",
+    ".rope/specs/role-kit-config.md",
+  ];
+  for (const file of legacyOnlyReference) {
+    assert.doesNotMatch(
+      await readFile(join(ROOT, file), "utf8"),
+      /dispatch\.overrideFile/,
+      `${file} must not duplicate the legacy overrideFile note`
+    );
+  }
 });
 
 test("missing config reports incomplete initialization without writing rendered roles", async () => {

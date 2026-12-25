@@ -146,9 +146,11 @@ test("rope-init ships the five role kit templates in references", async () => {
   assert.match(entry, /AGENTS\.override\.md/);
   assert.match(entry, /\.rope\/scripts\/prepare-worktree-brief\.mjs/);
   assert.match(entry, /## 多代理流程/);
-  assert.match(entry, /## Role contract/);
-  assert.match(entry, /## Task/);
-  assert.match(entry, /Base: <sha>/);
+  assert.match(entry, /missing|缺失或为空/);
+  assert.match(entry, /blocked/);
+  assert.match(entry, /failed/);
+  assert.doesNotMatch(entry, /## Role contract|## Task|Base: <sha>/);
+  assert.doesNotMatch(entry, /## 报告/);
   assert.doesNotMatch(entry, /\{\{dispatch\.overrideFile\}\}/);
   assert.match(entry, /\{\{executor\.model\}\}/);
   assert.match(entry, /\{\{verifier\.seats\}\}/);
@@ -171,7 +173,31 @@ test("rope-init ships the five role kit templates in references", async () => {
   assert.match(orchestrator, /\.rope\/scripts\/prepare-worktree-brief\.mjs/);
   assert.match(orchestrator, /\.rope\/scripts\/merge-gate\.mjs/);
   assert.match(entry, /Coordinator 和 Orchestrator 负责写入，Executor 和 Verifier 只读且不得修改/);
-  assert.match(entry, /不写凭据/);
+});
+
+test("rope-init ships the canonical role-kit config and override reference", async () => {
+  const reference = await assertReadable(join(ROOT, "skills", "rope-init", "references", "role-kit-config.md"));
+  assert.match(reference, /\.rope\/scripts\/prepare-worktree-brief\.mjs/);
+  assert.match(reference, /<worktree> <role> <issue-file> \[base\]/);
+  assert.match(reference, /<worktree>\/AGENTS\.md/);
+  assert.match(reference, /## 多代理流程/);
+  assert.match(reference, /## Role contract/);
+  assert.match(reference, /## Task/);
+  assert.match(reference, /Base: <sha>/);
+  assert.match(reference, /no\s+credentials/);
+  assert.match(reference, /dispatch\.overrideFile/);
+  assert.match(reference, /blocked/);
+  assert.match(reference, /failed/);
+  assert.match(reference, /\.rope\/scripts\/merge-gate\.mjs/);
+  assert.doesNotMatch(reference, /pi-extensions|\/Users\/|orca\b/i);
+});
+
+test("rope-go gate docs keep candidate-clean contract in execution-rules with a SKILL pointer", async () => {
+  const skill = await readFile(join(ROOT, "skills", "rope-go", "SKILL.md"), "utf8");
+  const rules = await readFile(join(ROOT, "skills", "rope-go", "references", "execution-rules.md"), "utf8");
+  assert.match(rules, /untracked worktree-root `AGENTS\.override\.md`/);
+  assert.match(skill, /references\/execution-rules\.md` Merge gate/);
+  assert.doesNotMatch(skill, /AGENTS\.override\.md/);
 });
 
 test("role kit templates carry no baked-in model, provider, or personal tool defaults", async () => {

@@ -27,9 +27,6 @@
 - 派出的独立子代理或终端在完成任务后必须关闭（如 `{{dispatch.closeCommand}}` 或按 worktree 清理），不要保留已结束的会话；它们仍占用内存。
 - 稳定结果由 Coordinator 派发独立只读 Verifier，席位顺序 {{verifier.seats}}；如项目存在席位状态记录则先查并跳过失效席位。
 - 派发提示首句固定为：`{{dispatch.promptPrefix}}`。
-- Worktree 本地 override 固定为 worktree 根目录 `AGENTS.override.md`（不提交）。派发前用项目脚本 `.rope/scripts/prepare-worktree-brief.mjs <worktree> <role> <issue-file> [base]` 生成；生成规范：以 worktree 根 `AGENTS.md` 全文为起点（保持原文与顺序，不摘要不改写），只删除当前子角色不需要的章节（Executor、Verifier、Orchestrator 删除完整 `## 多代理流程` 节），其余章节全部保留，再追加 `## Role contract`（`.rope/roles/<role>.md` 全文）和 `## Task`（issue 原文，可选 `Base: <sha>`）；所需内容全部内联，不依赖未提交 `.rope`，不写凭据。Coordinator 和 Orchestrator 负责写入，Executor 和 Verifier 只读且不得修改；override 缺失或为空时按角色报 `blocked`/`failed`。
+- Worktree 本地 override 固定为 `AGENTS.override.md`（不提交），由项目脚本 `.rope/scripts/prepare-worktree-brief.mjs` 生成：Coordinator 和 Orchestrator 负责写入，Executor 和 Verifier 只读且不得修改；缺失或为空按角色报 `blocked`/`failed`。
 - 角色职责、判断、权限、边界、交接格式、checkpoint 语义、Verifier 证据、任务关闭记录、报告格式和合并前 gate 流程按需读取：`.rope/roles/coordinator.md`、`.rope/roles/orchestrator.md`、`.rope/roles/executor.md`、`.rope/roles/verifier.md`。
-
-## 报告
-
 - 面向用户的交接与报告格式按 `.rope/roles/coordinator.md`。
