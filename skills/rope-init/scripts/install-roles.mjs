@@ -63,7 +63,7 @@ function validateAgentsConfig(value) {
     if (failure) return failure;
   }
   if (!value.dispatch || typeof value.dispatch !== "object" || Array.isArray(value.dispatch)) {
-    return "config.dispatch is required; run rope-init to ask the user for command, agent, overrideFile, promptPrefix, closeCommand, and resumeCommand while keeping existing config values";
+    return "config.dispatch is required; run rope-init to choose a detected dispatch preset (or the advanced custom path) while keeping existing config values";
   }
   for (const field of ["command", "agent", "overrideFile", "promptPrefix", "closeCommand", "resumeCommand"]) {
     if (!isNonEmptyString(value.dispatch[field])) {
@@ -109,7 +109,10 @@ function renderTemplate(text, config) {
     "dispatch.overrideFile": config.dispatch.overrideFile,
     "dispatch.promptPrefix": config.dispatch.promptPrefix,
     "dispatch.closeCommand": config.dispatch.closeCommand,
-    "dispatch.resumeCommand": config.dispatch.resumeCommand,
+    "dispatch.resumeCommand":
+      config.dispatch.resumeCommand === "none"
+        ? "宿主未提供恢复命令，无需执行"
+        : `\`${config.dispatch.resumeCommand}\``,
   };
   return text.replace(/\{\{\s*([A-Za-z0-9_.]+)\s*\}\}/g, (match, key) => {
     if (!Object.hasOwn(values, key)) {

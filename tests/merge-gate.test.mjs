@@ -226,6 +226,20 @@ test("dry-run rejects malformed agents fields with named reasons", () => {
   }
 });
 
+test("dry-run accepts dispatch resumeCommand none", () => {
+  const fixture = makeFixture();
+  try {
+    const config = JSON.parse(readFileSync(join(fixture.coordinator, ".rope", "config.json"), "utf8"));
+    config.dispatch = { ...config.dispatch, resumeCommand: "none" };
+    write(join(fixture.coordinator, ".rope", "config.json"), JSON.stringify(config));
+    const result = runGate(["dry-run", "--repo", fixture.coordinator]);
+    assert.equal(result.status, 0, result.output);
+    assert.match(result.output, /PASS config/);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
 test("dry-run rejects malformed dispatch fields with named reasons", () => {
   const fixture = makeFixture();
   try {
