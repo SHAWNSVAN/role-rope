@@ -14,7 +14,7 @@ Existing `check`, `checkScripts`, `seats`, `worktreeSetup` keep their semantics.
   rendering preserves order as the verifier seat fallback sequence.
 - `dispatch.command`, `dispatch.agent`, `dispatch.promptPrefix`,
   `dispatch.closeCommand`: non-empty strings; `promptPrefix` is the fixed first
-  line of every dispatch prompt, `closeCommand` closes finished independent
+  line of worktree dispatch prompts, `closeCommand` closes finished independent
   terminals/sessions.
 - `dispatch.resumeCommand`: command to resume a stopped task, or `"none"` when
   the host provides no supported resume command; rendered as
@@ -125,6 +125,35 @@ node .rope/scripts/prepare-worktree-brief.mjs <worktree> <role> <issue-file> [ba
 Coordinator and Orchestrator write the override; Executor and Verifier are
 read-only and must not modify it. Missing or empty override is reported as
 `blocked` (Executor) or `failed` (Verifier); writers do not dispatch on it.
+
+### Shared Read-Only Dispatch
+
+Explicitly read-only tasks, including read-only review, may share a fixed,
+stable checkout. The dispatch message carries the absolute role-document and
+issue-file paths, target SHA, and read-only scope. Do not run the override
+generator, create or overwrite a shared-root override, or use a prompt prefix
+that requires reading one. Invalid or missing material, or a checkout HEAD that
+differs from the target SHA, stops the task; never downgrade silently.
+
+Writing tasks and uncertain-side-effect tasks (tests that may write caches,
+build artifacts, or indexes) use an independent worktree with the generated
+override, configured prompt prefix, and existing commit rules; block when the
+host cannot isolate it. Generic non-role-kit execution modes stay unchanged.
+
+## Report Collection
+
+Reports land first at the agreed path (an issue record or dispatch-specified
+path); available notifications only trigger collection by the direct superior,
+and a notification message is neither acceptance nor authorization.
+Notifications may be lost even when nominally available. Collection therefore
+always keeps a low-frequency fallback and deadline: periodically inspect report
+locations and git records, and at the deadline verify residual processes and
+worktrees. This fallback never depends on an optional observer. Optional
+external observers dedupe per task and attempt, aggregate normal batch results,
+and preserve late reports; blocked or lost tasks never wait for a batch. Loss
+is not failure: verify residual processes and worktrees before recovery or
+redispatch. Collection and recovery are documentation protocol only: no daemon,
+no automatic installation, and no delivery guarantee.
 
 ## Rendering and Validation
 
