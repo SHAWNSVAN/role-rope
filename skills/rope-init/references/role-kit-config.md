@@ -14,10 +14,10 @@ Existing `check`, `checkScripts`, `seats`, `worktreeSetup` keep their semantics.
   rendering preserves order as the verifier seat fallback sequence.
 - `dispatch.command`, `dispatch.agent`, `dispatch.promptPrefix`,
   `dispatch.closeCommand`: non-empty strings; `promptPrefix` is the fixed first
-  line of worktree dispatch prompts, `closeCommand` closes finished independent
-  terminals/sessions.
-- `dispatch.resumeCommand`: command to resume a stopped task, or `"none"` when
-  the host provides no supported resume command; rendered as
+  line of worktree dispatch prompts, `closeCommand` releases a settled native
+  worker or closes its finished independent session.
+- `dispatch.resumeCommand`: command to continue or resume a settled/stopped
+  worker, or `"none"` when the host provides no supported resume command; rendered as
   `宿主未提供恢复命令，无需执行`, not as an executable command.
 - `delivery` (optional): `mainBranch` default `main`, `remote` default `origin`,
   `publishCommand`, `versionCommand`, `tagPrefix` default `v`. Present values
@@ -31,18 +31,18 @@ ignored.
 
 ## Installed Scripts
 
-`install-roles.mjs` copies three single-source scripts on each successful
+`install-roles.mjs` copies two single-source scripts on each successful
 install, refreshing existing copies:
 
 - `.rope/scripts/delivery-gate.mjs` from sibling
   `rope-go/scripts/delivery-gate.mjs`; the rope-go skill keeps its own copy and
   role-kit Coordinator/Orchestrator use the project path. The installer removes
   any stale `.rope/scripts/merge-gate.mjs` copy.
-- `.rope/scripts/agent-monitor.mjs` from sibling
-  `rope-go/scripts/agent-monitor.mjs`; spec and behavior are in the rope-go
-  skill's Agent monitor reference.
 - `.rope/scripts/prepare-worktree-brief.mjs` from
   `rope-init/scripts/prepare-worktree-brief.mjs`.
+
+The installer also removes a stale `.rope/scripts/agent-monitor.mjs` left by an
+earlier installation; it does not install a Monitor or observer process.
 
 The installed gate is generic: no repository-specific names, personal paths,
 or host-specific coupling; it uses only generic `.rope/config.json` keys,
@@ -155,21 +155,17 @@ host cannot isolate it. Generic non-role-kit execution modes stay unchanged.
 Reports land first at the agreed path the dispatch states (an issue record or
 dispatch-specified path); when a task forbids writing files, the recipient
 returns the complete report in its response and the superior records it in the
-issue record or saves the verdict verbatim. Available notifications only trigger
-collection by the direct superior, and a notification message is neither
-acceptance nor authorization. Notifications may be lost even when nominally available.
-Collection therefore always keeps a low-frequency fallback and deadline:
-periodically inspect report
-locations and git records, and at the deadline verify residual processes and
-worktrees. This fallback never depends on an optional observer. Optional
-external observer: the superior registers the batch spec and runs
-`.rope/scripts/agent-monitor.mjs --spec <file>`; it dedupes per task and
-attempt, aggregates same-window results, preserves late reports, and reports
-missing sessions separately; blocked or lost tasks never wait for a batch.
-Loss is not failure: verify residual processes and worktrees before recovery or
-redispatch. The observer is a finite-lived process per batch: no daemon, no
-automatic installation, and no delivery guarantee. Spec format and messages:
-[agent-monitor.md](../../rope-go/references/agent-monitor.md).
+issue record or saves the verdict verbatim. Configured host-native
+orchestration signals (completion, question, escalation, and stop) only trigger
+collection by the direct superior or a parent decision; they are neither
+acceptance nor authorization, and a native completion is not automatically a
+Rope `ready` or verdict.
+The superior records task/dispatch identifiers and the report path, then waits
+for native signals without a Monitor, observer process, or polling loop. If a
+signal is missing, ambiguous, or disagrees with the report, inspect worker
+state, Git records, residual processes, and the worktree before recovery; loss
+is not failure. Continue through `dispatch.resumeCommand`, or redispatch while
+preserving the prior record when the host provides no resume command.
 
 ## Rendering and Validation
 
@@ -186,6 +182,12 @@ baked into role-kit templates. Templates use `{{path}}` placeholders, rendered
 by `install-roles.mjs` before writing new role files and merging the managed
 block into `AGENTS.md`, or into `CLAUDE.md` only when `AGENTS.md` is absent and
 `CLAUDE.md` exists.
+
+Native orchestration splits responsibility: the host owns transport, supervised
+worker lifecycle, native completion/question/stop signals, release, and
+follow-up delivery; Rope owns role contracts, task-document publication review,
+report-on-disk evidence, independent verification, and the delivery gate. Do
+not start or install a host-bundled orchestration skill to replace these roles.
 
 `install-roles.mjs` requires `agents` and `dispatch` and fails with a named
 upgrade hint when missing; `dispatch.resumeCommand: "none"` is valid.

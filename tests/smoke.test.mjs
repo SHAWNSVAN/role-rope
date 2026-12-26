@@ -209,9 +209,9 @@ test("rope-init ships the canonical role-kit config and override reference", asy
   assert.match(reference, /absolute role-document and\s+issue-file paths, target SHA, and read-only scope/);
   assert.match(reference, /Generic non-role-kit execution modes stay unchanged/);
   assert.match(reference, /## Report Collection/);
-  assert.match(reference, /Notifications may be lost even when nominally available/);
-  assert.match(reference, /low-frequency fallback and\s+deadline/);
-  assert.match(reference, /fallback never depends on an optional observer/);
+  assert.doesNotMatch(reference, /Notifications may be lost|low-frequency fallback|optional observer|agent-monitor\.md/);
+  assert.match(reference, /host-native\s+orchestration signals/);
+  assert.match(reference, /without a Monitor, observer process, or polling\s+loop/);
   assert.match(reference, /when a task forbids writing files, the recipient\s+returns the complete report in its response and the superior records it in the\s+issue record or saves the verdict verbatim/);
   assert.doesNotMatch(reference, /pi-extensions|\/Users\/|orca\b/i);
 });
@@ -228,7 +228,7 @@ test("role kit dispatch defaults to direct Coordinator parallelism with bounded 
   assert.doesNotMatch(coordinator, /见 `references\/role-kit-config\.md`/);
   assert.match(orchestrator, /把 brief 拆成有明确继续条件的有界任务段/);
   assert.match(skill, /not an extra role-kit Orchestrator seat/);
-  assert.match(skill, /Coordinator dispatches directly by default/);
+  assert.match(skill, /Coordinator dispatches through the configured host-native\s+orchestration by default/);
   assert.match(rules, /not an extra role-kit Orchestrator seat/);
   assert.match(rules, /generic worktree\/shared modes below stay unchanged/);
 });
@@ -264,7 +264,7 @@ test("role kit workspace rule shares fixed checkout only for pure read-only task
   assert.match(templates, /shared local git exclude/);
   assert.match(templates, /## Report collection/);
   assert.match(templates, /when a task forbids\s+writing files, the recipient returns the complete report in its response and\s+the superior records it in the issue record or saves the verdict verbatim/);
-  assert.match(templates, /low-frequency fallback and deadline, independent of\s+optional observers/);
+  assert.doesNotMatch(templates, /low-frequency fallback|optional observers|agent-monitor/);
 });
 
 test("role kit entry keeps dispatch, workspace, report, and handoff pointers aligned with role docs", async () => {
@@ -278,14 +278,16 @@ test("role kit entry keeps dispatch, workspace, report, and handoff pointers ali
   assert.match(entry, /写入或可能写入用独立 worktree/);
   assert.match(entry, /prepare-worktree-brief\.mjs.*AGENTS\.override\.md/);
   assert.match(entry, /接收方按派工消息先读对应角色与工单/);
-  assert.match(entry, /通知只触发收稿，不作验收或授权/);
+  assert.match(entry, /原生完成、提问或升级信号只触发收稿或等待决定，不作验收或授权/);
   assert.match(entry, /Coordinator 按角色契约派独立 Verifier/);
   assert.match(entry, /merge、push、publish 分别取得用户同意/);
-  assert.match(coordinator, /通知名义可用也可能丢失/);
+  assert.match(entry, /宿主原生编排派发/);
+  assert.match(entry, /不启动轮询进程/);
+  assert.doesNotMatch(coordinator, /通知名义可用也可能丢失/);
   assert.match(coordinator, /失联不等于失败，恢复前核实残留进程和工作区/);
   assert.match(entry, /面向用户的交接与报告格式按 `\.rope\/roles\/coordinator\.md`/);
   assert.match(coordinator, /## 交接/);
-  assert.match(orchestrator, /报告先落盘，再按可用通知通知直属上级收稿/);
+  assert.match(orchestrator, /报告先落盘，再按宿主原生编排协议发出完成、提问或升级信号/);
 });
 
 test("role kit report collection keeps notifications non-authoritative and loss recoverable", async () => {
@@ -294,17 +296,11 @@ test("role kit report collection keeps notifications non-authoritative and loss 
   const executor = await readFile(join(ROLE_KIT, "roles", "executor.md"), "utf8");
   const verifier = await readFile(join(ROLE_KIT, "roles", "verifier.md"), "utf8");
   for (const body of [coordinator, orchestrator]) {
-    assert.match(body, /报告先落盘，再按可用通知通知直属上级收稿/);
+    assert.match(body, /报告先落盘，再按宿主原生编排协议发出完成、提问或升级信号/);
     assert.match(body, /消息本身不作验收或授权/);
-    assert.match(body, /通知名义可用也可能丢失/);
-    assert.match(body, /始终保留低频兜底与期限/);
-    assert.match(body, /到期未收即核实残留进程和工作区/);
-    assert.match(body, /不依赖可选观察者/);
-    assert.match(body, /按任务和尝试去重/);
-    assert.match(body, /收拢同批普通结果并保留迟到报告/);
-    assert.match(body, /阻塞或失联不等批次/);
-    assert.match(body, /\.rope\/scripts\/agent-monitor\.mjs --spec/);
-    assert.match(body, /不声称已自动安装常驻服务或保证投递/);
+    assert.match(body, /宿主完成信号不等同于 Rope `ready` 或验收通过/);
+    assert.match(body, /不启动 Monitor、观察脚本或 sleep 轮询/);
+    assert.match(body, /没有收到信号、状态不明或信号与报告不一致时/);
   }
   assert.match(coordinator, /失联不等于失败，恢复前核实残留进程和工作区/);
   assert.match(orchestrator, /失联不等于失败。恢复或重新派发前先核实残留进程和工作区状态/);
@@ -319,8 +315,7 @@ test("role kit report collection keeps notifications non-authoritative and loss 
   assert.match(verifier, /由上级保存原样 verdict/);
   for (const body of [executor, verifier]) {
     assert.match(body, /先把.*报告写入派工约定的位置/);
-    assert.match(body, /通知消息(?:本身)?不作验收或授权/);
-    assert.match(body, /通知可能丢失，上级始终保留低频兜底收稿与期限，不依赖观察者/);
+    assert.match(body, /原生信号只触发收稿/);
   }
 });
 
@@ -339,8 +334,8 @@ test("task-document publication review and parent-first escalation are wired int
   assert.match(coordinator, /子代理（Executor、Verifier、Orchestrator）报告的问题、阻塞和疑问由 Coordinator 先处理/);
   assert.match(orchestrator, /Executor.*Orchestrator 先处理/);
   assert.match(orchestrator, /Task-document publication review/);
-  assert.match(executor, /先交给派发任务的直属上级处理；不直接向用户提问/);
-  assert.match(verifier, /先报告派发验证的上级/);
+  assert.match(executor, /交给派发任务的直属上级处理；不直接向用户提问/);
+  assert.match(verifier, /报告派发验证的上级/);
   assert.match(skill, /Task-document publication review/);
   assert.match(skill, /task-review\.md/);
   assert.match(rules, /## Task-document publication review/);

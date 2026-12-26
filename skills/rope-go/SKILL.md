@@ -9,8 +9,8 @@ Parent Orchestrator for one `.rope/issues/<slug>/` package: dispatch ready
 slices to leaf workers, land branches serially, then run one two-axis
 review and one E2E acceptance stage. Parent Orchestrator is a function in the
 executing session, not an extra role-kit Orchestrator seat; when the role kit
-is installed, Coordinator dispatches directly by default and read-only tasks
-may share a fixed checkout per the
+is installed, Coordinator dispatches through the configured host-native
+orchestration by default and read-only tasks may share a fixed checkout per the
 [role-kit config reference](../rope-init/references/role-kit-config.md#shared-read-only-dispatch).
 
 Execution rules, briefs, test scope, and fault manual: [references/execution-rules.md](references/execution-rules.md).
@@ -72,14 +72,19 @@ contracts are in [role-kit config reference](../rope-init/references/role-kit-co
   `references/execution-rules.md` Delivery gate; the script checks only
   consistency and distinct seats, not handle authenticity.
 
-## Agent monitor
+## Native worker collection
 
-Optional observer for a registered executor batch: the superior runs
-`.rope/scripts/agent-monitor.mjs --spec <file>`. It polls report paths and
-registered Orca sessions, coalesces same-window results into one notification,
-reports missing sessions separately, keeps late reports, and never treats a
-notification as acceptance. Spec fields, state, and exit codes are in
-[references/agent-monitor.md](references/agent-monitor.md).
+Configured host-native orchestration starts supervised workers and delivers
+completion, question, escalation, and stop signals. Native signals only trigger
+report collection or a parent decision; they are never verification or
+authorization. The dispatching parent records task/dispatch identifiers and the
+report path, then waits for native signals without a Monitor, observer process,
+or polling loop. A missing, ambiguous, or report-inconsistent signal is checked
+against worker state, Git records, residual processes, and the worktree before
+recovery. Continue a settled worker through the configured resume command, or
+redispatch while preserving its record when the host provides no resume route.
+Contract:
+[role-kit-config.md](../rope-init/references/role-kit-config.md#report-collection).
 
 ## Slice loop
 

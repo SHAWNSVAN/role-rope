@@ -73,11 +73,12 @@ test("detect-harness fills the orca preset from mock PATH and JSON output", asyn
     assert.equal(preset.binary, join(env.PATH, "orca"));
     assert.equal(preset.agentSource, "selected executor.host");
     assert.deepEqual(preset.values, {
-      command: "orca",
+      command: "orca orchestration worker-start --environment local",
       agent: null,
       promptPrefix: "[AGENT-DISPATCH] 先读当前工作区根目录 AGENTS.override.md",
-      closeCommand: "orca terminal close --terminal <handle> --tab",
-      resumeCommand: "none",
+      closeCommand: "orca orchestration worker-release --dispatch <dispatch_id>",
+      resumeCommand:
+        "orca orchestration send --to dispatch:<dispatch_id> --subject '<follow-up>' --body-file <path>",
     });
     assert.deepEqual(
       preset.agents.map((agent) => agent.id),
@@ -114,7 +115,10 @@ test("detect-harness prints readable candidates without choosing model or effort
     assert.match(result.output, /- pi \(default\)/);
     assert.match(result.output, /promptPrefix: \[AGENT-DISPATCH\] 先读当前工作区根目录 AGENTS\.override\.md/);
     assert.doesNotMatch(result.output, /overrideFile:/);
-    assert.match(result.output, /resumeCommand: none \(host provides no supported resume command\)/);
+    assert.match(result.output, /command: orca orchestration worker-start --environment local/);
+    assert.match(result.output, /closeCommand: orca orchestration worker-release --dispatch <dispatch_id>/);
+    assert.match(result.output, /resumeCommand: orca orchestration send --to dispatch:<dispatch_id>/);
+    assert.doesNotMatch(result.output, /host provides no supported resume command/);
     assert.match(result.output, /provider\/model-a/);
     assert.match(result.output, /efforts: low, high/);
     assert.match(result.output, /Candidates only: no agent, model, or effort is selected automatically/);
@@ -148,7 +152,10 @@ esac
     const preset = JSON.parse(result.stdout).presets[0];
     assert.equal(preset.values.agent, null);
     assert.equal(preset.values.promptPrefix, "[AGENT-DISPATCH] 先读当前工作区根目录 AGENTS.override.md");
-    assert.equal(preset.values.resumeCommand, "none");
+    assert.equal(
+      preset.values.resumeCommand,
+      "orca orchestration send --to dispatch:<dispatch_id> --subject '<follow-up>' --body-file <path>"
+    );
     assert.deepEqual(preset.agents, []);
     assert.match(preset.warnings.join("\n"), /invalid JSON/);
   });

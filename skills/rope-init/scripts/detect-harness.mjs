@@ -3,10 +3,11 @@
 import { spawnSync } from "node:child_process";
 
 const ORCA_DISPATCH = {
-  command: "orca",
+  command: "orca orchestration worker-start --environment local",
   promptPrefix: "[AGENT-DISPATCH] 先读当前工作区根目录 AGENTS.override.md",
-  closeCommand: "orca terminal close --terminal <handle> --tab",
-  resumeCommand: "none",
+  closeCommand: "orca orchestration worker-release --dispatch <dispatch_id>",
+  resumeCommand:
+    "orca orchestration send --to dispatch:<dispatch_id> --subject '<follow-up>' --body-file <path>",
 };
 
 function runProcess(command, args, env, timeout = 15000) {
@@ -191,11 +192,12 @@ if (argv.includes("--json")) {
   node detect-harness.mjs [--json]
 
 Detects installed host CLIs (currently orca), reports built-in dispatch preset
-values and installed agent/model/effort candidates. The preset does not choose
-"dispatch.agent"; derive it from the user's selected "executor.host" (or a
-user-confirmed installed agent). Never selects an agent, model, or effort
-automatically. When no known host preset is found, use the advanced custom
-path and ask the user for raw dispatch commands.
+values and installed agent/model/effort candidates. Orca uses native
+orchestration commands for worker launch, release, and follow-up. The preset
+does not choose "dispatch.agent"; derive it from the user's selected
+"executor.host" (or a user-confirmed installed agent). Never selects an agent,
+model, or effort automatically. When no known host preset is found, use the
+advanced custom path and ask the user for raw dispatch commands.
 
 resumeCommand "none" means the host provides no supported resume command.
 The worktree override filename is fixed to AGENTS.override.md, not a config field.`);
