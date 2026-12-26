@@ -259,6 +259,29 @@ test("role kit workspace rule shares fixed checkout only for pure read-only task
   assert.match(templates, /low-frequency fallback and deadline, independent of\s+optional observers/);
 });
 
+test("role kit entry keeps dispatch, workspace, report, and handoff pointers aligned with role docs", async () => {
+  const entry = await readFile(join(ROLE_KIT, "AGENTS.md"), "utf8");
+  const coordinator = await readFile(join(ROLE_KIT, "roles", "coordinator.md"), "utf8");
+  const orchestrator = await readFile(join(ROLE_KIT, "roles", "orchestrator.md"), "utf8");
+  assert.match(entry, /默认直接派发 Executor，多个独立任务直接并行/);
+  assert.match(entry, /只在需要持续依赖决策、返工恢复、反复 checkpoint 或隔离大量中间上下文时增加 Orchestrator/);
+  assert.match(entry, /`rope-go` 承担 parent 职能不额外开席/);
+  assert.match(entry, /纯只读任务（含只读审查）可共享固定、稳定检出/);
+  assert.match(entry, /不生成或覆盖共享根 override/);
+  assert.match(entry, /不套用要求先读 override 的固定首句/);
+  assert.match(entry, /写入或可能写入（含缓存、构建产物或索引）用独立 worktree/);
+  assert.match(entry, /宿主无法隔离时阻塞/);
+  assert.match(entry, /报告先落盘，再按可用通知通知直属上级收稿/);
+  assert.match(entry, /通知名义可用也可能丢失/);
+  assert.match(entry, /失联不等于失败，恢复前核实残留进程和工作区/);
+  for (const role of ROLE_NAMES) {
+    assert.match(entry, new RegExp(`\\.rope\\/roles\\/${role}\\.md`));
+  }
+  assert.match(entry, /面向用户的交接与报告格式按 `\.rope\/roles\/coordinator\.md`/);
+  assert.match(coordinator, /## 交接/);
+  assert.match(orchestrator, /报告先落盘，再按可用通知通知直属上级收稿/);
+});
+
 test("role kit report collection keeps notifications non-authoritative and loss recoverable", async () => {
   const coordinator = await readFile(join(ROLE_KIT, "roles", "coordinator.md"), "utf8");
   const orchestrator = await readFile(join(ROLE_KIT, "roles", "orchestrator.md"), "utf8");
@@ -392,6 +415,7 @@ test("role kit installer merges idempotently and preserves existing content", as
     assert.match(entry, /## 多代理流程/);
     assert.match(entry, /test-dispatch --worktree/);
     assert.match(entry, /AGENTS\.override\.md/);
+    assert.match(entry, /面向用户的交接与报告格式按 `\.rope\/roles\/coordinator\.md`/);
     assert.doesNotMatch(entry, /LOCAL_BRIEF\.md/);
     assert.doesNotMatch(entry, /\{\{/);
     assert.equal(entry.split("<!-- role-rope:start -->").length - 1, 1);
