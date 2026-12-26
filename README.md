@@ -50,12 +50,19 @@ One issue, one parent session, five moves:
    queue lands branches one at a time. **Shared mode** (any host): waves
    with disjoint owned files. Leaves orient by a shared investigation
    **map** and commit slice by slice. TDD discipline lives here, at agreed
-   seams.
+   seams. Before the first dispatch, an independent read-only reviewer checks
+   the task documents and dispatched commands (paths, scripts, flags, cwd,
+   acceptance/E2E steps); must-fix findings block publication, an `approve`
+   is recorded with document hashes in `task-review.md`, and later
+   command/doc changes get a delta review. Sub-agent problems and blockers
+   stay with the dispatching parent; only user-only authorization or decisions
+   that truly need the user escalate.
 4. **Review (once)** — after all slices, two parallel read-only leaves
    that never watched the build: a cheap scanner fast-scans the diff for
    standards and smells while the behavior reviewer walks the Matrix over
-   the assembled diff. Blocking findings route to one fix brief, max two
-   rounds, then it stops and asks you. Then the **E2E acceptance stage**:
+   the assembled diff. Blocking findings route to one fix brief; rounds
+   continue while the blocking set shrinks, and the first no-progress round
+   triggers the Human Escalation Stop. Then the **E2E acceptance stage**:
    runner leaves drive the project's real entrypoint — one user journey
    per leaf on a parent-owned stack — and every required item passes with
    evidence or gets your explicit waiver.
@@ -77,6 +84,7 @@ stop lines back to the full pipeline.
 | **Contract Note** | You confirm 3–5 observable bullets instead of reading a PRD. The note *is* the contract's human projection — never a second contract. |
 | **Fresh-context iron rule** | Every slice fits one clean context window. Oversized slices are re-cut at shape; a re-cut that bends the requirement goes back to grill. |
 | **One review, new eyes** | Per-slice reviews see per-slice problems. The failure classes that kill issues — cross-slice conflicts, spec-observable gaps, fixture-vs-product drift — only show at the assembled diff. The budget goes there. |
+| **Task-publication review** | Before a package is dispatched, an independent read-only reviewer checks its commands, paths, and acceptance steps; must-fix findings block publication, and approved document hashes let later dispatches skip unchanged docs and delta-review changes. |
 | **Real entrypoint walk** | Fixture-green is not product-true. After review passes, dedicated runner leaves start the product — browser, CLI, or API, whatever the project ships — and walk one user journey each. |
 | **Investigation map** | One fact per line, path + date. Leaves stop re-finding the same code (in our field data, 56–71% of big-slice tool calls were wayfinding). |
 | **Architecture continuity** | Every issue records a disposition — inherit, extend, supersede — for each ADR it touches, and hands leaves a Constraint Bundle by reference. |
@@ -90,6 +98,14 @@ stop lines back to the full pipeline.
 - **2026-08-17 · ADR 0004** — Review goes risk-tiered per-slice/batch; leaf briefs get a hard budget (≤60 lines, allowlist).
 - **2026-08-19 · ADR 0005/0006** — Humans confirm a Contract Note, not a PRD; small fixes get a solo quick path.
 - **2026-08-22 · ADR 0007** — A 7.5-hour all-green session shipped a broken product. Execution turns graph-driven; review collapses to one new-eyes gate with a real-entrypoint probe; verify goes thin.
+- **2026-08-23 · ADR 0008** — Slice-ready worktrees dispatch each slice as soon as its blockers merge; serial merge queue and per-repo `worktree-setup`.
+- **2026-08-24 · ADR 0009** — Ticket-TDD / issue-BDD layering, tracer-bullet slices, and matrix-as-behavior-spec.
+- **2026-08-24 · ADR 0010** — End-of-issue review split into two parallel leaves: standards scanner + behavior reviewer.
+- **2026-08-27 · ADR 0011** — Edge classification and acceptance gates; E2E only for real-environment behaviors.
+- **2026-09-01 · ADR 0012** — Worktree capability fully demotes file-overlap edges; setup is an unconditional worktree step.
+- **2026-09-02 · ADR 0013** — Test-cost tiering by impact; full suites stay issue-level gates.
+- **2026-09-08 · ADR 0014** — Script-driven workflow mode (later superseded).
+- **2026-09-23 · ADR 0015** — Dedicated E2E runner leaves after code review approve.
 - **2026-09-23 · ADR 0016** — The script-driven "dynamic workflow" experiment is retired; parent agent dispatch is the single execution form, and the skills shrink to one path.
 - **2026-09-29 · ADR 0017** — Dispatch becomes a contract: tiered research floor at grill (with shape backstop), brief-as-contract leaf returns with unknowns discipline, must-dispatch + parallel E2E journeys, parent writes no code during go/E2E, per-round crystallize, narrow-first slicing; explore preset thinking rises to medium.
 
@@ -129,8 +145,8 @@ preserving existing values and filling only missing fields. Without a known
 preset or under custom, the advanced path asks only the needed raw dispatch
 fields; `resumeCommand: "none"` means no supported resume command. `rope-init`
 renders `.rope/roles/{coordinator,orchestrator,executor,verifier}.md`, installs
-`.rope/scripts/delivery-gate.mjs` (rope-go single source) and
-`.rope/scripts/prepare-worktree-brief.mjs`, then merges the role block into
+`.rope/scripts/delivery-gate.mjs` and `.rope/scripts/agent-monitor.mjs`
+(rope-go sources) plus `.rope/scripts/prepare-worktree-brief.mjs`, then merges the role block into
 `AGENTS.md`, or into `CLAUDE.md` only when `AGENTS.md` is absent and
 `CLAUDE.md` exists, preserving `## Rope`, project rules, and custom content;
 reruns are idempotent and no model/host/effort/seat/dispatch default is baked
@@ -155,6 +171,12 @@ Generation rules, role ownership, read-only shared dispatch, missing/empty
 handling, and legacy config compatibility:
 [role-kit config reference](skills/rope-init/references/role-kit-config.md).
 
+Before the first dispatch of an issue package, `rope-go` requires an
+independent read-only task-document review of commands, paths, and acceptance
+steps; must-fix findings block publication, approved hashes are recorded in
+`.rope/issues/<slug>/task-review.md`, and later changes get a delta review.
+Contract: [execution rules](skills/rope-go/references/execution-rules.md).
+
 Main-branch delivery uses `.rope/scripts/delivery-gate.mjs` (`merge`, `push`,
 `publish`, `dry-run`) with Coordinator-written user approval evidence; feature
 branches do not use this gate. Config keys, approval schema, and command
@@ -168,6 +190,17 @@ rope-harness-presets   # write rope-* leaf presets for your host
 
 Missing presets never block — go/verify soft-degrade and record it.
 
+Optional observer for a registered executor batch:
+
+```bash
+node .rope/scripts/agent-monitor.mjs --spec <file>
+```
+
+It polls report paths and registered sessions, coalesces results in one
+notification window, reports missing sessions separately, and never treats a
+notification as acceptance. Spec and behavior:
+[agent-monitor reference](skills/rope-go/references/agent-monitor.md).
+
 ## Skills
 
 | Skill | Job |
@@ -175,7 +208,7 @@ Missing presets never block — go/verify soft-degrade and record it.
 | `rope-init` | Scaffold `.rope/`, detect host presets, choose seats/models, render and merge the four-role kit |
 | `rope-grill` | Plain-language requirement interview; decisions land in durable docs |
 | `rope-shape` | Issue package: PRD + Contract Note, slices, matrix, E2E, graph read |
-| `rope-go` | Slice dispatch + serial merge queue, investigation map, TDD at seams, one two-axis review, E2E acceptance stage |
+| `rope-go` | Task-document publication review, slice dispatch + serial merge queue, investigation map, TDD at seams, one two-axis review, E2E acceptance stage, optional agent monitor |
 | `rope-finish` | Verify paperwork gate, then close the issue and route architecture-doc updates |
 | `rope-summary` | Preserve reusable contracts/learnings into `.rope/` after the fact |
 | `rope-clear` | Organize docs and migrate legacy `.rope` layouts in approved batches; retain decision history |
@@ -192,14 +225,18 @@ Missing presets never block — go/verify soft-degrade and record it.
   research/         # verified external/internal facts
   specs/            # architecture contracts
   roles/            # installed role contracts
-  scripts/          # installed delivery-gate.mjs and prepare-worktree-brief.mjs
+  scripts/          # installed delivery-gate.mjs, agent-monitor.mjs, prepare-worktree-brief.mjs
   issues/<slug>/
     prd.md          # contract, matrix source, constraint bundle
     tasks.md        # slices + statuses + review verdict
+    manifest.json   # frozen config/acceptance manifest
     e2e.md          # classified end-to-end plan
     map.md          # investigation facts, one per line
+    task-review.md  # task-document publication review verdict + reviewed doc hashes
     verify.md       # paperwork rounds
     quick.md        # solo-path record (rope-quick)
+    evidence/       # E2E boot logs and verification artifacts when used
+    dispatch.json / approval.json / verdict-<candidateSha>.md / waivers.json  # delivery-gate evidence
 ```
 
 Existing `.rope/CONTEXT.md` remains readable until `rope-clear` migrates it
@@ -209,6 +246,8 @@ existing knowledge rather than creating a second vocabulary.
 ## Development
 
 ```bash
+npm run test:all                 # full suite
+npm run test:gate                # delivery-gate tests
 node bin/rope.js --help          # CLI usage
 python3 /path/to/skill-creator/scripts/quick_validate.py skills/rope-init
 ```
