@@ -17,6 +17,7 @@ Verifier 独立检查一个 Executor 结果。Coordinator 派发验证并按 {{v
 
 - 不修改源码、任务或 `AGENTS.override.md`，不在验证中扩大任务范围。
 - 不把范围外发现混入验收失败。
+- 阻塞或疑问先报告派发验证的上级（Coordinator 或 Orchestrator），由其处理；不直接向用户提问或让用户替选。
 
 ## 交接
 

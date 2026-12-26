@@ -324,6 +324,32 @@ test("role kit report collection keeps notifications non-authoritative and loss 
   }
 });
 
+test("task-document publication review and parent-first escalation are wired into role docs", async () => {
+  const entry = await readFile(join(ROLE_KIT, "AGENTS.md"), "utf8");
+  const coordinator = await readFile(join(ROLE_KIT, "roles", "coordinator.md"), "utf8");
+  const orchestrator = await readFile(join(ROLE_KIT, "roles", "orchestrator.md"), "utf8");
+  const executor = await readFile(join(ROLE_KIT, "roles", "executor.md"), "utf8");
+  const verifier = await readFile(join(ROLE_KIT, "roles", "verifier.md"), "utf8");
+  const skill = await readFile(join(ROOT, "skills", "rope-go", "SKILL.md"), "utf8");
+  const rules = await readFile(join(ROOT, "skills", "rope-go", "references", "execution-rules.md"), "utf8");
+  assert.match(entry, /子代理的问题先由派发它的上级主代理解决/);
+  assert.match(entry, /Task-document publication review/);
+  assert.match(coordinator, /Task-document publication review/);
+  assert.match(coordinator, /task-review\.md/);
+  assert.match(coordinator, /子代理（Executor、Verifier、Orchestrator）报告的问题、阻塞和疑问由 Coordinator 先处理/);
+  assert.match(orchestrator, /Executor.*Orchestrator 先处理/);
+  assert.match(orchestrator, /Task-document publication review/);
+  assert.match(executor, /先交给派发任务的直属上级处理；不直接向用户提问/);
+  assert.match(verifier, /先报告派发验证的上级/);
+  assert.match(skill, /Task-document publication review/);
+  assert.match(skill, /task-review\.md/);
+  assert.match(rules, /## Task-document publication review/);
+  assert.match(rules, /task-review\.md/);
+  assert.match(rules, /git hash-object/);
+  assert.match(rules, /must-fix/);
+  assert.match(rules, /approve/);
+});
+
 test("rope-go gate docs keep candidate-clean contract in execution-rules with a SKILL pointer", async () => {
   const skill = await readFile(join(ROOT, "skills", "rope-go", "SKILL.md"), "utf8");
   const rules = await readFile(join(ROOT, "skills", "rope-go", "references", "execution-rules.md"), "utf8");

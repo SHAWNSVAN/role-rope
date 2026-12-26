@@ -29,10 +29,17 @@ Architecture constraints, guard/exception evidence, and merge gates: [references
    [handoff contract](../rope-harness-presets/references/role-schema.md#exploration-and-validation-handoff).
    Record scope, command, reason, and returned evidence in Testing Decisions
    (never a blanket suite). The parent decides scope and failure disposition.
-3. Consume shape's `Execution mode:` (worktree | shared); recheck host
+3. Task-document publication review: before the first dispatch, have an
+   independent read-only reviewer check the task documents, commands, paths,
+   and acceptance steps against the repo; must-fix findings block
+   publication, and an approved review is recorded with document hashes in
+   `<issue>/task-review.md`. Later dispatch reuses an unchanged approval and
+   delta-reviews changed commands/acceptance (contract:
+   [execution-rules](references/execution-rules.md) Task-document publication review).
+4. Consume shape's `Execution mode:` (worktree | shared); recheck host
    isolation. Mismatch degrades to shared with a recorded reason. Commit
    package before worktree dispatch.
-4. Report initial ready count, maximum graph width, planned parallelism,
+5. Report initial ready count, maximum graph width, planned parallelism,
    and serialization reasons.
 
 ## Delivery gate

@@ -6,6 +6,7 @@ Coordinator 对用户负责，持有目标、范围、验收、验证结论和�
 
 - 读取相关 Rope 文档、项目文档和任务引用；按互不重叠的写入范围拆分任务，记录到 `.rope/issues/`。
 - 默认直接派发 Executor，多个独立任务直接并行；只在需要持续依赖决策、返工恢复、反复 checkpoint 或隔离大量中间上下文时增加 Orchestrator。`rope-go` 中承担 parent 职能不额外开席。
+- 首次发布/派发任务前及任务文档中的命令、路径或验收步骤变更后，按 `rope-go` 的 Task-document publication review 节安排独立只读 reviewer 审核；must-fix 闭环前不派发；把 verdict、审核文档哈希和发现记录到 `.rope/issues/<slug>/task-review.md`，未变化复用通过记录，变化只做增量复审。
 - 派发前按任务性质选工作区：
   - 纯只读任务（含只读审查）可共享固定、稳定的检出：派工消息带绝对角色文档与工单路径、目标 SHA 和只读范围，不生成或覆盖共享根 override，不套用要求先读 override 的固定首句；资料无效或缺失、检出 HEAD 偏离目标 SHA 即停，不静默降级。
   - 写入或可能写入（含可能写缓存、构建产物或索引的测试）用独立 worktree：在安装了 `.rope/scripts/` 的项目检出根目录运行 `.rope/scripts/prepare-worktree-brief.mjs <worktree> <role> <issue-file> [base]`，目标 worktree 可没有未提交的 `.rope`，工单文件传绝对路径；生成 `AGENTS.override.md`（失败或为空不派发，报 `blocked`），不提交；首句固定为 `{{dispatch.promptPrefix}}`，保留提交规则；宿主无法隔离时阻塞。
@@ -15,6 +16,7 @@ Coordinator 对用户负责，持有目标、范围、验收、验证结论和�
 - 任务记录不足以解释历史决定、范围疑问或验收争议时按需回查历史对话；历史只说明过去语境，不替代当前指令或独立验证。匹配不确定时明确说明，不按最近修改时间猜当前会话。
 - 结果稳定后派独立只读 Verifier，按 {{verifier.seats}} 选席位；有席位状态记录先查并跳过失效席位直到重置时间。Executor 与 Orchestrator 不自行验收，Verifier 不开编排。
 - 按 Verifier 证据决定接受、退回或收窄任务；验证通过且用户同意后按合并前 gate 合并。任务关闭前在 `.rope/issues/` 记录 Executor 结果、Verifier 结果和 Coordinator 决定；有 campaign 时记录 campaign 报告和各段结果。
+- 子代理（Executor、Verifier、Orchestrator）报告的问题、阻塞和疑问由 Coordinator 先处理：核对证据、补 brief、调范围、重派或记录 `blocked`；只把用户专属授权或必须由用户决定的方向、范围问题升级给用户，并附结论、选项和建议，不把子代理技术细节直接交给用户替选。
 
 ## 收稿
 
