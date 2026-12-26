@@ -26,10 +26,12 @@ runs in fresh-context leaf workers, orchestrated by one lean parent. And
 nothing is called done until a reviewer with **new eyes** walks the **real
 entrypoint** — starting the product the way a user would.
 
-Works with any host that supports skills and subagents (pi, Claude Code,
-codex, agy, …); `rope-harness-presets` discovers the active host's agent
-mechanism and model catalog at run time and writes leaf presets in that
-host's native format — no hardcoded adapters.
+Works with any host that supports skills and subagents (pi, codex, agy, …).
+`rope-init` installs a four-role kit (Coordinator, Orchestrator, Executor,
+Verifier) driven by `.rope/config.json`; it detects installed host presets
+(currently Orca) or falls back to explicit custom settings. `rope-harness-presets`
+discovers the active host's agent mechanism and model catalog at run time and
+writes leaf presets in that host's native format — no hardcoded adapters.
 
 ## How it works
 
@@ -51,18 +53,16 @@ One issue, one parent session, five moves:
    with disjoint owned files. Leaves orient by a shared investigation
    **map** and commit slice by slice. TDD discipline lives here, at agreed
    seams. Before the first dispatch, an independent read-only reviewer checks
-   the task documents and dispatched commands (paths, scripts, flags, cwd,
-   acceptance/E2E steps); must-fix findings block publication, an `approve`
-   is recorded with document hashes in `task-review.md`, and later
-   command/doc changes get a delta review. Sub-agent problems and blockers
-   stay with the dispatching parent; only user-only authorization or decisions
-   that truly need the user escalate.
+   the task documents, commands, paths, and acceptance steps; must-fix findings
+   block dispatch, and the verdict with reviewed document hashes is recorded in
+   `<issue>/task-review.md`, reused while unchanged and delta-reviewed after
+   changes.
 4. **Review (once)** — after all slices, two parallel read-only leaves
    that never watched the build: a cheap scanner fast-scans the diff for
    standards and smells while the behavior reviewer walks the Matrix over
-   the assembled diff. Blocking findings route to one fix brief; rounds
-   continue while the blocking set shrinks, and the first no-progress round
-   triggers the Human Escalation Stop. Then the **E2E acceptance stage**:
+   the assembled diff. Blocking findings route to one fix brief; rounds continue
+   while each shrinks the blocking set, and the first no-progress round stops
+   and asks you. Then the **E2E acceptance stage**:
    runner leaves drive the project's real entrypoint — one user journey
    per leaf on a parent-owned stack — and every required item passes with
    evidence or gets your explicit waiver.
@@ -75,6 +75,17 @@ or a small feature? Skip all of it: `rope-quick` is
 the solo path — red → green at the nearest seam, one page of record, four
 stop lines back to the full pipeline.
 
+The installed role kit makes the roles explicit: Coordinator is the default
+user-facing seat, Orchestrator is added only when a campaign needs continuous
+dependency decisions, rework recovery, repeated checkpoints, or large-context
+isolation, and writing tasks run in independent worktrees with a generated
+`AGENTS.override.md` (read-only tasks may share a fixed checkout). Main-branch
+merge, push, and publish go through `.rope/scripts/delivery-gate.mjs` on the
+configured main branch; merge is fast-forward only, and each action requires
+separate explicit user approval evidence. Report collection can use the optional
+finite-lived `.rope/scripts/agent-monitor.mjs` observer; it only notifies and
+never grants acceptance or authorization.
+
 ## What makes it different
 
 | Idea | What it buys you |
@@ -84,11 +95,14 @@ stop lines back to the full pipeline.
 | **Contract Note** | You confirm 3–5 observable bullets instead of reading a PRD. The note *is* the contract's human projection — never a second contract. |
 | **Fresh-context iron rule** | Every slice fits one clean context window. Oversized slices are re-cut at shape; a re-cut that bends the requirement goes back to grill. |
 | **One review, new eyes** | Per-slice reviews see per-slice problems. The failure classes that kill issues — cross-slice conflicts, spec-observable gaps, fixture-vs-product drift — only show at the assembled diff. The budget goes there. |
-| **Task-publication review** | Before a package is dispatched, an independent read-only reviewer checks its commands, paths, and acceptance steps; must-fix findings block publication, and approved document hashes let later dispatches skip unchanged docs and delta-review changes. |
 | **Real entrypoint walk** | Fixture-green is not product-true. After review passes, dedicated runner leaves start the product — browser, CLI, or API, whatever the project ships — and walk one user journey each. |
-| **Investigation map** | One fact per line, path + date. Leaves stop re-finding the same code (in our field data, 56–71% of big-slice tool calls were wayfinding). |
+| **Investigation map** | One fact per line, path + date. Leaves stop re-finding the same code. |
 | **Architecture continuity** | Every issue records a disposition — inherit, extend, supersede — for each ADR it touches, and hands leaves a Constraint Bundle by reference. |
 | **Thin verify** | Paperwork only, run as finish's first stage. It never re-judges code; it checks the gate really closed. |
+| **Config-driven role kit** | `rope-init` detects host presets, writes chosen seats, dispatch, and delivery settings to `.rope/config.json`, and installs `.rope/roles/` plus project scripts; templates carry no model or host defaults. |
+| **Task-document publication review** | Task documents, commands, paths, and acceptance steps get an independent read-only review before first dispatch; approved hashes are reused or delta-reviewed after changes. |
+| **Main-branch delivery gate** | Merge, push, and publish go through one coordinator-side gate for the configured main branch; merge is fast-forward only, and each action requires fresh explicit user approval evidence. |
+| **Optional report monitor** | A finite-lived observer coalesces report notifications and flags missing sessions; notifications never authorize acceptance, and a fallback remains. |
 
 ## How our thinking evolved
 
@@ -98,21 +112,16 @@ stop lines back to the full pipeline.
 - **2026-08-17 · ADR 0004** — Review goes risk-tiered per-slice/batch; leaf briefs get a hard budget (≤60 lines, allowlist).
 - **2026-08-19 · ADR 0005/0006** — Humans confirm a Contract Note, not a PRD; small fixes get a solo quick path.
 - **2026-08-22 · ADR 0007** — A 7.5-hour all-green session shipped a broken product. Execution turns graph-driven; review collapses to one new-eyes gate with a real-entrypoint probe; verify goes thin.
-- **2026-08-23 · ADR 0008** — Slice-ready worktrees dispatch each slice as soon as its blockers merge; serial merge queue and per-repo `worktree-setup`.
-- **2026-08-24 · ADR 0009** — Ticket-TDD / issue-BDD layering, tracer-bullet slices, and matrix-as-behavior-spec.
-- **2026-08-24 · ADR 0010** — End-of-issue review split into two parallel leaves: standards scanner + behavior reviewer.
-- **2026-08-27 · ADR 0011** — Edge classification and acceptance gates; E2E only for real-environment behaviors.
-- **2026-09-01 · ADR 0012** — Worktree capability fully demotes file-overlap edges; setup is an unconditional worktree step.
-- **2026-09-02 · ADR 0013** — Test-cost tiering by impact; full suites stay issue-level gates.
-- **2026-09-08 · ADR 0014** — Script-driven workflow mode (later superseded).
-- **2026-09-23 · ADR 0015** — Dedicated E2E runner leaves after code review approve.
 - **2026-09-23 · ADR 0016** — The script-driven "dynamic workflow" experiment is retired; parent agent dispatch is the single execution form, and the skills shrink to one path.
 - **2026-09-29 · ADR 0017** — Dispatch becomes a contract: tiered research floor at grill (with shape backstop), brief-as-contract leaf returns with unknowns discipline, must-dispatch + parallel E2E journeys, parent writes no code during go/E2E, per-round crystallize, narrow-first slicing; explore preset thinking rises to medium.
+- **2026-12-22 · Role kit** — `rope-init` installs the four-role workflow (Coordinator, Orchestrator, Executor, Verifier); configured seats, dispatch rendering, and host-preset detection follow on 2026-12-25.
+- **2026-12-23 · Merge gate and license** — A coordinator-side merge-only gate lands for main-branch delivery (fast-forward merge after static checks); the fork adopts the MIT + NO CLAUDE license (MITNC-1.0).
+- **2026-12-25 · Delivery gate generalization** — The gate generalizes to merge, push, and publish with per-action approval evidence bound to commit, main branch, and publish version/tag; merge remains fast-forward only.
+- **2026-12-26 · Publication review and monitor** — Task documents gain an independent publication review recorded in `task-review.md`; sub-agent issues escalate parent-first; an optional finite-lived monitor collects reports.
 
 ## Install
 
 ```bash
-# private repository: use an authenticated git/HTTPS session
 # into the default agent skills directory
 npx git+https://github.com/SHAWNSVAN/role-rope.git add
 
@@ -120,95 +129,41 @@ npx git+https://github.com/SHAWNSVAN/role-rope.git add
 npx git+https://github.com/SHAWNSVAN/role-rope.git add --target ./.agents/skills
 ```
 
-This private fork is derived from [WufeiHalf/rope](https://github.com/WufeiHalf/rope)
-and packages the four-role template kit into `rope-init`.
+Both targets receive the full skill set, including shared runtime references
+and bundled scripts; cross-skill references resolve relative to the loaded
+skill, not the managed repo's `.rope/` directory. Updating the CLI alone does
+not refresh already copied skills; explicitly run `add` for the intended
+target. If the host finds duplicate skill names, check which path it loaded
+before updating.
 
-Both targets receive the full skill set, including shared runtime references;
-cross-skill references resolve relative to the loaded skill, not the managed
-repo's `.rope/` directory. Updating the CLI alone does not refresh
-already copied skills; explicitly run `add` for the intended target. If the
-host finds duplicate skill names, check which path it loaded before updating.
+Then, in the repo you want to manage, invoke the `rope-init` skill to scaffold
+`.rope/` (GLOSSARY, routes, adr, specs, …).
 
-Then, in the repo you want to manage:
+`rope-init` detects installed host presets and agent/model/effort candidates,
+asks for the dispatch host preset plus executor, orchestrator, and ordered
+verifier seats (showing preset-filled dispatch values and deriving
+`dispatch.agent` from the selected executor host; absent presets use explicit
+custom fields), preserves existing config values, writes `.rope/config.json`,
+installs `.rope/roles/<role>.md` and `.rope/scripts/` (`delivery-gate.mjs`,
+`prepare-worktree-brief.mjs`, `agent-monitor.mjs`), and merges the `## Rope`
+entry block into `AGENTS.md`, or into `CLAUDE.md` when `AGENTS.md` is absent and
+`CLAUDE.md` exists. Initialization finishes only after the installed
+`delivery-gate.mjs` dry-run and the configured `check` pass. Full contract:
+[role-kit-config.md](skills/rope-init/references/role-kit-config.md).
 
-```bash
-rope-init        # scaffold .rope/, detect host presets, choose seats/models, render the role kit
-```
+Optional, once per machine or model-catalog change: invoke the
+`rope-harness-presets` skill to write `rope-*` leaf presets for your host.
 
-`rope-init` detects installed host presets first and lists installed
-agent/model/effort candidates. You only choose the dispatch host preset and
-the executor/orchestrator/verifier seats (host, model, thinking); the selected
-preset auto-fills `command`, `promptPrefix`, `closeCommand`, and
-`resumeCommand` while `dispatch.agent` follows `executor.host`. Values are
-confirmed with the seats and written with `agents` to `.rope/config.json`,
-preserving existing values and filling only missing fields. Without a known
-preset or under custom, the advanced path asks only the needed raw dispatch
-fields; `resumeCommand: "none"` means no supported resume command. `rope-init`
-renders `.rope/roles/{coordinator,orchestrator,executor,verifier}.md`, installs
-`.rope/scripts/delivery-gate.mjs` and `.rope/scripts/agent-monitor.mjs`
-(rope-go sources) plus `.rope/scripts/prepare-worktree-brief.mjs`, then merges the role block into
-`AGENTS.md`, or into `CLAUDE.md` only when `AGENTS.md` is absent and
-`CLAUDE.md` exists, preserving `## Rope`, project rules, and custom content;
-reruns are idempotent and no model/host/effort/seat/dispatch default is baked
-into the role kit.
-
-The worktree override filename is fixed to `AGENTS.override.md` at the
-worktree root:
-
-```bash
-node .rope/scripts/prepare-worktree-brief.mjs <worktree> <role> <issue-file> [base]
-```
-
-Coordinator dispatches Executors directly by default, independent tasks in
-parallel; an Orchestrator seat is added only for continuous dependency
-decisions, rework recovery, repeated checkpoints, or isolating large
-intermediate context. Pure read-only tasks, including read-only review, may
-share a fixed stable checkout with a self-contained dispatch message instead of
-a generated override; writing or side-effect-uncertain tasks stay in isolated
-worktrees and block when the host cannot isolate them.
-
-Generation rules, role ownership, read-only shared dispatch, missing/empty
-handling, and legacy config compatibility:
-[role-kit config reference](skills/rope-init/references/role-kit-config.md).
-
-Before the first dispatch of an issue package, `rope-go` requires an
-independent read-only task-document review of commands, paths, and acceptance
-steps; must-fix findings block publication, approved hashes are recorded in
-`.rope/issues/<slug>/task-review.md`, and later changes get a delta review.
-Contract: [execution rules](skills/rope-go/references/execution-rules.md).
-
-Main-branch delivery uses `.rope/scripts/delivery-gate.mjs` (`merge`, `push`,
-`publish`, `dry-run`) with Coordinator-written user approval evidence; feature
-branches do not use this gate. Config keys, approval schema, and command
-contracts: [role-kit config reference](skills/rope-init/references/role-kit-config.md).
-
-Optional, once per machine or model-catalog change:
-
-```bash
-rope-harness-presets   # write rope-* leaf presets for your host
-```
-
-Missing presets never block — go/verify soft-degrade and record it.
-
-Optional observer for a registered executor batch:
-
-```bash
-node .rope/scripts/agent-monitor.mjs --spec <file>
-```
-
-It polls report paths and registered sessions, coalesces results in one
-notification window, reports missing sessions separately, and never treats a
-notification as acceptance. Spec and behavior:
-[agent-monitor reference](skills/rope-go/references/agent-monitor.md).
+Missing presets never block — go/finish soft-degrade and record it.
 
 ## Skills
 
 | Skill | Job |
 | --- | --- |
-| `rope-init` | Scaffold `.rope/`, detect host presets, choose seats/models, render and merge the four-role kit |
+| `rope-init` | Scaffold `.rope/`, detect host presets, write `.rope/config.json`, install the four-role kit and project scripts |
 | `rope-grill` | Plain-language requirement interview; decisions land in durable docs |
 | `rope-shape` | Issue package: PRD + Contract Note, slices, matrix, E2E, graph read |
-| `rope-go` | Task-document publication review, slice dispatch + serial merge queue, investigation map, TDD at seams, one two-axis review, E2E acceptance stage, optional agent monitor |
+| `rope-go` | Slice dispatch + serial merge queue, investigation map, TDD at seams, task-document publication review, one two-axis review, E2E acceptance stage, delivery gate, optional report monitor |
 | `rope-finish` | Verify paperwork gate, then close the issue and route architecture-doc updates |
 | `rope-summary` | Preserve reusable contracts/learnings into `.rope/` after the fact |
 | `rope-clear` | Organize docs and migrate legacy `.rope` layouts in approved batches; retain decision history |
@@ -221,22 +176,21 @@ notification as acceptance. Spec and behavior:
 .rope/
   GLOSSARY.md       # glossary / project language
   routes.md         # navigation map
+  config.json       # seats, dispatch, delivery settings (role kit)
+  roles/            # Coordinator, Orchestrator, Executor, Verifier contracts
+  scripts/          # delivery-gate, prepare-worktree-brief, agent-monitor
   adr/              # architecture decision records
   research/         # verified external/internal facts
   specs/            # architecture contracts
-  roles/            # installed role contracts
-  scripts/          # installed delivery-gate.mjs, agent-monitor.mjs, prepare-worktree-brief.mjs
   issues/<slug>/
     prd.md          # contract, matrix source, constraint bundle
     tasks.md        # slices + statuses + review verdict
-    manifest.json   # frozen config/acceptance manifest
     e2e.md          # classified end-to-end plan
+    manifest.json   # frozen judgment basis (criteria blobs, acceptance, budget); rope-quick exempt
     map.md          # investigation facts, one per line
-    task-review.md  # task-document publication review verdict + reviewed doc hashes
     verify.md       # paperwork rounds
+    task-review.md  # task-document publication review verdict + hashes
     quick.md        # solo-path record (rope-quick)
-    evidence/       # E2E boot logs and verification artifacts when used
-    dispatch.json / approval.json / verdict-<candidateSha>.md / waivers.json  # delivery-gate evidence
 ```
 
 Existing `.rope/CONTEXT.md` remains readable until `rope-clear` migrates it
@@ -246,11 +200,17 @@ existing knowledge rather than creating a second vocabulary.
 ## Development
 
 ```bash
-npm run test:all                 # full suite
-npm run test:gate                # delivery-gate tests
 node bin/rope.js --help          # CLI usage
+npm run test:all                 # full Node test suite
 python3 /path/to/skill-creator/scripts/quick_validate.py skills/rope-init
 ```
+
+## Fork and license
+
+This repository is a fork of [WufeiHalf/rope](https://github.com/WufeiHalf/rope).
+This fork is distributed under the MIT + NO CLAUDE License (MITNC-1.0),
+which excludes Anthropic and its affiliates from using the Work; see
+[LICENSE](LICENSE).
 
 ---
 
