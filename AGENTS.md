@@ -5,7 +5,7 @@
 This repository uses `.rope/` as a local agent knowledge layer.
 
 Before shaping or implementing work:
-- Read `.rope/CONTEXT.md` for project language.
+- Read `.rope/GLOSSARY.md` for project language.
 - Read `.rope/routes.md` for navigation.
 - Read relevant `.rope/specs/` before changing code.
 - Read relevant `.rope/adr/` before changing architecture.

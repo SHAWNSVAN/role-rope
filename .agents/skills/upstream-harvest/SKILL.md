@@ -21,7 +21,7 @@ product skill, not vendor merge, not a one-time migration bridge.
 
 Research context (optional): `.rope/research/upstream-inspiration-sources.md`.
 GitHub network notes (this machine): `.rope/research/github-access.md`.
-Language: `.rope/CONTEXT.md` term **Upstream Harvest**.
+Language: `.rope/GLOSSARY.md` term **Upstream Harvest**.
 
 ## Decisions (do not re-litigate)
 
