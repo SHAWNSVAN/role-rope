@@ -148,12 +148,9 @@ test("rope-init ships the five role kit templates in references", async () => {
   assert.match(entry, /## 多代理流程/);
   assert.match(entry, /missing|缺失或为空/);
   assert.match(entry, /blocked/);
-  assert.match(entry, /failed/);
   assert.doesNotMatch(entry, /## Role contract|## Task|Base: <sha>/);
   assert.doesNotMatch(entry, /## 报告/);
   assert.doesNotMatch(entry, /\{\{dispatch\.overrideFile\}\}/);
-  assert.match(entry, /\{\{executor\.model\}\}/);
-  assert.match(entry, /\{\{verifier\.seats\}\}/);
   const verifier = await readFile(join(ROLE_KIT, "roles", "verifier.md"), "utf8");
   assert.match(verifier, /Coordinator 派发验证/);
   assert.match(verifier, /AGENTS\.override\.md/);
@@ -167,16 +164,21 @@ test("rope-init ships the five role kit templates in references", async () => {
   assert.match(executor, /不编辑 `AGENTS\.override\.md`/);
   const coordinator = await readFile(join(ROLE_KIT, "roles", "coordinator.md"), "utf8");
   assert.match(coordinator, /\.rope\/scripts\/prepare-worktree-brief\.mjs/);
+  assert.match(coordinator, /安装了 `\.rope\/scripts\/` 的项目检出根目录/);
+  assert.match(coordinator, /工单文件传绝对路径/);
   assert.match(coordinator, /\.rope\/scripts\/delivery-gate\.mjs/);
   assert.match(coordinator, /approval\.json/);
+  assert.match(coordinator, /\{\{executor\.model\}\}/);
+  assert.match(coordinator, /\{\{verifier\.seats\}\}/);
   assert.doesNotMatch(coordinator, /merge-gate\.mjs/);
   const orchestrator = await readFile(join(ROLE_KIT, "roles", "orchestrator.md"), "utf8");
   assert.match(orchestrator, /\.rope\/scripts\/prepare-worktree-brief\.mjs/);
+  assert.match(orchestrator, /安装了 `\.rope\/scripts\/` 的项目检出根目录/);
+  assert.match(orchestrator, /工单文件传绝对路径/);
   assert.match(orchestrator, /\.rope\/scripts\/delivery-gate\.mjs/);
   assert.doesNotMatch(orchestrator, /merge-gate\.mjs/);
-  assert.match(entry, /Coordinator 和 Orchestrator 负责写入，Executor 和 Verifier 只读且不得修改/);
+  assert.match(entry, /按 Coordinator 或 Orchestrator 契约选择工作区/);
   assert.match(entry, /\.rope\/scripts\/delivery-gate\.mjs/);
-  assert.match(entry, /approval\.json/);
   assert.doesNotMatch(entry, /merge-gate\.mjs/);
 });
 
@@ -210,6 +212,7 @@ test("rope-init ships the canonical role-kit config and override reference", asy
   assert.match(reference, /Notifications may be lost even when nominally available/);
   assert.match(reference, /low-frequency fallback and\s+deadline/);
   assert.match(reference, /fallback never depends on an optional observer/);
+  assert.match(reference, /when a task forbids writing files, the recipient\s+returns the complete report in its response and the superior records it in the\s+issue record or saves the verdict verbatim/);
   assert.doesNotMatch(reference, /pi-extensions|\/Users\/|orca\b/i);
 });
 
@@ -255,7 +258,12 @@ test("role kit workspace rule shares fixed checkout only for pure read-only task
   assert.match(templates, /no\s+override generation or\s+shared-root overwrite and no override-reading prompt prefix/);
   assert.match(templates, /HEAD drift from the target SHA/);
   assert.match(templates, /block when the host cannot isolate it/);
+  assert.match(templates, /project checkout root that\s+contains `\.rope\/scripts\/`/);
+  assert.match(templates, /absolute\s+issue-file path/);
+  assert.match(templates, /`<worktree>\/CLAUDE\.md` when only that exists/);
+  assert.match(templates, /shared local git exclude/);
   assert.match(templates, /## Report collection/);
+  assert.match(templates, /when a task forbids\s+writing files, the recipient returns the complete report in its response and\s+the superior records it in the issue record or saves the verdict verbatim/);
   assert.match(templates, /low-frequency fallback and deadline, independent of\s+optional observers/);
 });
 
@@ -263,20 +271,18 @@ test("role kit entry keeps dispatch, workspace, report, and handoff pointers ali
   const entry = await readFile(join(ROLE_KIT, "AGENTS.md"), "utf8");
   const coordinator = await readFile(join(ROLE_KIT, "roles", "coordinator.md"), "utf8");
   const orchestrator = await readFile(join(ROLE_KIT, "roles", "orchestrator.md"), "utf8");
-  assert.match(entry, /默认直接派发 Executor，多个独立任务直接并行/);
-  assert.match(entry, /只在需要持续依赖决策、返工恢复、反复 checkpoint 或隔离大量中间上下文时增加 Orchestrator/);
-  assert.match(entry, /`rope-go` 承担 parent 职能不额外开席/);
-  assert.match(entry, /纯只读任务（含只读审查）可共享固定、稳定检出/);
-  assert.match(entry, /不生成或覆盖共享根 override/);
-  assert.match(entry, /不套用要求先读 override 的固定首句/);
-  assert.match(entry, /写入或可能写入（含缓存、构建产物或索引）用独立 worktree/);
-  assert.match(entry, /宿主无法隔离时阻塞/);
-  assert.match(entry, /报告先落盘，再按可用通知通知直属上级收稿/);
-  assert.match(entry, /通知名义可用也可能丢失/);
-  assert.match(entry, /失联不等于失败，恢复前核实残留进程和工作区/);
-  for (const role of ROLE_NAMES) {
-    assert.match(entry, new RegExp(`\\.rope\\/roles\\/${role}\\.md`));
-  }
+  assert.match(entry, /协调任务前先读 `\.rope\/roles\/coordinator\.md`/);
+  assert.match(entry, /默认直接派 Executor，独立任务可并行/);
+  assert.match(entry, /按 Coordinator 契约派 Orchestrator/);
+  assert.match(entry, /派发前按 Coordinator 或 Orchestrator 契约选择工作区/);
+  assert.match(entry, /写入或可能写入用独立 worktree/);
+  assert.match(entry, /prepare-worktree-brief\.mjs.*AGENTS\.override\.md/);
+  assert.match(entry, /接收方按派工消息先读对应角色与工单/);
+  assert.match(entry, /通知只触发收稿，不作验收或授权/);
+  assert.match(entry, /Coordinator 按角色契约派独立 Verifier/);
+  assert.match(entry, /merge、push、publish 分别取得用户同意/);
+  assert.match(coordinator, /通知名义可用也可能丢失/);
+  assert.match(coordinator, /失联不等于失败，恢复前核实残留进程和工作区/);
   assert.match(entry, /面向用户的交接与报告格式按 `\.rope\/roles\/coordinator\.md`/);
   assert.match(coordinator, /## 交接/);
   assert.match(orchestrator, /报告先落盘，再按可用通知通知直属上级收稿/);
@@ -302,8 +308,17 @@ test("role kit report collection keeps notifications non-authoritative and loss 
   }
   assert.match(coordinator, /失联不等于失败，恢复前核实残留进程和工作区/);
   assert.match(orchestrator, /失联不等于失败。恢复或重新派发前先核实残留进程和工作区状态/);
+  for (const body of [coordinator, orchestrator]) {
+    assert.match(body, /禁止写文件的任务由接收方在响应中交完整报告/);
+    assert.match(body, /由上级记入工单或保存原样 verdict/);
+    assert.match(body, /派工说明收稿位置/);
+  }
+  assert.match(executor, /派工禁止写文件时在响应中交完整报告/);
+  assert.match(executor, /由上级记入工单/);
+  assert.match(verifier, /派工禁止写文件时在响应中交完整 verdict/);
+  assert.match(verifier, /由上级保存原样 verdict/);
   for (const body of [executor, verifier]) {
-    assert.match(body, /先把.*报告写入约定位置/);
+    assert.match(body, /先把.*报告写入派工约定的位置/);
     assert.match(body, /通知消息(?:本身)?不作验收或授权/);
     assert.match(body, /通知可能丢失，上级始终保留低频兜底收稿与期限，不依赖观察者/);
   }
@@ -449,6 +464,7 @@ test("role kit installer merges idempotently and preserves existing content", as
 test("role kit installer handles fresh repos and CLAUDE-only entrypoints", async () => {
   const fresh = await mkdtemp(join(tmpdir(), "role-rope-fresh-"));
   const claudeOnly = await mkdtemp(join(tmpdir(), "role-rope-claude-"));
+  const dualEntry = await mkdtemp(join(tmpdir(), "role-rope-dual-"));
   try {
     await mkdir(join(fresh, ".rope"), { recursive: true });
     await writeFile(join(fresh, ".rope", "config.json"), JSON.stringify(VALID_CONFIG));
@@ -483,9 +499,25 @@ test("role kit installer handles fresh repos and CLAUDE-only entrypoints", async
     for (const role of ROLE_NAMES) {
       await assertReadable(join(claudeOnly, ".rope", "roles", `${role}.md`));
     }
+
+    const agentsBody = "# Agents Rules\n\nKeep agents.\n";
+    const claudeBodyDual = "# Claude Rules\n\nKeep claude.\n";
+    await writeFile(join(dualEntry, "AGENTS.md"), agentsBody);
+    await writeFile(join(dualEntry, "CLAUDE.md"), claudeBodyDual);
+    await mkdir(join(dualEntry, ".rope"), { recursive: true });
+    await writeFile(join(dualEntry, ".rope", "config.json"), JSON.stringify(VALID_CONFIG));
+    const dualRun = spawnSync(
+      "node",
+      [join(ROOT, "skills", "rope-init", "scripts", "install-roles.mjs"), "--target", dualEntry],
+      { encoding: "utf8" }
+    );
+    assert.equal(dualRun.status, 0, dualRun.stderr);
+    assert.match(await readFile(join(dualEntry, "AGENTS.md"), "utf8"), /<!-- role-rope:start -->/);
+    assert.equal(await readFile(join(dualEntry, "CLAUDE.md"), "utf8"), claudeBodyDual);
   } finally {
     await rm(fresh, { recursive: true, force: true });
     await rm(claudeOnly, { recursive: true, force: true });
+    await rm(dualEntry, { recursive: true, force: true });
   }
 });
 
