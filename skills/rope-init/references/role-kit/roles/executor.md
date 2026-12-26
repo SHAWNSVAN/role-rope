@@ -15,6 +15,7 @@ Executor 使用 `{{executor.host}}` agent 的 `{{executor.model}}` 模型和思�
 ## 边界
 
 - 不改任务契约、无关文件或其他 worktree。
+- 问题、阻塞和需要决定的事项先交给派发任务的直属上级处理；不直接向用户提问或让用户替选。
 - 候选 diff 不碰 `.rope/config.json`、config 声明的 check 脚本路径和 `.rope/issues/<slug>/manifest.json`；被要求改这些即停并报告 `blocked`。
 - 不编辑 `AGENTS.override.md`，不再派发子代理。
 - 只在读文件、写计划、装依赖或完成一条中间命令后不返回 checkpoint。

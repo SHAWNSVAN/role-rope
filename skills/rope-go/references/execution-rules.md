@@ -40,6 +40,40 @@ Rules:
   single parallel pair still runs in parallel; any serialization needs a
   recorded reason in `tasks.md`.
 
+## Task-document publication review
+
+Applies to issue packages before their first dispatch/publication (`rope-quick`
+single-session tasks have no leaf publication and are out of scope). Before
+publication the dispatching parent must have an independent read-only reviewer
+check the task documents being sent; reuse `rope-reviewer` or a generic
+read-only worker with explicit instructions — no new role or script.
+
+- **Reviewed set:** `prd.md`, `tasks.md`, `e2e.md`, `map.md` if present, plus
+  the commands/paths in the dispatch brief. Focus on what will actually be
+  sent: every shell/test/validation command, referenced script/file/function/
+  package script/CLI flag/cwd/config key, and acceptance/E2E step. Verify
+  existence and current spelling against the repo or an explicitly earlier
+  slice; check command syntax, cwd/interpreter, non-destructive scope, and
+  expected outcomes; flag stale/renamed paths, placeholders, and impossible
+  steps. Read-only probes (file checks, `--help`, no-mutation dry-runs) are
+  allowed; do not edit, build, run product E2E, or mutate state. Mark
+  unverifiable items explicitly. Do not re-run shape/grill design review or
+  code/architecture review.
+- **Verdicts and findings:** `approve`, `changes_requested`, or `blocked`;
+  list must-fix findings (document path/quote + evidence + minimal correction)
+  separately from nits. Any must-fix blocks publication/dispatch; the author
+  fixes the task docs (scope changes return to shape) and the reviewer
+  re-checks only the changed parts. The first round that fails to shrink the
+  must-fix set is Human Escalation Stop.
+- **Record and incremental reuse:** write `<issue>/task-review.md` with date,
+  reviewer identity/seat/preset, verdict, reviewed commit, and
+  `git hash-object` (or equivalent content hashes) of each reviewed task
+  document; record findings and fix/re-review rounds. If the published task
+  doc hashes are unchanged since the last `approve`, reuse that approval
+  without re-review. If a task document or its commands/paths/acceptance steps
+  change, re-review only the changed documents/diffs before the next dispatch
+  and append the delta verdict/hashes.
+
 ## Modes
 
 - **Worktree mode** — host can isolate a spawn in a git worktree (pi
@@ -571,7 +605,9 @@ that *ran* and reported `blocked` has not passed.
 
 ## Handoff Checklist
 
-- Per-slice commits present; end-of-issue review verdict (+ fix rounds) and identity
+- Per-slice commits present; task-document publication review
+  `task-review.md` present (approve + reviewed doc hashes, later dispatches
+  reused or delta-reviewed); end-of-issue review verdict (+ fix rounds) and identity
   recorded; E2E stage verdict recorded; e2e statuses terminal; tree clean.
 - Architecture source/landing evidence, declared guard coverage, per-entry
   exception delta review, and resolved dispositions recorded in tasks.md.

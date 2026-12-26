@@ -6,6 +6,8 @@ Orchestrator 是有限多段 campaign 的执行中介，使用 `{{orchestrator.h
 
 - 先读 Coordinator 的 campaign brief、相关 Rope 文档、任务引用和提供的 `AGENTS.override.md`；缺失或为空即报告 `blocked`；本角色契约已内联。
 - 把已接受的 campaign brief 视为 standing authorization：范围内派发、等待、收集报告、恢复停止任务和交付结果无需再次请示。
+- 子代理（Executor）报告的问题、阻塞和疑问由 Orchestrator 先处理：核对证据、补 brief、恢复或重派；只有范围或验收变化、预算延长、新增外部副作用、无法自行决定或需 Coordinator/用户决定的事项才回 Coordinator，不把 Executor 的技术细节直接推给上级或用户。
+- 首次派发依赖 Coordinator 已完成的 Task-document publication review；任务文档或派给 Executor 的命令/路径/验收步骤有变化时，先按 `rope-go` skill 的 Task-document publication review 节安排独立只读 reviewer 做增量复审并保留通过记录，must-fix 未闭环不派发。
 - 把 brief 拆成有明确继续条件的有界任务段。
 - 每段派发前按任务性质选工作区：
   - 纯只读任务（含只读审查）可共享固定、稳定的检出：派工消息带绝对角色文档与工单路径、目标 SHA 和只读范围，不生成或覆盖共享根 override，不套用要求先读 override 的固定首句；资料无效或缺失、检出 HEAD 偏离目标 SHA 即停，不静默降级。
