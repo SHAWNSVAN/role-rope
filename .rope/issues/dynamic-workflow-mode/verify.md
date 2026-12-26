@@ -65,3 +65,16 @@ Not applicable — verdict PASS.
 ### Result
 - PASS. No must-fix findings. Issue completion state is trustworthy against
   PRD, Behavior Matrix, and E2E plan. Handoff to `rope-finish`.
+
+## Final Status
+
+- Issue: dynamic-workflow-mode
+- Verify verdict: PASS
+- Slice status: 5/5 completed (Slice 0, A, B, C, E)
+- E2E status: 4/4 `agent_passed` (E1–E4)
+- Commits: `0b801a5` shape; `b35fce9` Slice 0; `07bdeb0`, `0fc38f3`, `fc3d681` Slices A/B/C; `441368f` Slice E; `8431c6a` E2E; `118a4c2` verify; finish metadata in this closeout commit
+- Remaining gates: none
+- Docs updated: `.rope/adr/0003-dynamic-workflow-mode.md`, `.rope/specs/dynamic-workflow-mode.md`, `.rope/CONTEXT.md`, README, rope-shape/rope-go/rope-harness-presets skills
+- Handoff: absent
+- Architecture documentation outcome: added-new (ADR 0003, spec) + updated-existing (CONTEXT, README, skills)
+- Remaining blocked/user-only validation: none
