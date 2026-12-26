@@ -108,10 +108,15 @@ fails by name and performs no action.
 node .rope/scripts/prepare-worktree-brief.mjs <worktree> <role> <issue-file> [base]
 ```
 
+Run it from the project checkout root that contains the installed
+`.rope/scripts/`; pass the destination worktree and an absolute issue-file
+path. The destination worktree may lack uncommitted `.rope/` files.
+
 `<role>` is `executor`, `verifier`, or `orchestrator`. The generator:
 
-- starts from `<worktree>/AGENTS.md` full text and order, without summarizing
-  or rewriting;
+- starts from the worktree entry file full text and order, without summarizing
+  or rewriting: `<worktree>/AGENTS.md` when present, otherwise
+  `<worktree>/CLAUDE.md`;
 - deletes only sections the sub-role does not need — for Executor, Verifier,
   and Orchestrator the complete `## 多代理流程` section, subsections included —
   and keeps every other section;
@@ -120,7 +125,9 @@ node .rope/scripts/prepare-worktree-brief.mjs <worktree> <role> <issue-file> [ba
 - inlines required content (no uncommitted `.rope` dependency) and writes no
   credentials;
 - refuses to overwrite a tracked `AGENTS.override.md`, otherwise writes
-  `<worktree>/AGENTS.override.md`.
+  `<worktree>/AGENTS.override.md` and adds `/AGENTS.override.md` to the shared
+  local git exclude (`.git/info/exclude`) without changing existing entries,
+  tracked files, or repeating the entry on rerun.
 
 Coordinator and Orchestrator write the override; Executor and Verifier are
 read-only and must not modify it. Missing or empty override is reported as
@@ -142,11 +149,14 @@ host cannot isolate it. Generic non-role-kit execution modes stay unchanged.
 
 ## Report Collection
 
-Reports land first at the agreed path (an issue record or dispatch-specified
-path); available notifications only trigger collection by the direct superior,
-and a notification message is neither acceptance nor authorization.
-Notifications may be lost even when nominally available. Collection therefore
-always keeps a low-frequency fallback and deadline: periodically inspect report
+Reports land first at the agreed path the dispatch states (an issue record or
+dispatch-specified path); when a task forbids writing files, the recipient
+returns the complete report in its response and the superior records it in the
+issue record or saves the verdict verbatim. Available notifications only trigger
+collection by the direct superior, and a notification message is neither
+acceptance nor authorization. Notifications may be lost even when nominally available.
+Collection therefore always keeps a low-frequency fallback and deadline:
+periodically inspect report
 locations and git records, and at the deadline verify residual processes and
 worktrees. This fallback never depends on an optional observer. Optional
 external observers dedupe per task and attempt, aggregate normal batch results,
@@ -157,7 +167,7 @@ no automatic installation, and no delivery guarantee.
 
 ## Rendering and Validation
 
-`rope-init` runs `rope-init/scripts/detect-harness.mjs` first to list installed
+`rope-init` runs `<skill-dir>/scripts/detect-harness.mjs` first to list installed
 host presets and agent/model/effort candidates. The user chooses only the
 dispatch host preset and executor/orchestrator/verifier seats; built-in presets
 auto-fill `command`, `promptPrefix`, `closeCommand`, and `resumeCommand`, while

@@ -1,6 +1,6 @@
 # Verifier
 
-Verifier 独立检查一个 Executor 结果，不修改任何文件。Coordinator 派发验证并按 {{verifier.seats}} 的席位顺序选择验证席位。
+Verifier 独立检查一个 Executor 结果。Coordinator 派发验证并按 {{verifier.seats}} 的席位顺序选择验证席位。
 
 ## 职责
 
@@ -20,4 +20,4 @@ Verifier 独立检查一个 Executor 结果，不修改任何文件。Coordinato
 
 ## 交接
 
-先把 verdict 报告写入约定位置，再按可用通知通知直属上级收稿；通知消息本身不作验收或授权。通知可能丢失，上级始终保留低频兜底收稿与期限，不依赖观察者。
+共享只读任务或派工禁止写文件时在响应中交完整 verdict，不写文件，由上级保存原样 verdict。其他任务先把 verdict 报告写入派工约定的位置，再按可用通知通知直属上级收稿。通知消息本身不作验收或授权。通知可能丢失，上级始终保留低频兜底收稿与期限，不依赖观察者。

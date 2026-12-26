@@ -206,7 +206,7 @@ test("rope-init docs point to single-source config and override references", asy
     join(ROOT, "skills", "rope-init", "references", "templates.md"),
     "utf8"
   );
-  assert.match(templates, /detect-harness\.mjs/);
+  assert.match(templates, /`<skill-dir>\/scripts\/detect-harness\.mjs`/);
   assert.match(templates, /Never ask the user to type/);
   assert.match(templates, /AGENTS\.override\.md/);
   assert.match(templates, /\[role-kit-config\.md\]\(role-kit-config\.md\)/);
@@ -222,6 +222,9 @@ test("rope-init docs point to single-source config and override references", asy
     "utf8"
   );
   assert.match(reference, /\.rope\/scripts\/prepare-worktree-brief\.mjs/);
+  assert.match(reference, /run it from the project checkout root that contains the installed\s+`\.rope\/scripts\/`/i);
+  assert.match(reference, /absolute issue-file\s+path/);
+  assert.match(reference, /`<skill-dir>\/scripts\/detect-harness\.mjs`/);
   assert.match(reference, /## Role contract/);
   assert.match(reference, /## Task/);
   assert.match(reference, /Base: <sha>/);

@@ -16,11 +16,15 @@ function usage() {
 Usage:
   node .rope/scripts/prepare-worktree-brief.mjs <worktree> <role> <issue-file> [base]
 
+Run from the project checkout root that contains .rope/scripts/.
 role: executor | verifier | orchestrator
-Writes <worktree>/${OVERRIDE_FILE} from <worktree>/AGENTS.md by removing the
-complete "## ${REMOVED_SECTION}" section, then appending "## Role contract"
+Pass an absolute issue-file path.
+Writes <worktree>/${OVERRIDE_FILE} from the worktree entry file (AGENTS.md, or
+CLAUDE.md when AGENTS.md is absent) by removing the complete
+"## ${REMOVED_SECTION}" section, then appending "## Role contract"
 (.rope/roles/<role>.md full text) and "## Task" (issue file full text, plus
-optional "Base: <sha>"). Refuses to overwrite a tracked ${OVERRIDE_FILE}.`);
+optional "Base: <sha>"). Refuses to overwrite a tracked ${OVERRIDE_FILE} and
+adds /${OVERRIDE_FILE} to the shared local git exclude.`);
 }
 
 function fail(message) {
@@ -48,6 +52,34 @@ function isTracked(worktree, relPath) {
     encoding: "utf8",
   });
   return result.status === 0;
+}
+
+function entryFile(worktree) {
+  const agents = path.join(worktree, "AGENTS.md");
+  if (fs.existsSync(agents)) return agents;
+  const claude = path.join(worktree, "CLAUDE.md");
+  if (fs.existsSync(claude)) return claude;
+  fail(`cannot read worktree AGENTS.md or CLAUDE.md in ${worktree}`);
+}
+
+function addLocalExclude(worktree, relPath) {
+  const common = spawnSync("git", ["-C", worktree, "rev-parse", "--git-common-dir"], {
+    encoding: "utf8",
+  });
+  if (common.status !== 0) return null;
+  const excludePath = path.join(path.resolve(worktree, common.stdout.trim()), "info", "exclude");
+  fs.mkdirSync(path.dirname(excludePath), { recursive: true });
+  let text = "";
+  try {
+    text = fs.readFileSync(excludePath, "utf8");
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+  }
+  const pattern = `/${relPath}`;
+  if (text.split(/\r?\n/).some((line) => line.trim() === pattern)) return excludePath;
+  const separator = text && !text.endsWith("\n") ? "\n" : "";
+  fs.writeFileSync(excludePath, `${text}${separator}${pattern}\n`, "utf8");
+  return excludePath;
 }
 
 function stripSection(text, title) {
@@ -100,9 +132,9 @@ function main() {
     fail(`worktree is not a directory: ${worktree}`);
   }
   const issueFile = path.resolve(issueArg);
-  const agentsFile = path.join(worktree, "AGENTS.md");
+  const agentsFile = entryFile(worktree);
   const roleFile = path.join(projectRoot, ".rope", "roles", `${role}.md`);
-  const agentsText = readNonEmpty(agentsFile, "worktree AGENTS.md");
+  const agentsText = readNonEmpty(agentsFile, `worktree ${path.basename(agentsFile)}`);
   const roleText = readNonEmpty(roleFile, `role contract ${path.relative(projectRoot, roleFile)}`);
   const issueText = readNonEmpty(issueFile, "issue file");
 
@@ -128,6 +160,7 @@ function main() {
 
   const dest = path.join(worktree, OVERRIDE_FILE);
   fs.writeFileSync(dest, output, "utf8");
+  addLocalExclude(worktree, OVERRIDE_FILE);
   console.log(`Wrote ${dest}`);
 }
 

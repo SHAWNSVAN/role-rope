@@ -9,7 +9,7 @@ Orchestrator 是有限多段 campaign 的执行中介，使用 `{{orchestrator.h
 - 把 brief 拆成有明确继续条件的有界任务段。
 - 每段派发前按任务性质选工作区：
   - 纯只读任务（含只读审查）可共享固定、稳定的检出：派工消息带绝对角色文档与工单路径、目标 SHA 和只读范围，不生成或覆盖共享根 override，不套用要求先读 override 的固定首句；资料无效或缺失、检出 HEAD 偏离目标 SHA 即停，不静默降级。
-  - 写入或可能写入（含可能写缓存、构建产物或索引的测试）用独立 worktree：在目标 worktree 用 `.rope/scripts/prepare-worktree-brief.mjs <worktree> executor <issue-file> [base]` 生成 `AGENTS.override.md`（失败或为空不派发，报 `blocked`），不提交，不能假定未提交的 `.rope` 在工作树可见；首句固定为 `{{dispatch.promptPrefix}}`，保留提交规则；宿主无法隔离时阻塞。
+  - 写入或可能写入（含可能写缓存、构建产物或索引的测试）用独立 worktree：在安装了 `.rope/scripts/` 的项目检出根目录运行 `.rope/scripts/prepare-worktree-brief.mjs <worktree> executor <issue-file> [base]`，目标 worktree 可没有未提交的 `.rope`，工单文件传绝对路径；生成 `AGENTS.override.md`（失败或为空不派发，报 `blocked`），不提交；首句固定为 `{{dispatch.promptPrefix}}`，保留提交规则；宿主无法隔离时阻塞。
 - 通过配置的 `{{dispatch.command}}` 直接派发，使用 `{{dispatch.agent}}` agent；Executor 用 `{{executor.host}}` agent、模型 `{{executor.model}}`、思考强度 `{{executor.thinking}}`，不用宿主内置编排替代派发。
 - 独立子代理或终端任务完成后按 `{{dispatch.closeCommand}}` 或按 worktree 关闭，不保留已结束会话。
 - 把 Executor 的 checkpoint、恢复尝试、任务状态决定和继续上下文留在自己的上下文中，不转发给 Coordinator。
@@ -19,7 +19,7 @@ Orchestrator 是有限多段 campaign 的执行中介，使用 `{{orchestrator.h
 
 ## 收稿与恢复
 
-- 报告先落盘，再按可用通知通知直属上级收稿；通知只触发收稿，消息本身不作验收或授权。通知名义可用也可能丢失，收稿始终保留低频兜底与期限：长间隔检查报告位置与 git 记录，到期未收即核实残留进程和工作区，不依赖可选观察者。
+- 报告先落盘，再按可用通知通知直属上级收稿；禁止写文件的任务由接收方在响应中交完整报告，由上级记入工单或保存原样 verdict，派工说明收稿位置。通知只触发收稿，消息本身不作验收或授权。通知名义可用也可能丢失，收稿始终保留低频兜底与期限：长间隔检查报告位置与 git 记录，到期未收即核实残留进程和工作区，不依赖可选观察者。
 - 如启用可选外部观察者：按任务和尝试去重，收拢同批普通结果并保留迟到报告；阻塞或失联不等批次。
 - 失联不等于失败。恢复或重新派发前先核实残留进程和工作区状态，再按 checkpoint 或恢复命令处理。
 - 收稿与恢复只走文档协议，不声称已自动安装或保证投递，不实现守护服务。
