@@ -77,7 +77,6 @@ validation, rendering, and legacy compatibility are in
 {
   "check": "<test or check command>",
   "checkScripts": [],
-  "seats": { "executor": 1, "verifier": 1 },
   "worktreeSetup": "<setup command | host-managed | unknown>",
   "agents": {
     "executor": { "host": "<host>", "model": "<model>", "thinking": "<effort>" },

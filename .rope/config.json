@@ -1,7 +1,6 @@
 {
   "check": "npm run test:all",
   "checkScripts": ["package.json"],
-  "seats": { "executor": 1, "verifier": 1 },
   "worktreeSetup": "host-managed",
   "agents": {
     "executor": { "host": "pi", "model": "magpie/group/executor", "thinking": "high" },
