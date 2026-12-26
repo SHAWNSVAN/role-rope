@@ -22,7 +22,7 @@ evidence-based.
   - `AGENTS.md`
 - Existing durable docs:
   - `README.md`
-  - `.rope/CONTEXT.md`
+  - `.rope/GLOSSARY.md`
   - `.rope/adr/`
 - Worktree setup: host-managed — 纯 Markdown 规则仓 + 零依赖 Node 测试，`node --test`
   在 fresh worktree 里直接可跑，无需安装。叶子在 fresh worktree 的验证 = 该切片
@@ -40,7 +40,7 @@ Read first:
 - `README.md`
 - `skills/<skill-name>/SKILL.md`
 - `skills/<skill-name>/references/` (if present)
-- relevant `.rope/adr/` and `.rope/CONTEXT.md` when workflow semantics change
+- relevant `.rope/adr/` and `.rope/GLOSSARY.md` when workflow semantics change
 
 Verify with:
 - `node --test tests/*.test.mjs` — the offline suite: frontmatter, reference
@@ -69,7 +69,7 @@ Notes:
 ### Update project language or architecture decisions
 
 Read first:
-- `.rope/CONTEXT.md`
+- `.rope/GLOSSARY.md`
 - `.rope/adr/`
 - `.rope/specs/`
 - `.rope/routes.md`
@@ -93,7 +93,7 @@ Read first:
 - `.rope/adr/0015-agent-mode-e2e-acceptance-stage.md`
 - `skills/rope-go/references/execution-rules.md` (E2E Acceptance Stage section)
 - `skills/rope-harness-presets/references/role-schema.md` (runner role)
-- `.rope/CONTEXT.md` (terms: End-of-Issue Review, E2E Runner)
+- `.rope/GLOSSARY.md` (terms: End-of-Issue Review, E2E Runner)
 
 Verify with:
 - file-inspect: execution-rules ↔ ADR 0015 ↔ CONTEXT ↔ role-schema
@@ -109,7 +109,7 @@ Notes:
 ### Harvest Matt Pocock upstream inspiration (maintenance)
 
 Read first:
-- `.rope/CONTEXT.md` (term: Upstream Harvest)
+- `.rope/GLOSSARY.md` (term: Upstream Harvest)
 - `.rope/research/upstream-inspiration-sources.md`
 - `.rope/upstream/mattpocock-skills/source.md`
 - `.rope/upstream/mattpocock-skills/correspondence.md`
