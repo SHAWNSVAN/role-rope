@@ -211,11 +211,10 @@ function installRoles(target, config) {
 
 function installScripts(target) {
   const scriptsDest = path.join(target, ".rope", "scripts");
+  const ropeGoScripts = path.resolve(scriptDir, "..", "..", "rope-go", "scripts");
   const sources = [
-    {
-      src: path.resolve(scriptDir, "..", "..", "rope-go", "scripts", "delivery-gate.mjs"),
-      name: "delivery-gate.mjs",
-    },
+    { src: path.join(ropeGoScripts, "delivery-gate.mjs"), name: "delivery-gate.mjs" },
+    { src: path.join(ropeGoScripts, "agent-monitor.mjs"), name: "agent-monitor.mjs" },
     { src: path.join(scriptDir, "prepare-worktree-brief.mjs"), name: "prepare-worktree-brief.mjs" },
   ];
   const bodies = sources.map(({ src, name }) => {
