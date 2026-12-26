@@ -138,12 +138,15 @@ Available notifications only trigger collection by the direct superior and are
 neither acceptance nor authorization. Notifications may be lost even when
 nominally available, so
 collection always keeps a low-frequency fallback and deadline, independent of
-optional observers. Optional external observers dedupe per task and attempt,
-aggregate normal batch results, and preserve late reports; blocked or lost
-tasks never wait for a batch. Loss is not failure: verify residual processes and
-worktrees before recovery. Protocol only: no daemon, no automatic installation,
-and no delivery guarantee. Contract:
-[role-kit-config.md](role-kit-config.md#report-collection).
+optional observers. Optional external observer: the superior registers the
+batch and runs `.rope/scripts/agent-monitor.mjs --spec <file>`; it dedupes per
+task and attempt, aggregates same-window results, preserves late reports, and
+reports missing sessions separately; blocked or lost tasks never wait for a
+batch. Loss is not failure: verify residual processes and worktrees before
+recovery. The observer is a finite-lived process per batch: no daemon, no
+automatic installation, and no delivery guarantee. Contract:
+[role-kit-config.md](role-kit-config.md#report-collection); spec and messages:
+[agent-monitor.md](../../rope-go/references/agent-monitor.md).
 
 ## Main-branch delivery
 

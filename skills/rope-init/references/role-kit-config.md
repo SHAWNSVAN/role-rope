@@ -31,13 +31,16 @@ ignored.
 
 ## Installed Scripts
 
-`install-roles.mjs` copies two single-source scripts on each successful
+`install-roles.mjs` copies three single-source scripts on each successful
 install, refreshing existing copies:
 
 - `.rope/scripts/delivery-gate.mjs` from sibling
   `rope-go/scripts/delivery-gate.mjs`; the rope-go skill keeps its own copy and
   role-kit Coordinator/Orchestrator use the project path. The installer removes
   any stale `.rope/scripts/merge-gate.mjs` copy.
+- `.rope/scripts/agent-monitor.mjs` from sibling
+  `rope-go/scripts/agent-monitor.mjs`; spec and behavior are in the rope-go
+  skill's Agent monitor reference.
 - `.rope/scripts/prepare-worktree-brief.mjs` from
   `rope-init/scripts/prepare-worktree-brief.mjs`.
 
@@ -159,11 +162,14 @@ Collection therefore always keeps a low-frequency fallback and deadline:
 periodically inspect report
 locations and git records, and at the deadline verify residual processes and
 worktrees. This fallback never depends on an optional observer. Optional
-external observers dedupe per task and attempt, aggregate normal batch results,
-and preserve late reports; blocked or lost tasks never wait for a batch. Loss
-is not failure: verify residual processes and worktrees before recovery or
-redispatch. Collection and recovery are documentation protocol only: no daemon,
-no automatic installation, and no delivery guarantee.
+external observer: the superior registers the batch spec and runs
+`.rope/scripts/agent-monitor.mjs --spec <file>`; it dedupes per task and
+attempt, aggregates same-window results, preserves late reports, and reports
+missing sessions separately; blocked or lost tasks never wait for a batch.
+Loss is not failure: verify residual processes and worktrees before recovery or
+redispatch. The observer is a finite-lived process per batch: no daemon, no
+automatic installation, and no delivery guarantee. Spec format and messages:
+[agent-monitor.md](../../rope-go/references/agent-monitor.md).
 
 ## Rendering and Validation
 

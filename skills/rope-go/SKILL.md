@@ -65,6 +65,15 @@ contracts are in [role-kit config reference](../rope-init/references/role-kit-co
   `references/execution-rules.md` Delivery gate; the script checks only
   consistency and distinct seats, not handle authenticity.
 
+## Agent monitor
+
+Optional observer for a registered executor batch: the superior runs
+`.rope/scripts/agent-monitor.mjs --spec <file>`. It polls report paths and
+registered Orca sessions, coalesces same-window results into one notification,
+reports missing sessions separately, keeps late reports, and never treats a
+notification as acceptance. Spec fields, state, and exit codes are in
+[references/agent-monitor.md](references/agent-monitor.md).
+
 ## Slice loop
 
 - Worktree mode: ready when `seam-required` blockers merge; dispatch

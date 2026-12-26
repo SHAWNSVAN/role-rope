@@ -303,8 +303,8 @@ test("role kit report collection keeps notifications non-authoritative and loss 
     assert.match(body, /按任务和尝试去重/);
     assert.match(body, /收拢同批普通结果并保留迟到报告/);
     assert.match(body, /阻塞或失联不等批次/);
-    assert.match(body, /不声称已自动安装或保证投递/);
-    assert.match(body, /不实现守护服务/);
+    assert.match(body, /\.rope\/scripts\/agent-monitor\.mjs --spec/);
+    assert.match(body, /不声称已自动安装常驻服务或保证投递/);
   }
   assert.match(coordinator, /失联不等于失败，恢复前核实残留进程和工作区/);
   assert.match(orchestrator, /失联不等于失败。恢复或重新派发前先核实残留进程和工作区状态/);

@@ -93,6 +93,10 @@ test("installer copies project scripts from single sources and refreshes them", 
       join(ROOT, "skills", "rope-init", "scripts", "prepare-worktree-brief.mjs"),
       "utf8"
     );
+    const monitorSource = await readFile(
+      join(ROOT, "skills", "rope-go", "scripts", "agent-monitor.mjs"),
+      "utf8"
+    );
     await assert.doesNotReject(() =>
       readFile(join(target, ".rope", "scripts", "delivery-gate.mjs"), "utf8")
     );
@@ -103,6 +107,10 @@ test("installer copies project scripts from single sources and refreshes them", 
     assert.equal(
       await readFile(join(target, ".rope", "scripts", "prepare-worktree-brief.mjs"), "utf8"),
       briefSource
+    );
+    assert.equal(
+      await readFile(join(target, ".rope", "scripts", "agent-monitor.mjs"), "utf8"),
+      monitorSource
     );
     const coordinator = await readFile(join(target, ".rope", "roles", "coordinator.md"), "utf8");
     assert.match(coordinator, /\.rope\/scripts\/delivery-gate\.mjs/);
