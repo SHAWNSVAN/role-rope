@@ -48,3 +48,10 @@ tests on arrival.
 - Deterministic replay/prefix-cache resume and exit-code-gated checks are
   gone; host-native workflow runners remain usable outside Rope without
   this harness depending on them.
+- `delivery-gate.mjs` (formerly `merge-gate.mjs`) is a coordinator-side
+  static check before main-branch delivery, not an execution form: the parent
+  LLM still owns dispatch, slice execution, review, and acceptance; the gate
+  only verifies evidence/shape and performs fast-forward merge after all
+  checks pass. Its arrival includes green tests (`tests/delivery-gate.test.mjs`)
+  and independent review (`.rope/issues/12-22-role-rope-gate/verify.md`).
+  (Clarification added at 2026-12-26 finish closeout.)
