@@ -202,7 +202,88 @@ test("rope-init ships the canonical role-kit config and override reference", asy
   assert.match(reference, /approvedAt/);
   assert.match(reference, /publishCommand/);
   assert.match(reference, /versionCommand/);
+  assert.match(reference, /promptPrefix` is the fixed first\s+line of worktree dispatch prompts/);
+  assert.match(reference, /### Shared Read-Only Dispatch/);
+  assert.match(reference, /absolute role-document and\s+issue-file paths, target SHA, and read-only scope/);
+  assert.match(reference, /Generic non-role-kit execution modes stay unchanged/);
+  assert.match(reference, /## Report Collection/);
+  assert.match(reference, /Notifications may be lost even when nominally available/);
+  assert.match(reference, /low-frequency fallback and\s+deadline/);
+  assert.match(reference, /fallback never depends on an optional observer/);
   assert.doesNotMatch(reference, /pi-extensions|\/Users\/|orca\b/i);
+});
+
+test("role kit dispatch defaults to direct Coordinator parallelism with bounded Orchestrator use", async () => {
+  const coordinator = await readFile(join(ROLE_KIT, "roles", "coordinator.md"), "utf8");
+  const orchestrator = await readFile(join(ROLE_KIT, "roles", "orchestrator.md"), "utf8");
+  const skill = await readFile(join(ROOT, "skills", "rope-go", "SKILL.md"), "utf8");
+  const rules = await readFile(join(ROOT, "skills", "rope-go", "references", "execution-rules.md"), "utf8");
+  assert.match(coordinator, /默认直接派发 Executor，多个独立任务直接并行/);
+  assert.match(coordinator, /只在需要持续依赖决策、返工恢复、反复 checkpoint 或隔离大量中间上下文时增加 Orchestrator/);
+  assert.match(coordinator, /`rope-go` 中承担 parent 职能不额外开席/);
+  assert.match(coordinator, /通过 `rope-init` skill 的 `references\/role-kit-config\.md` 访问/);
+  assert.doesNotMatch(coordinator, /见 `references\/role-kit-config\.md`/);
+  assert.match(orchestrator, /把 brief 拆成有明确继续条件的有界任务段/);
+  assert.match(skill, /not an extra role-kit Orchestrator seat/);
+  assert.match(skill, /Coordinator dispatches directly by default/);
+  assert.match(rules, /not an extra role-kit Orchestrator seat/);
+  assert.match(rules, /generic worktree\/shared modes below stay unchanged/);
+});
+
+test("role kit workspace rule shares fixed checkout only for pure read-only tasks", async () => {
+  const reference = await readFile(join(ROOT, "skills", "rope-init", "references", "role-kit-config.md"), "utf8");
+  for (const role of ["coordinator", "orchestrator", "executor"]) {
+    const body = await readFile(join(ROLE_KIT, "roles", `${role}.md`), "utf8");
+    assert.match(body, /纯只读任务.*共享固定.*检出/s, role);
+    assert.match(body, /绝对角色文档与工单路径、目标 SHA 和只读范围/, role);
+    assert.match(body, /不生成或覆盖共享根 override/, role);
+    assert.match(body, /不套用要求先读 override 的固定首句/, role);
+    assert.match(body, /写入或可能写入/, role);
+    assert.match(body, /宿主无法隔离/, role);
+  }
+  const verifier = await readFile(join(ROLE_KIT, "roles", "verifier.md"), "utf8");
+  assert.match(verifier, /共享固定只读检出/);
+  assert.match(verifier, /绝对角色文档与工单路径、目标 SHA 和只读范围/);
+  assert.match(verifier, /不生成或覆盖共享根 override/);
+  assert.match(verifier, /不套用要求先读 override 的固定首句/);
+  assert.match(verifier, /即报告 `failed`，不静默降级/);
+  assert.match(reference, /never downgrade silently/);
+  assert.match(reference, /independent worktree with the generated\s+override, configured prompt prefix, and existing commit rules; block when the\s+host cannot isolate it/);
+
+  const templates = await readFile(join(ROOT, "skills", "rope-init", "references", "templates.md"), "utf8");
+  assert.match(templates, /Pure read-only tasks.*share a fixed stable\s+checkout/s);
+  assert.match(templates, /no\s+override generation or\s+shared-root overwrite and no override-reading prompt prefix/);
+  assert.match(templates, /HEAD drift from the target SHA/);
+  assert.match(templates, /block when the host cannot isolate it/);
+  assert.match(templates, /## Report collection/);
+  assert.match(templates, /low-frequency fallback and deadline, independent of\s+optional observers/);
+});
+
+test("role kit report collection keeps notifications non-authoritative and loss recoverable", async () => {
+  const coordinator = await readFile(join(ROLE_KIT, "roles", "coordinator.md"), "utf8");
+  const orchestrator = await readFile(join(ROLE_KIT, "roles", "orchestrator.md"), "utf8");
+  const executor = await readFile(join(ROLE_KIT, "roles", "executor.md"), "utf8");
+  const verifier = await readFile(join(ROLE_KIT, "roles", "verifier.md"), "utf8");
+  for (const body of [coordinator, orchestrator]) {
+    assert.match(body, /报告先落盘，再按可用通知通知直属上级收稿/);
+    assert.match(body, /消息本身不作验收或授权/);
+    assert.match(body, /通知名义可用也可能丢失/);
+    assert.match(body, /始终保留低频兜底与期限/);
+    assert.match(body, /到期未收即核实残留进程和工作区/);
+    assert.match(body, /不依赖可选观察者/);
+    assert.match(body, /按任务和尝试去重/);
+    assert.match(body, /收拢同批普通结果并保留迟到报告/);
+    assert.match(body, /阻塞或失联不等批次/);
+    assert.match(body, /不声称已自动安装或保证投递/);
+    assert.match(body, /不实现守护服务/);
+  }
+  assert.match(coordinator, /失联不等于失败，恢复前核实残留进程和工作区/);
+  assert.match(orchestrator, /失联不等于失败。恢复或重新派发前先核实残留进程和工作区状态/);
+  for (const body of [executor, verifier]) {
+    assert.match(body, /先把.*报告写入约定位置/);
+    assert.match(body, /通知消息(?:本身)?不作验收或授权/);
+    assert.match(body, /通知可能丢失，上级始终保留低频兜底收稿与期限，不依赖观察者/);
+  }
 });
 
 test("rope-go gate docs keep candidate-clean contract in execution-rules with a SKILL pointer", async () => {
@@ -291,12 +372,14 @@ test("role kit installer merges idempotently and preserves existing content", as
     const renderedExecutor = await readFile(join(target, ".rope", "roles", "executor.md"), "utf8");
     assert.match(renderedExecutor, /provider\/executor-model/);
     assert.match(renderedExecutor, /AGENTS\.override\.md/);
+    assert.match(renderedExecutor, /共享固定检出/);
     assert.doesNotMatch(renderedExecutor, /\{\{/);
     const renderedOrchestrator = await readFile(join(target, ".rope", "roles", "orchestrator.md"), "utf8");
     assert.match(renderedOrchestrator, /test-resume --stopped/);
     assert.match(renderedOrchestrator, /\.rope\/scripts\/delivery-gate\.mjs/);
     const renderedCoordinator = await readFile(join(target, ".rope", "roles", "coordinator.md"), "utf8");
     assert.match(renderedCoordinator, /test-close --handle <id>/);
+    assert.match(renderedCoordinator, /默认直接派发 Executor/);
     assert.match(renderedCoordinator, /verify-a\/provider\/verifier-a` \(thinking: `medium`\) -> `verify-b\/provider\/verifier-b/);
     assert.match(renderedCoordinator, /\.rope\/scripts\/delivery-gate\.mjs/);
     assert.doesNotMatch(renderedCoordinator, /merge-gate\.mjs/);

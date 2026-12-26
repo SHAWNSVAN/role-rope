@@ -116,7 +116,13 @@ worktree override 文件名固定为 worktree 根的 `AGENTS.override.md`：
 node .rope/scripts/prepare-worktree-brief.mjs <worktree> <role> <issue-file> [base]
 ```
 
-生成规则、角色权责、缺失/为空处理与旧配置兼容见
+Coordinator 默认直接派发 Executor，多个独立任务直接并行；只在需要持续依赖
+决策、返工恢复、反复 checkpoint 或隔离大量中间上下文时增加 Orchestrator 席位。
+明确的纯只读任务（含只读审查）可共享固定稳定的检出：派工消息带绝对角色与工单
+路径、目标 SHA 和只读范围，不生成或覆盖共享根 override，不套用要求先读 override
+的固定首句。写入或可能产生副作用的任务使用独立 worktree，宿主无法隔离时阻塞。
+
+生成规则、角色权责、只读共享派工、缺失/为空处理与旧配置兼容见
 [role-kit 配置参考](skills/rope-init/references/role-kit-config.md)。
 
 主分支交付经 `.rope/scripts/delivery-gate.mjs`（`merge`、`push`、`publish`、

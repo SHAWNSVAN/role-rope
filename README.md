@@ -143,8 +143,17 @@ worktree root:
 node .rope/scripts/prepare-worktree-brief.mjs <worktree> <role> <issue-file> [base]
 ```
 
-Generation rules, role ownership, missing/empty handling, and legacy config
-compatibility: [role-kit config reference](skills/rope-init/references/role-kit-config.md).
+Coordinator dispatches Executors directly by default, independent tasks in
+parallel; an Orchestrator seat is added only for continuous dependency
+decisions, rework recovery, repeated checkpoints, or isolating large
+intermediate context. Pure read-only tasks, including read-only review, may
+share a fixed stable checkout with a self-contained dispatch message instead of
+a generated override; writing or side-effect-uncertain tasks stay in isolated
+worktrees and block when the host cannot isolate them.
+
+Generation rules, role ownership, read-only shared dispatch, missing/empty
+handling, and legacy config compatibility:
+[role-kit config reference](skills/rope-init/references/role-kit-config.md).
 
 Main-branch delivery uses `.rope/scripts/delivery-gate.mjs` (`merge`, `push`,
 `publish`, `dry-run`) with Coordinator-written user approval evidence; feature

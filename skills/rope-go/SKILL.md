@@ -7,7 +7,11 @@ description: Executes a .rope issue package — TDD slices, architecture inherit
 
 Parent Orchestrator for one `.rope/issues/<slug>/` package: dispatch ready
 slices to leaf workers, land branches serially, then run one two-axis
-review and one E2E acceptance stage.
+review and one E2E acceptance stage. Parent Orchestrator is a function in the
+executing session, not an extra role-kit Orchestrator seat; when the role kit
+is installed, Coordinator dispatches directly by default and read-only tasks
+may share a fixed checkout per the
+[role-kit config reference](../rope-init/references/role-kit-config.md#shared-read-only-dispatch).
 
 Execution rules, briefs, test scope, and fault manual: [references/execution-rules.md](references/execution-rules.md).
 Implementer reading, not parent startup reading: [references/tdd.md](references/tdd.md).

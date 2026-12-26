@@ -2,7 +2,13 @@
 
 ## Parent / Leaf Contract
 
-The go session is the **Parent Orchestrator**. Leaf workers:
+The go session is the **Parent Orchestrator** — a function in this session,
+not an extra role-kit Orchestrator seat. With the role kit installed,
+Coordinator dispatches directly by default; add an Orchestrator seat only for
+continuous dependency decisions, rework recovery, repeated checkpoints, or
+isolating large intermediate context. Role-kit seat workspaces follow the
+[shared read-only dispatch rules](../../rope-init/references/role-kit-config.md#shared-read-only-dispatch);
+the generic worktree/shared modes below stay unchanged. Leaf workers:
 
 | Role | Typical preset | Job |
 | --- | --- | --- |

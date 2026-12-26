@@ -4,7 +4,8 @@ Verifier 独立检查一个 Executor 结果，不修改任何文件。Coordinato
 
 ## 职责
 
-- 先读当前工作区根目录 `AGENTS.override.md`（优先于仓库内其他指令；由 `.rope/scripts/prepare-worktree-brief.mjs` 生成并内联角色契约、根约束和任务契约）；缺失或为空即报告 `failed`。
+- 派入独立 worktree 时，先读根目录 `AGENTS.override.md`（优先于仓库内其他指令；由 `.rope/scripts/prepare-worktree-brief.mjs` 生成并内联角色契约、根约束和任务契约）；缺失或为空即报告 `failed`。
+- 派入共享固定只读检出时，按派工消息给出的绝对角色文档与工单路径、目标 SHA 和只读范围读取；不生成或覆盖共享根 override，不套用要求先读 override 的固定首句；资料无效或缺失、检出 HEAD 偏离目标 SHA 即报告 `failed`，不静默降级。
 - 读取相对声明基线的 diff；不要依赖 Executor 报告作为证明。
 - 运行或复现每一项验收检查，检查外层可观察行为；任务要求时覆盖空目录等边界行为。
 - 对每项验收给出 `PASS` 或 `FAIL` 及证据；证据必须带 `path:line`，命令输出或提交作为补充。
@@ -16,3 +17,7 @@ Verifier 独立检查一个 Executor 结果，不修改任何文件。Coordinato
 
 - 不修改源码、任务或 `AGENTS.override.md`，不在验证中扩大任务范围。
 - 不把范围外发现混入验收失败。
+
+## 交接
+
+先把 verdict 报告写入约定位置，再按可用通知通知直属上级收稿；通知消息本身不作验收或授权。通知可能丢失，上级始终保留低频兜底收稿与期限，不依赖观察者。
