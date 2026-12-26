@@ -5,8 +5,8 @@ branch delivery, and the worktree-local override.
 
 ## Fields
 
-`.rope/config.json` is the only source of agent seats and dispatch settings.
-Existing `check`, `checkScripts`, `seats`, `worktreeSetup` keep their semantics.
+In `.rope/config.json`, `agents` selects hosts and models, and `dispatch`
+defines how to start, contact, and release workers.
 
 - `agents.executor`, `agents.orchestrator`: `{ host, model, thinking }`, all
   non-empty strings.
