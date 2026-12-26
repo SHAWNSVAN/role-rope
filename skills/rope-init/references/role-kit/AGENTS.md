@@ -24,8 +24,8 @@
 
 ## 多代理流程
 
-- 协调任务前先读 `.rope/roles/coordinator.md`。面向用户的交接与报告格式按 `.rope/roles/coordinator.md`。非计划、深入调研、联网搜索任务通过配置的 `{{dispatch.command}}` 派发，不用宿主内置编排替代。
+- 协调任务前先读 `.rope/roles/coordinator.md`。面向用户的交接与报告格式按 `.rope/roles/coordinator.md`。非计划、深入调研、联网搜索任务通过配置的 `{{dispatch.command}}` 按宿主原生编排派发，不用本地内置子代理工具替代。
 - 默认直接派 Executor，独立任务可并行；需要持续依赖决策、返工恢复、反复 checkpoint 或隔离大量中间上下文时，按 Coordinator 契约派 Orchestrator。
-- 派发前按 Coordinator 或 Orchestrator 契约选择工作区并准备派工资料：只读任务可用稳定共享检出；写入或可能写入用独立 worktree，先运行 `.rope/scripts/prepare-worktree-brief.mjs` 生成 `AGENTS.override.md`，缺失或为空不派发。接收方按派工消息先读对应角色与工单。
-- 通知只触发收稿，不作验收或授权。Coordinator 按角色契约派独立 Verifier 验收；主分支交付前读 `rope-go` 的 Delivery gate 一节。merge、push、publish 分别取得用户同意，由 Coordinator 经 `.rope/scripts/delivery-gate.mjs` 执行。
+- 派发前按 Coordinator 或 Orchestrator 契约选择工作区并准备派工资料：只读任务可用稳定共享检出；写入或可能写入用独立 worktree，先建好 worktree 再运行 `.rope/scripts/prepare-worktree-brief.mjs` 生成 `AGENTS.override.md`，缺失或为空不派发，不用会在写入 brief 前启动 agent 的创建路径。接收方按派工消息先读对应角色与工单。
+- 宿主原生完成、提问或升级信号只触发收稿或等待决定，不作验收或授权；派发后等待原生信号，不启动轮询进程。Coordinator 按角色契约派独立 Verifier 验收；主分支交付前读 `rope-go` 的 Delivery gate 一节。merge、push、publish 分别取得用户同意，由 Coordinator 经 `.rope/scripts/delivery-gate.mjs` 执行。
 - 子代理的问题先由派发它的上级主代理解决，不直接推给用户；只有用户专属授权或必须由用户决定的问题才升级。首次派发及任务文档中的命令、路径、验收步骤变更后，须经独立只读 reviewer 按 `rope-go` 的 Task-document publication review 审核；must-fix 未闭环不派发，未变化复用通过记录，变化只做增量复审。

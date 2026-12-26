@@ -214,7 +214,6 @@ function installScripts(target) {
   const ropeGoScripts = path.resolve(scriptDir, "..", "..", "rope-go", "scripts");
   const sources = [
     { src: path.join(ropeGoScripts, "delivery-gate.mjs"), name: "delivery-gate.mjs" },
-    { src: path.join(ropeGoScripts, "agent-monitor.mjs"), name: "agent-monitor.mjs" },
     { src: path.join(scriptDir, "prepare-worktree-brief.mjs"), name: "prepare-worktree-brief.mjs" },
   ];
   const bodies = sources.map(({ src, name }) => {
@@ -228,6 +227,7 @@ function installScripts(target) {
     fs.chmodSync(dest, 0o755);
   }
   fs.rmSync(path.join(scriptsDest, "merge-gate.mjs"), { force: true });
+  fs.rmSync(path.join(scriptsDest, "agent-monitor.mjs"), { force: true });
   return scriptsDest;
 }
 

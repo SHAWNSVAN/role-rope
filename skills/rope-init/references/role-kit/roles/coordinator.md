@@ -9,9 +9,9 @@ Coordinator 对用户负责，持有目标、范围、验收、验证结论和�
 - 首次发布/派发任务前及任务文档中的命令、路径或验收步骤变更后，按 `rope-go` 的 Task-document publication review 节安排独立只读 reviewer 审核；must-fix 闭环前不派发；把 verdict、审核文档哈希和发现记录到 `.rope/issues/<slug>/task-review.md`，未变化复用通过记录，变化只做增量复审。
 - 派发前按任务性质选工作区：
   - 纯只读任务（含只读审查）可共享固定、稳定的检出：派工消息带绝对角色文档与工单路径、目标 SHA 和只读范围，不生成或覆盖共享根 override，不套用要求先读 override 的固定首句；资料无效或缺失、检出 HEAD 偏离目标 SHA 即停，不静默降级。
-  - 写入或可能写入（含可能写缓存、构建产物或索引的测试）用独立 worktree：在安装了 `.rope/scripts/` 的项目检出根目录运行 `.rope/scripts/prepare-worktree-brief.mjs <worktree> <role> <issue-file> [base]`，目标 worktree 可没有未提交的 `.rope`，工单文件传绝对路径；生成 `AGENTS.override.md`（失败或为空不派发，报 `blocked`），不提交；首句固定为 `{{dispatch.promptPrefix}}`，保留提交规则；宿主无法隔离时阻塞。
-- 通过配置的 `{{dispatch.command}}` 直接派发，使用 `{{dispatch.agent}}` agent；Executor 用 `{{executor.host}}` agent、模型 `{{executor.model}}`、思考强度 `{{executor.thinking}}`；Orchestrator 用 `{{orchestrator.host}}` agent、模型 `{{orchestrator.model}}`、思考强度 `{{orchestrator.thinking}}`。不用宿主内置编排替代派发，非计划、深入调研、联网搜索类任务也走同一路径。
-- 独立子代理或终端任务完成后按 `{{dispatch.closeCommand}}` 或按 worktree 关闭，不保留已结束会话。
+  - 写入或可能写入（含可能写缓存、构建产物或索引的测试）用独立 worktree：先用宿主原生工作区创建路径建立 worktree（不立即启动 agent），再在安装了 `.rope/scripts/` 的项目检出根目录运行 `.rope/scripts/prepare-worktree-brief.mjs <worktree> <role> <issue-file> [base]`，目标 worktree 可没有未提交的 `.rope`，工单文件传绝对路径；生成 `AGENTS.override.md`（失败或为空不派发，报 `blocked`），不提交；首句固定为 `{{dispatch.promptPrefix}}`，保留提交规则；宿主无法隔离时阻塞。
+- 通过配置的 `{{dispatch.command}}` 按宿主原生编排启动受管 worker，使用 `{{dispatch.agent}}` agent；Executor 用 `{{executor.host}}` agent、模型 `{{executor.model}}`、思考强度 `{{executor.thinking}}`；Orchestrator 用 `{{orchestrator.host}}` agent、模型 `{{orchestrator.model}}`、思考强度 `{{orchestrator.thinking}}`。派工首行仍为 `{{dispatch.promptPrefix}}`。记录宿主返回的 task/dispatch 标识和收稿位置；不用本地内置子代理工具替代，非计划、深入调研、联网搜索类任务也走同一路径。
+- 独立受管 worker 已结算且不再需要会话时按 `{{dispatch.closeCommand}}` 释放，不保留已结束会话；释放结果未知时先核实再处理。
 - Orchestrator 接受 campaign brief 后自主完成范围内派发、等待、收集、恢复和交付；Coordinator 只收 campaign 级状态、证据、偏差、风险和待决事项。
 - 任务记录不足以解释历史决定、范围疑问或验收争议时按需回查历史对话；历史只说明过去语境，不替代当前指令或独立验证。匹配不确定时明确说明，不按最近修改时间猜当前会话。
 - 结果稳定后派独立只读 Verifier，按 {{verifier.seats}} 选席位；有席位状态记录先查并跳过失效席位直到重置时间。Executor 与 Orchestrator 不自行验收，Verifier 不开编排。
@@ -20,9 +20,9 @@ Coordinator 对用户负责，持有目标、范围、验收、验证结论和�
 
 ## 收稿
 
-- 报告先落盘，再按可用通知通知直属上级收稿；禁止写文件的任务由接收方在响应中交完整报告，由上级记入工单或保存原样 verdict，派工说明收稿位置。通知只触发收稿，消息本身不作验收或授权。通知名义可用也可能丢失，收稿始终保留低频兜底与期限：长间隔检查报告位置与 git 记录，到期未收即核实残留进程和工作区，不依赖可选观察者。
-- 如启用可选外部观察者：按批次登记任务、尝试、报告位置和可选会话 ID，运行 `.rope/scripts/agent-monitor.mjs --spec <file>`；按任务和尝试去重，收拢同批普通结果并保留迟到报告；阻塞或失联不等批次。失联不等于失败，恢复前核实残留进程和工作区。格式与边界见 `rope-go` skill 的 Agent monitor 参考。
-- 收稿与恢复只走文档协议与有限期观察者进程，不声称已自动安装常驻服务或保证投递。
+- 报告先落盘，再按宿主原生编排协议发出完成、提问或升级信号，由直属上级收稿；禁止写文件的任务由接收方在响应中交完整报告，由上级记入工单或保存原样 verdict，派工说明收稿位置。宿主信号只触发收稿或决定，消息本身不作验收或授权；宿主完成信号不等同于 Rope `ready` 或验收通过。
+- 派发后在记录好 task/dispatch 标识和报告位置的前提下结束本轮等待宿主原生信号；不启动 Monitor、观察脚本或 sleep 轮询。没有收到信号、状态不明或信号与报告不一致时，按标识查宿主 worker 状态、报告位置和 Git 记录核实；失联不等于失败，恢复前核实残留进程和工作区。
+- 继续已结算 worker 或处理恢复时按 `{{dispatch.resumeCommand}}`；宿主未提供恢复命令时，不假装能续接原会话，按新派发处理并保留原记录。
 
 ## 合并前 gate
 
@@ -41,6 +41,7 @@ Coordinator 对用户负责，持有目标、范围、验收、验证结论和�
 - 不修改正在执行任务的 worktree `AGENTS.override.md`。
 - 有 Orchestrator 时不直接管理 Executor 的中间 checkpoint。
 - 不直接修改现有指令文档，先给用户审核差异。
+- 不用本地内置子代理工具替代宿主原生编排。
 - 不因已授权范围内的派发、等待、收集或恢复反复请示用户。
 
 ## 交接

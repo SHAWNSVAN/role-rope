@@ -93,10 +93,6 @@ test("installer copies project scripts from single sources and refreshes them", 
       join(ROOT, "skills", "rope-init", "scripts", "prepare-worktree-brief.mjs"),
       "utf8"
     );
-    const monitorSource = await readFile(
-      join(ROOT, "skills", "rope-go", "scripts", "agent-monitor.mjs"),
-      "utf8"
-    );
     await assert.doesNotReject(() =>
       readFile(join(target, ".rope", "scripts", "delivery-gate.mjs"), "utf8")
     );
@@ -108,10 +104,7 @@ test("installer copies project scripts from single sources and refreshes them", 
       await readFile(join(target, ".rope", "scripts", "prepare-worktree-brief.mjs"), "utf8"),
       briefSource
     );
-    assert.equal(
-      await readFile(join(target, ".rope", "scripts", "agent-monitor.mjs"), "utf8"),
-      monitorSource
-    );
+    await assert.rejects(() => stat(join(target, ".rope", "scripts", "agent-monitor.mjs")));
     const coordinator = await readFile(join(target, ".rope", "roles", "coordinator.md"), "utf8");
     assert.match(coordinator, /\.rope\/scripts\/delivery-gate\.mjs/);
     assert.doesNotMatch(coordinator, /merge-gate\.mjs/);
@@ -127,6 +120,7 @@ test("installer copies project scripts from single sources and refreshes them", 
 
     await writeFile(join(target, ".rope", "scripts", "delivery-gate.mjs"), "stale\n");
     await writeFile(join(target, ".rope", "scripts", "merge-gate.mjs"), "legacy\n");
+    await writeFile(join(target, ".rope", "scripts", "agent-monitor.mjs"), "legacy monitor\n");
     const second = runInstaller(target);
     assert.equal(second.status, 0, second.output);
     assert.equal(
@@ -134,6 +128,7 @@ test("installer copies project scripts from single sources and refreshes them", 
       gateSource
     );
     await assert.rejects(() => stat(join(target, ".rope", "scripts", "merge-gate.mjs")));
+    await assert.rejects(() => stat(join(target, ".rope", "scripts", "agent-monitor.mjs")));
   } finally {
     await rm(target, { recursive: true, force: true });
   }
@@ -220,9 +215,10 @@ test("rope-init docs point to single-source config and override references", asy
   assert.match(templates, /\[role-kit-config\.md\]\(role-kit-config\.md\)/);
   assert.doesNotMatch(templates, /## Role contract|## Task|Base: <sha>/);
   assert.doesNotMatch(templates, /"overrideFile":/);
-  assert.match(templates, /"command": "orca"/);
+  assert.match(templates, /"command": "orca orchestration worker-start --environment local"/);
   assert.match(templates, /"agent": "<selected executor\.host>"/);
-  assert.match(templates, /"resumeCommand": "none"/);
+  assert.match(templates, /"closeCommand": "orca orchestration worker-release --dispatch <dispatch_id>"/);
+  assert.match(templates, /"resumeCommand": "orca orchestration send --to dispatch:<dispatch_id>/);
   assert.doesNotMatch(templates, /Ask the user for every value below/);
 
   const reference = await readFile(
@@ -237,6 +233,7 @@ test("rope-init docs point to single-source config and override references", asy
   assert.match(reference, /## Task/);
   assert.match(reference, /Base: <sha>/);
   assert.match(reference, /dispatch\.overrideFile/);
+  assert.match(reference, /does not install a Monitor or observer process/);
 
   const spec = await readFile(join(ROOT, ".rope", "specs", "role-kit-config.md"), "utf8");
   assert.match(spec, /\.\.\/\.\.\/skills\/rope-init\/references\/role-kit-config\.md/);

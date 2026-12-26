@@ -87,11 +87,11 @@ validation, rendering, and legacy compatibility are in
     ]
   },
   "dispatch": {
-    "command": "orca",
+    "command": "orca orchestration worker-start --environment local",
     "agent": "<selected executor.host>",
     "promptPrefix": "[AGENT-DISPATCH] 先读当前工作区根目录 AGENTS.override.md",
-    "closeCommand": "orca terminal close --terminal <handle> --tab",
-    "resumeCommand": "none"
+    "closeCommand": "orca orchestration worker-release --dispatch <dispatch_id>",
+    "resumeCommand": "orca orchestration send --to dispatch:<dispatch_id> --subject '<follow-up>' --body-file <path>"
   },
   "delivery": {
     "mainBranch": "main",
@@ -134,19 +134,16 @@ compatibility: [role-kit-config.md](role-kit-config.md).
 Reports land first at the agreed path the dispatch states; when a task forbids
 writing files, the recipient returns the complete report in its response and
 the superior records it in the issue record or saves the verdict verbatim.
-Available notifications only trigger collection by the direct superior and are
-neither acceptance nor authorization. Notifications may be lost even when
-nominally available, so
-collection always keeps a low-frequency fallback and deadline, independent of
-optional observers. Optional external observer: the superior registers the
-batch and runs `.rope/scripts/agent-monitor.mjs --spec <file>`; it dedupes per
-task and attempt, aggregates same-window results, preserves late reports, and
-reports missing sessions separately; blocked or lost tasks never wait for a
-batch. Loss is not failure: verify residual processes and worktrees before
-recovery. The observer is a finite-lived process per batch: no daemon, no
-automatic installation, and no delivery guarantee. Contract:
-[role-kit-config.md](role-kit-config.md#report-collection); spec and messages:
-[agent-monitor.md](../../rope-go/references/agent-monitor.md).
+Host-native orchestration signals (completion, question, escalation, and stop)
+only trigger collection or a parent decision; they are neither acceptance nor
+authorization, and a native completion is not automatically a Rope `ready` or
+verdict. The superior records task/dispatch identifiers and the report path,
+then waits for native signals without a Monitor, observer process, or polling
+loop. If a signal is missing, ambiguous, or disagrees with the report, inspect
+worker state, Git records, residual processes, and the worktree before recovery;
+loss is not failure. Continue through `dispatch.resumeCommand`, or redispatch
+with the prior record when the host provides no resume command. Contract:
+[role-kit-config.md](role-kit-config.md#report-collection).
 
 ## Main-branch delivery
 

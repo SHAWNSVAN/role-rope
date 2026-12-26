@@ -78,6 +78,9 @@ Role kit templates (rendered from `.rope/config.json`):
      each `{host, model, thinking}` chosen from detected candidates
    Do not ask the user to type or memorize dispatch commands. The selected
    preset fills preset-controlled dispatch values automatically.
+   The detected Orca preset uses native orchestration commands for supervised
+   worker launch, post-completion release, and follow-up; it fills those values
+   without choosing an agent or model.
    `dispatch.agent` is not preset-defaulted: derive it from the
    user's selected `executor.host` (or confirm an installed agent choice from
    the candidates). Show auto-filled dispatch values on the confirmation page
@@ -89,7 +92,9 @@ Role kit templates (rendered from `.rope/config.json`):
    project inspection. Preserve an existing file. Never silently choose model,
    host, effort, or seat order. When an existing config lacks `agents` or
    `dispatch`, keep its existing values untouched and add only the missing
-   selections without replacing user-chosen values. Field details and config
+   selections without replacing user-chosen values; an existing dispatch
+   preset is not rewritten silently, so adopting a new native preset requires
+   an explicit user-approved config edit. Field details and config
    example:
    [references/templates.md](references/templates.md); validation, legacy
    compatibility, and conventions:
@@ -114,5 +119,8 @@ Role kit templates (rendered from `.rope/config.json`):
 - Do not overwrite existing `.rope/` files or role docs without reading and preserving user content.
 - Do not create `AGENTS.md` when only `CLAUDE.md` exists; update the existing entrypoint in place.
 - Do not duplicate Parent/leaf dispatch rules alongside the installed role section.
+- Do not invoke or install the host's bundled orchestration skill to replace
+  Rope roles. The host owns transport and worker lifecycle; Rope remains the
+  authority for task contracts, evidence, independent verification, and delivery.
 - Do not silently choose model, host, effort, seat order, or dispatch presets; show detected preset values for confirmation and ask the user to choose seats.
 - Do not run destructive commands, install dependencies, push, deploy, or change root config.

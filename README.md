@@ -82,9 +82,12 @@ isolation, and writing tasks run in independent worktrees with a generated
 `AGENTS.override.md` (read-only tasks may share a fixed checkout). Main-branch
 merge, push, and publish go through `.rope/scripts/delivery-gate.mjs` on the
 configured main branch; merge is fast-forward only, and each action requires
-separate explicit user approval evidence. Report collection can use the optional
-finite-lived `.rope/scripts/agent-monitor.mjs` observer; it only notifies and
-never grants acceptance or authorization.
+separate explicit user approval evidence. Report collection uses configured
+host-native orchestration signals (completion, question, escalation, and stop);
+they only trigger report collection or a parent decision and never grant
+acceptance or authorization. Rope does not run a Monitor or polling observer.
+Orca's preset uses native orchestration for supervised worker launch, release,
+and follow-up; its bundled orchestration skill is not started to replace Rope.
 
 ## What makes it different
 
@@ -102,7 +105,7 @@ never grants acceptance or authorization.
 | **Config-driven role kit** | `rope-init` detects host presets, writes chosen seats, dispatch, and delivery settings to `.rope/config.json`, and installs `.rope/roles/` plus project scripts; templates carry no model or host defaults. |
 | **Task-document publication review** | Task documents, commands, paths, and acceptance steps get an independent read-only review before first dispatch; approved hashes are reused or delta-reviewed after changes. |
 | **Main-branch delivery gate** | Merge, push, and publish go through one coordinator-side gate for the configured main branch; merge is fast-forward only, and each action requires fresh explicit user approval evidence. |
-| **Optional report monitor** | A finite-lived observer coalesces report notifications and flags missing sessions; notifications never authorize acceptance, and a fallback remains. |
+| **Native worker collection** | The configured host starts supervised workers and delivers completion/question/escalation signals; signals only trigger collection or a parent decision, never acceptance. |
 
 ## How our thinking evolved
 
@@ -117,7 +120,7 @@ never grants acceptance or authorization.
 - **2026-12-22 · Role kit** — `rope-init` installs the four-role workflow (Coordinator, Orchestrator, Executor, Verifier); configured seats, dispatch rendering, and host-preset detection follow on 2026-12-25.
 - **2026-12-23 · Merge gate and license** — A coordinator-side merge-only gate lands for main-branch delivery (fast-forward merge after static checks); the fork adopts the MIT + NO CLAUDE license (MITNC-1.0).
 - **2026-12-25 · Delivery gate generalization** — The gate generalizes to merge, push, and publish with per-action approval evidence bound to commit, main branch, and publish version/tag; merge remains fast-forward only.
-- **2026-12-26 · Publication review and monitor** — Task documents gain an independent publication review recorded in `task-review.md`; sub-agent issues escalate parent-first; an optional finite-lived monitor collects reports.
+- **2026-12-26 · Publication review and native orchestration** — Task documents gain an independent publication review recorded in `task-review.md`; sub-agent issues escalate parent-first; Orca worker dispatch uses native orchestration signals and Monitor is retired.
 
 ## Install
 
@@ -145,7 +148,7 @@ verifier seats (showing preset-filled dispatch values and deriving
 `dispatch.agent` from the selected executor host; absent presets use explicit
 custom fields), preserves existing config values, writes `.rope/config.json`,
 installs `.rope/roles/<role>.md` and `.rope/scripts/` (`delivery-gate.mjs`,
-`prepare-worktree-brief.mjs`, `agent-monitor.mjs`), and merges the `## Rope`
+`prepare-worktree-brief.mjs`), and merges the `## Rope`
 entry block into `AGENTS.md`, or into `CLAUDE.md` when `AGENTS.md` is absent and
 `CLAUDE.md` exists. Initialization finishes only after the installed
 `delivery-gate.mjs` dry-run and the configured `check` pass. Full contract:
@@ -163,7 +166,7 @@ Missing presets never block — go/finish soft-degrade and record it.
 | `rope-init` | Scaffold `.rope/`, detect host presets, write `.rope/config.json`, install the four-role kit and project scripts |
 | `rope-grill` | Plain-language requirement interview; decisions land in durable docs |
 | `rope-shape` | Issue package: PRD + Contract Note, slices, matrix, E2E, graph read |
-| `rope-go` | Slice dispatch + serial merge queue, investigation map, TDD at seams, task-document publication review, one two-axis review, E2E acceptance stage, delivery gate, optional report monitor |
+| `rope-go` | Slice dispatch + serial merge queue, investigation map, TDD at seams, task-document publication review, one two-axis review, E2E acceptance stage, delivery gate, native worker collection |
 | `rope-finish` | Verify paperwork gate, then close the issue and route architecture-doc updates |
 | `rope-summary` | Preserve reusable contracts/learnings into `.rope/` after the fact |
 | `rope-clear` | Organize docs and migrate legacy `.rope` layouts in approved batches; retain decision history |
@@ -178,7 +181,7 @@ Missing presets never block — go/finish soft-degrade and record it.
   routes.md         # navigation map
   config.json       # seats, dispatch, delivery settings (role kit)
   roles/            # Coordinator, Orchestrator, Executor, Verifier contracts
-  scripts/          # delivery-gate, prepare-worktree-brief, agent-monitor
+  scripts/          # delivery-gate, prepare-worktree-brief
   adr/              # architecture decision records
   research/         # verified external/internal facts
   specs/            # architecture contracts
