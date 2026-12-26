@@ -21,13 +21,13 @@
 
 ## 多代理流程
 
-- Coordinator 对用户负责，持有目标、范围、验收、验证结论和合并决定；任务记录放 `.rope/issues/`，按互不重叠的写入范围拆分任务。
-- 简单单任务走 `Coordinator -> Executor -> Verifier`；多段任务、依赖任务或反复出现有效 checkpoint 的 campaign 增加 Orchestrator 隔离中间进展。
-- 执行任务通过配置的派发命令 `{{dispatch.command}}`（dispatch agent：`{{dispatch.agent}}`）直接派发到独立 worktree；不使用宿主内置编排替代执行派发。非计划、深入调研、联网搜索类任务也一律走同一派发路径。Executor 使用 `{{executor.host}}` agent、模型 `{{executor.model}}`、思考强度 `{{executor.thinking}}`；Orchestrator 使用 `{{orchestrator.host}}` agent、模型 `{{orchestrator.model}}`、思考强度 `{{orchestrator.thinking}}`。
-- 派出的独立子代理或终端在完成任务后必须关闭（如 `{{dispatch.closeCommand}}` 或按 worktree 清理），不要保留已结束的会话；它们仍占用内存。
-- 稳定结果由 Coordinator 派发独立只读 Verifier，席位顺序 {{verifier.seats}}；如项目存在席位状态记录则先查并跳过失效席位。
-- 派发提示首句固定为：`{{dispatch.promptPrefix}}`。
-- Worktree 本地 override 固定为 `AGENTS.override.md`（不提交），由项目脚本 `.rope/scripts/prepare-worktree-brief.mjs` 生成：Coordinator 和 Orchestrator 负责写入，Executor 和 Verifier 只读且不得修改；缺失或为空按角色报 `blocked`/`failed`。
-- 主分支 merge/push/publish 只在 Coordinator 主检出经 `.rope/scripts/delivery-gate.mjs` 凭用户审批证据 `.rope/issues/<slug>/approval.json` 执行；feature 分支操作不走此闸门；Orchestrator、Executor、Verifier 不执行主分支交付。
-- 角色职责、判断、权限、边界、交接格式、checkpoint 语义、Verifier 证据、任务关闭记录、报告格式和合并前 gate 流程按需读取：`.rope/roles/coordinator.md`、`.rope/roles/orchestrator.md`、`.rope/roles/executor.md`、`.rope/roles/verifier.md`。
+- Coordinator 对用户负责，持有目标、范围、验收、验证结论和合并决定；任务按互不重叠的写入范围拆分，记录到 `.rope/issues/`。默认直接派发 Executor，多个独立任务直接并行；只在需要持续依赖决策、返工恢复、反复 checkpoint 或隔离大量中间上下文时增加 Orchestrator。`rope-go` 承担 parent 职能不额外开席。
+- 派发用配置的 `{{dispatch.command}}`（dispatch agent：`{{dispatch.agent}}`）；Executor 用 `{{executor.host}}` / `{{executor.model}}` / `{{executor.thinking}}`，Orchestrator 用 `{{orchestrator.host}}` / `{{orchestrator.model}}` / `{{orchestrator.thinking}}`。不用宿主内置编排替代执行派发，非计划、深入调研、联网搜索任务也走同一路径。
+- 派发前按任务性质选工作区：纯只读任务（含只读审查）可共享固定、稳定检出，派工消息带绝对角色文档与工单路径、目标 SHA 和只读范围，不生成或覆盖共享根 override，不套用要求先读 override 的固定首句；资料无效或缺失、基线漂移即停，不静默降级。写入或可能写入（含缓存、构建产物或索引）用独立 worktree，保留提交规则，宿主无法隔离时阻塞。
+- Worktree override 固定为 `AGENTS.override.md`（不提交），由 `.rope/scripts/prepare-worktree-brief.mjs` 生成：Coordinator 和 Orchestrator 负责写入，Executor 和 Verifier 只读且不得修改；缺失或为空按角色报 `blocked`/`failed`。Worktree 派发提示首句固定为：`{{dispatch.promptPrefix}}`。
+- 报告先落盘，再按可用通知通知直属上级收稿；通知只触发收稿，不作验收或授权。通知名义可用也可能丢失，收稿始终保留低频兜底与期限，不依赖可选观察者。可选外部观察者按任务和尝试去重，收拢同批普通结果并保留迟到报告；阻塞或失联不等批次，失联不等于失败，恢复前核实残留进程和工作区。仅文档协议，不实现守护服务，不声称已自动安装或保证投递。
+- 稳定结果由 Coordinator 派独立只读 Verifier，席位顺序 {{verifier.seats}}；有席位状态记录先查并跳过失效席位。Executor 与 Orchestrator 不自行验收，Verifier 不开编排。
+- 派出的独立子代理或终端完成后按 `{{dispatch.closeCommand}}` 或按 worktree 关闭，不保留已结束会话。
+- 主分支 merge/push/publish 只在 Coordinator 主检出经 `.rope/scripts/delivery-gate.mjs` 凭用户审批证据 `.rope/issues/<slug>/approval.json` 执行；feature 分支不走此闸门；Orchestrator、Executor、Verifier 不执行主分支交付。
+- 角色职责、边界、交接、checkpoint 与 gate 细节按需读 `.rope/roles/coordinator.md`、`.rope/roles/orchestrator.md`、`.rope/roles/executor.md`、`.rope/roles/verifier.md`。
 - 面向用户的交接与报告格式按 `.rope/roles/coordinator.md`。
