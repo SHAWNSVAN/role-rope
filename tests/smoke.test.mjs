@@ -135,6 +135,47 @@ test("skill text stays self-contained and has no dangling ADR numbers", async ()
   assert.deepEqual(violations, [], "skill distribution must stay self-contained:\n" + violations.join("\n"));
 });
 
+test("retired harness preset generation leaves no active references", async () => {
+  const forbidden = [
+    "rope-harness-presets",
+    "preset_missing",
+    "backup_model",
+    "backup_thinking",
+    "~/.config/rope/harness",
+    "explore preset",
+    "reviewer preset",
+    "preset body",
+    "rope-implementer",
+    "rope-reviewer",
+    "rope-e2e-runner",
+    "rope-explore",
+  ];
+  const violations = [];
+  const walk = async (dir) => {
+    for (const entry of await readdir(dir, { withFileTypes: true })) {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) {
+        await walk(path);
+        continue;
+      }
+      if (!/\.(md|mjs)$/.test(entry.name)) continue;
+      const body = await readFile(path, "utf8");
+      for (const needle of forbidden) {
+        if (body.includes(needle)) violations.push(`${path.slice(ROOT.length + 1)}: ${needle}`);
+      }
+    }
+  };
+  await walk(join(ROOT, "skills"));
+  for (const file of ["README.md", "README.zh-CN.md", ".rope/GLOSSARY.md", ".rope/routes.md"]) {
+    const body = await readFile(join(ROOT, file), "utf8");
+    for (const needle of forbidden) {
+      if (body.includes(needle)) violations.push(`${file}: ${needle}`);
+    }
+  }
+  await walk(join(ROOT, ".rope", "specs"));
+  assert.deepEqual(violations, [], "retired harness preset references remain:\n" + violations.join("\n"));
+});
+
 test("rope-init ships the five role kit templates in references", async () => {
   const files = ["AGENTS.md", ...ROLE_NAMES.map((name) => `roles/${name}.md`)];
   for (const file of files) {
@@ -382,8 +423,9 @@ test("the CLI still reports usage and installs the bundled skills", async () => 
     await writeFile(join(target, "rope-go", "workflows", "go-execute.js"), "// retired kernel\n");
     await mkdir(join(target, "rope-retired"), { recursive: true });
     await writeFile(join(target, "rope-retired", "SKILL.md"), "---\nname: rope-retired\n---\n");
+    await writeFile(join(target, "rope-go", "settings.json"), "{}\n");
     await mkdir(join(target, "rope-harness-presets"), { recursive: true });
-    await writeFile(join(target, "rope-harness-presets", "settings.json"), "{}\n");
+    await writeFile(join(target, "rope-harness-presets", "SKILL.md"), "---\nname: rope-harness-presets\n---\n");
 
     const install = spawnSync("node", [join(ROOT, "bin/rope.js"), "add", "--target", target], { encoding: "utf8" });
     assert.equal(install.status, 0, install.stderr);
@@ -392,7 +434,8 @@ test("the CLI still reports usage and installs the bundled skills", async () => 
     }
     await assertRemoved(join(target, "rope-go", "workflows"));
     await assertRemoved(join(target, "rope-retired"));
-    await assertReadable(join(target, "rope-harness-presets", "settings.json"));
+    await assertRemoved(join(target, "rope-harness-presets"));
+    await assertReadable(join(target, "rope-go", "settings.json"));
     await assertReadable(join(target, "rope-init", "references", "role-kit", "AGENTS.md"));
     for (const role of ROLE_NAMES) {
       await assertReadable(join(target, "rope-init", "references", "role-kit", "roles", `${role}.md`));

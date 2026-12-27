@@ -10,12 +10,12 @@ isolating large intermediate context. Role-kit seat workspaces follow the
 [shared read-only dispatch rules](../../rope-init/references/role-kit-config.md#shared-read-only-dispatch);
 the generic worktree/shared modes below stay unchanged. Leaf workers:
 
-| Role | Typical preset | Job |
+| Role | Worker | Job |
 | --- | --- | --- |
-| implementer | `rope-implementer` | TDD, implement one slice unit, commit, return summary + paths |
-| reviewer | `rope-reviewer` | End-of-issue behavior acceptance: code-only Matrix walk over the assembled diff + high-risk boundaries; verdict owner |
-| scanner | `rope-explore` + Standards brief | End-of-issue Standards fast-scan: lint/typecheck gate, conventions, smell baseline; never runs the product |
-| explore | `rope-explore` | Investigation and baseline/integration checks per the brief; no product/test edits |
+| implementer | implementer leaf | TDD, implement one slice unit, commit, return summary + paths |
+| reviewer | reviewer leaf | End-of-issue behavior acceptance: code-only Matrix walk over the assembled diff + high-risk boundaries; verdict owner |
+| scanner | explore leaf + Standards brief | End-of-issue Standards fast-scan: lint/typecheck gate, conventions, smell baseline; never runs the product |
+| explore | explore leaf | Investigation and baseline/integration checks per the brief; no product/test edits |
 
 Rules:
 
@@ -23,7 +23,7 @@ Rules:
   **summary + artifact paths/status** only.
 - **No nested spawn.** Parent owns all dispatch.
 - Investigation and validation follow the shared
-  [handoff contract](../../rope-harness-presets/references/role-schema.md#exploration-and-validation-handoff).
+  [handoff contract](role-schema.md#exploration-and-validation-handoff).
   A new symptom can be dispatched before its cause is known; the parent
   decides repair scope from findings instead of doing the full diagnosis.
 - **Parent writes no product/test code:** during go and E2E,
@@ -45,7 +45,7 @@ Rules:
 Applies to issue packages before their first dispatch/publication (`rope-quick`
 single-session tasks have no leaf publication and are out of scope). Before
 publication the dispatching parent must have an independent read-only reviewer
-check the task documents being sent; reuse `rope-reviewer` or a generic
+check the task documents being sent; reuse the reviewer leaf or a generic
 read-only worker with explicit instructions — no new role or script.
 
 - **Reviewed set:** `prd.md`, `tasks.md`, `e2e.md`, `map.md` if present, plus
@@ -66,7 +66,7 @@ read-only worker with explicit instructions — no new role or script.
   re-checks only the changed parts. The first round that fails to shrink the
   must-fix set is Human Escalation Stop.
 - **Record and incremental reuse:** write `<issue>/task-review.md` with date,
-  reviewer identity/seat/preset, verdict, reviewed commit, and
+  reviewer identity/seat/worker type, verdict, reviewed commit, and
   `git hash-object` (or equivalent content hashes) of each reviewed task
   document; record findings and fix/re-review rounds. If the published task
   doc hashes are unchanged since the last `approve`, reuse that approval
@@ -328,7 +328,7 @@ command blocks excluded). The parent checks the budget before dispatch.
   requirement. Resolve the [TDD playbook](tdd.md) relative to this loaded
   skill reference, verify that the file exists, and pass its **absolute path**
   in Required reading: read before product/test edits. This applies to correction
-  briefs and generic fallback workers too, without a preset refresh. Keep
+  briefs and generic fallback workers too. Keep
   task-specific acceptance/seams/commands in the brief; keep policy in the
   playbook. The parent locates the file rather than loading and retransmitting its body.
   An inaccessible path is a blocker to resolve, not permission to skip reading.
@@ -360,7 +360,7 @@ standards-source paths + required architecture block + guard commands/evidence
 path (high-risk reading only; the E2E stage owns running them) + inline
 global invariants + required architecture block + exception delta paths
 (read applicable bundle/source sections upfront; no map). Axes
-and high-risk list live in the reviewer preset body, not the brief. Same
+and high-risk list live in the reviewer role contract, not the brief. Same
 allowlist and line cap.
 
 ## Return Gate reconciliation & Defense Budget
@@ -410,13 +410,13 @@ both new eyes, never watched the build, then does bookkeeping from the
 structured return and renders a non-progressing fix loop as the Human
 Escalation Stop:
 
-1. **Scanner leaf** — the `rope-explore` preset with the Standards brief
-   below (generic read-only worker otherwise; record the type used).
+1. **Scanner leaf** — an explore leaf with the Standards brief below
+   (generic read-only worker otherwise; record the type used).
    Runs declared full architecture guard coverage and impact-selected
    lint/typecheck/build first (or checks reusable evidence) and skips what tooling enforces;
    never runs the product.
-2. **Reviewer leaf** — `rope-reviewer` from the harness manifest (generic
-   worker with explicit review instructions otherwise). Read-only on code;
+2. **Reviewer leaf** — a reviewer leaf from the configured seats (generic
+   worker with explicit review instructions otherwise; record the type used). Read-only on code;
    code-only: reads the assembled diff,
    reads applicable architecture sources upfront, then walks the Behavior
    Matrix, ownership/seam invariants, exception deltas, and high-risk boundaries. Product running,
@@ -494,7 +494,7 @@ TDD anti-patterns: implementation-coupled, tautological, bulk-horizontal):
 - architecture guard evidence paths + per-entry exception delta/reasons and
   confirmed disposition records; review guard weakening as well as additions
 - no map; axes and high-risk focus live in the
-  reviewer preset body
+  reviewer role contract
 - return source-reading record references + per-entry exception coverage/outcome
   alongside the verdict/findings; do not dump the bundle or source prose
 
@@ -529,9 +529,9 @@ journeys run as parallel runner leaves with isolated browser sessions;
 journeys sharing an account or mutable state serialize. Host without
 session isolation → serial journeys with a recorded reason.
 
-**Runner leaf** — `rope-e2e-runner` from the harness manifest (generic
-read-only worker with explicit instructions otherwise; record the type
-used). One journey brief per leaf; collect every structured return; a
+**Runner leaf** — a configured read-only runner worker (generic read-only
+worker with explicit instructions otherwise; record the type used). One
+journey brief per leaf; collect every structured return; a
 journey that returned nothing is a blocker, never a pass. Every journey
 **must** run as a runner-leaf dispatch — the parent never drives a
 journey itself to substitute for a failed or empty dispatch.
@@ -590,7 +590,7 @@ execution with evidence, never as an exception.
 **The resolution is recorded in `e2e.md` before dispatch.** Each item
 carries `executor` (`agent` | `agent-with-gate` | `user` | `not-run`) plus
 its `decision`; a gated action cannot start without a recorded `approved`.
-An item that runs must name its `preset`. An item that does not run must
+An item that runs must name the worker type used. An item that does not run must
 carry the `reason` it does not, and is recorded with its terminal status
 rather than dropped: a skipped item and a missing item must not look the
 same in the record.
@@ -627,10 +627,6 @@ that *ran* and reported `blocked` has not passed.
 
 ## Fault manual (read on failure, not upfront)
 
-**No harness presets** (`~/.config/rope/harness/<host>.json` or `rope-*`
-agents missing): use generic host worker without model pin; record
-`preset_missing` in `tasks.md`; continue. Never auto-run `rope-harness-presets`; never hard-block.
-
 **Cannot background-spawn**: run waves foreground, one leaf at a time;
 record reason in parallelism declaration.
 
@@ -645,9 +641,5 @@ Never silently skip review when worker can be spawned; never instruct implemente
 re-dispatch; recover uncommitted work or reset, then re-brief.
 
 **Implementer quota exhausted (429 / Insufficient Quota / Terminal API error)**:
-Switch to backup model declared in `~/.config/rope/harness/<host>.json`
-(`roles.implementer.backup_model` + `backup_thinking`). Re-dispatch affected slice
-with `Agent({ subagent_type: "rope-implementer", model: backup_model, thinking: backup_thinking, ... })`.
-Record `implementer_degraded: switched to <backup_model> (quota)` in `tasks.md`.
-Maintain sticky degradation for remaining slices in this issue session.
-If no `backup_model` in manifest, stop immediately for human decision (Human Escalation Stop).
+Record `implementer_degraded: quota exhausted` in `tasks.md` and stop for a
+human decision (Human Escalation Stop). Do not auto-switch models.

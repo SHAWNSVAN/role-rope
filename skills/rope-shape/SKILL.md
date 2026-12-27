@@ -23,7 +23,7 @@ Default handoff: same-session `rope-go`.
    routes, architecture continuity, and relevant adr/research/specs.
 2. Inspect only enough for public interfaces and verification **seams**
    using explore per the
-   [handoff contract](../rope-harness-presets/references/role-schema.md#exploration-and-validation-handoff).
+   [handoff contract](../rope-go/references/role-schema.md#exploration-and-validation-handoff).
    Request source locations, consumers, existing test seams, file ownership,
    and dependency facts. The parent decides the contract, dispositions,
    slices/edges, and writes the complete PRD/tasks/E2E package; facts are

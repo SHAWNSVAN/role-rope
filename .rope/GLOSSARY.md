@@ -13,10 +13,6 @@ _Avoid_: nested subagent, child orchestrator
 When leaf fix loops fail twice on the same problem, or the parent judges the failure is a design/requirements/contract issue rather than an implementation miss, the parent stops automated repair and presents a short precise problem statement to the user for a decision. It does not keep re-spawning leaves hoping the third try works.
 _Avoid_: infinite fix loop, silent retry, bury the design conflict in more patches
 
-**Harness Profile / Role Preset**:
-A binding of Rope leaf roles (implementer, reviewer, explore) onto **harness-native** subagent/agent preset templates. Generated **discovery-based**: the running model identifies the host, probes its agent registry and model catalog at run time, and writes the host's native format (pi Markdown+frontmatter, codex TOML, …) — no hardcoded per-host adapter branches in the skill. Default write target is the host's **user-level** agents directory (machine-local model churn). Plus a thin **user-global** Rope manifest (not project `.rope/`) that maps role → preset name/model and generation metadata. Refresh is **manual only** (no TTL/stale timer). The host preset is the source of spawn configuration; Rope does not keep a second full prompt/tool database as primary. The explore preset carries an **unrestricted tool surface** — mode discipline (read-only default; research briefs write `.rope/research/**` only) lives in the preset body, never in tool restriction.
-_Avoid_: hard-coded model list in skills, provider lock-in, Rope-only shadow agent runtime, default project-committed model ids, project-committed private model catalogs, automatic preset refresh, per-host adapter branches in skill text
-
 **Issue-Level Verify**:
 The thin paperwork gate between go and finish (ADR 0007): the end-of-issue
 review really ran (verdict + identity + fix rounds recorded), every E2E item
@@ -33,10 +29,10 @@ The single code-review gate after all slices (ADR 0007, mechanics refined by
 new eyes**, spawned in one message against a frozen clean HEAD (every slice
 merged, tree clean, no leaf running), fix loop ≤2 rounds with delta
 re-review. The **Standards scanner**
-(explore-class preset, cheap model) runs lint/typecheck first, then
+(explore leaf, cheap model) runs lint/typecheck first, then
 judgement-call-scans the assembled diff for repo conventions, TDD
 anti-patterns, the smell baseline, and inline global invariants — never runs
-the product. The **Behavior reviewer** (`rope-reviewer`, strong model) reads
+the product. The **Behavior reviewer** (reviewer leaf, strong model) reads
 the assembled diff against the Behavior Matrix and gives high-risk
 boundaries the deepest look. The reviewer is
 code-only: starting the product, walking the real entrypoint, and running
@@ -57,7 +53,7 @@ then fast-scans the assembled diff against repo standards, TDD
 anti-patterns, the fixed Fowler smell baseline, and the inline global
 invariants — every hit a judgement call, never a violation, with
 repo-documented standards overriding the baseline. Spawned from the
-explore preset with the baseline pasted in the brief; returns `clean` or
+explore leaf with the baseline pasted in the brief; returns `clean` or
 ≤200 words of `{severity, path:line, issue, fix}` findings. Never starts
 the product; ports and processes belong to the E2E acceptance stage — the
 parent-owned stack + E2E Runner leaves (ADR 0015).

@@ -92,19 +92,16 @@ Verify with:
 Read first:
 - `.rope/adr/0015-agent-mode-e2e-acceptance-stage.md`
 - `skills/rope-go/references/execution-rules.md` (E2E Acceptance Stage section)
-- `skills/rope-harness-presets/references/role-schema.md` (runner role)
+- `skills/rope-go/references/role-schema.md` (leaf roles and handoff)
 - `.rope/GLOSSARY.md` (terms: End-of-Issue Review, E2E Runner)
 
 Verify with:
 - file-inspect: execution-rules ↔ ADR 0015 ↔ CONTEXT ↔ role-schema
   cross-references closed
-- user confirmation before global install of the regenerated presets
-  (repo AGENTS rule)
 
 Notes:
 - The stage is part of rope-go's final-review flow, not a standalone skill.
-- Runner preset: `rope-e2e-runner` via harness manifest
-  (`rope-harness-presets` regenerates `~/.pi/agent/agents/rope-*.md`).
+- Runner: read-only runner leaf per execution-rules; no preset files.
 
 ### Harvest Matt Pocock upstream inspiration (maintenance)
 

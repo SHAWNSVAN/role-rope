@@ -52,11 +52,11 @@ Implementer/reviewer briefs follow an allowlist plus a line cap:
 - **Line cap:** brief body ≤ 60 lines; paths and command blocks excluded.
 
 Runtime handoff rules live in the shipped
-[role contract](../../skills/rope-harness-presets/references/role-schema.md#exploration-and-validation-handoff)
+[role contract](../../skills/rope-go/references/role-schema.md#exploration-and-validation-handoff)
 and [brief contract](../../skills/rope-go/references/execution-rules.md#leaf-brief-contract-hard-budget).
 Shape delegates fact gathering, not complete package drafting; parent remains
 the author and decision owner. TDD policy stays in its independent playbook,
-not copied into parent skill bodies, presets, or briefs.
+not copied into parent skill bodies, worker role definitions, or briefs.
 
 ## Unresolved questions
 

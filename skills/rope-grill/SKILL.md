@@ -38,11 +38,11 @@ When present: `.rope/GLOSSARY.md`, `routes.md`, relevant `adr/`, `research/`,
 ## Context-protective parent
 
 1. Default searches and diagnosis to explore per the
-   [handoff contract](../rope-harness-presets/references/role-schema.md#exploration-and-validation-handoff);
+   [handoff contract](../rope-go/references/role-schema.md#exploration-and-validation-handoff);
    fan independent lookups out in parallel — a running exploration delays only the
    questions downstream of it, never the round. Every research brief
    declares its output contract (question/sources/path/return shape —
-   explore-research-mode.md).
+   [explore research mode](../rope-go/references/explore-research-mode.md)).
 2. Crystallize confirmed decisions into `.rope/` immediately (chat dies on
    compact).
 3. Read leaf summaries + paths, not full traces.

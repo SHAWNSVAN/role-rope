@@ -8,8 +8,8 @@ exists.
 
 ## Shape (two parallel leaves, one gate)
 
-- Scanner leaf (`rope-explore` + Standards brief) and Behavior reviewer
-  (`rope-reviewer`) are spawned **in one message**; first response =
+- Scanner leaf (explore leaf + Standards brief) and Behavior reviewer
+  (reviewer leaf) are spawned **in one message**; first response =
   max(leaf times), not their sum.
 - Only the E2E acceptance stage touches a live product (ADR 0015): under
   agent dispatch both review leaves are code-only; ports and processes

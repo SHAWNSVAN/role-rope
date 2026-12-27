@@ -25,7 +25,7 @@ decisions; init remains responsible for initial scaffolding.
 2. **Establish current truth.** Read
    [current documents](references/current-docs.md) before classifying hits.
    Use explore for unknown source/usage lookups per the
-   [handoff contract](../rope-harness-presets/references/role-schema.md#exploration-and-validation-handoff):
+   [handoff contract](../rope-go/references/role-schema.md#exploration-and-validation-handoff):
    request scoped facts, owners, inbound references, evidence and unknowns;
    the parent decides the batch and semantic conflicts. Check each candidate
    against its status, scope, explicit replacements, relevant source/tests,

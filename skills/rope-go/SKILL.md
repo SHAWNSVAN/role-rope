@@ -26,7 +26,7 @@ Architecture constraints, guard/exception evidence, and merge gates: [references
    branches per architecture-gates.
 2. Baseline: reuse same-HEAD green evidence ≤24h covering selected scope;
    otherwise delegate declared quick-tier or affected checks per the
-   [handoff contract](../rope-harness-presets/references/role-schema.md#exploration-and-validation-handoff).
+   [handoff contract](references/role-schema.md#exploration-and-validation-handoff).
    Record scope, command, reason, and returned evidence in Testing Decisions
    (never a blanket suite). The parent decides scope and failure disposition.
 3. Task-document publication review: before the first dispatch, have an
@@ -137,8 +137,8 @@ Worktree mode: leaves return corrections; parent writes after merging.
 Freeze clean tree with no active leaf. Require declared full architecture guard
 coverage and per-entry exception delta evidence per architecture-gates.
 Spawn two fresh read-only leaves in one message: **Standards scanner**
-(explore preset; affected lint/typecheck/build; never runs product) and
-**Behavior reviewer** (`rope-reviewer`; walks Matrix, architecture sources,
+(explore leaf; affected lint/typecheck/build; never runs product) and
+**Behavior reviewer** (reviewer leaf; walks Matrix, architecture sources,
 and high-risk boundaries — code-only). Aggregate mechanically, worst verdict
 wins; transcribe blocking findings into one fix brief; delta-only re-review;
 first round that fails to shrink blocking set is Human Escalation Stop.
@@ -146,7 +146,7 @@ first round that fails to shrink blocking set is Human Escalation Stop.
 ## E2E acceptance stage
 
 Review approved, then real environment: bring up project-declared shared
-stack, then dispatch read-only `rope-e2e-runner` leaves (one journey per leaf;
+stack, then dispatch read-only runner leaves (one journey per leaf;
 parallel when resource-disjoint). Parent never substitutes itself for runner
 dispatch. Delivery gates on all required e2e items passing with evidence or
 explicit user waiver. Failures run bounded fix loop; re-run affected journeys

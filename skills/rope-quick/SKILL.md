@@ -109,7 +109,7 @@ session; do not defer to rope-summary.
 
 ## Guardrails
 
-- Solo session: no leaf/subagent spawning; no preset dependency.
+- Solo session: no leaf/subagent spawning.
 - No green-test claim for a bug fix without cited red evidence or a stated
   waiver.
 - Human gates unchanged: production deploy, destructive ops, schema.

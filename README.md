@@ -28,10 +28,8 @@ entrypoint** — starting the product the way a user would.
 
 Works with any host that supports skills and subagents (pi, codex, agy, …).
 `rope-init` installs a four-role kit (Coordinator, Orchestrator, Executor,
-Verifier) driven by `.rope/config.json`; it detects installed host presets
-(currently Orca) or falls back to explicit custom settings. `rope-harness-presets`
-discovers the active host's agent mechanism and model catalog at run time and
-writes leaf presets in that host's native format — no hardcoded adapters.
+Verifier) driven by `.rope/config.json`; it detects installed dispatch host
+presets (currently Orca) or falls back to explicit custom settings.
 
 ## How it works
 
@@ -118,7 +116,7 @@ and follow-up; its bundled orchestration skill is not started to replace Rope.
 - **2026-08-19 · ADR 0005/0006** — Humans confirm a Contract Note, not a PRD; small fixes get a solo quick path.
 - **2026-08-22 · ADR 0007** — A 7.5-hour all-green session shipped a broken product. Execution turns graph-driven; review collapses to one new-eyes gate with a real-entrypoint probe; verify goes thin.
 - **2026-09-23 · ADR 0016** — The script-driven "dynamic workflow" experiment is retired; parent agent dispatch is the single execution form, and the skills shrink to one path.
-- **2026-09-29 · ADR 0017** — Dispatch becomes a contract: tiered research floor at grill (with shape backstop), brief-as-contract leaf returns with unknowns discipline, must-dispatch + parallel E2E journeys, parent writes no code during go/E2E, per-round crystallize, narrow-first slicing; explore preset thinking rises to medium.
+- **2026-09-29 · ADR 0017** — Dispatch becomes a contract: tiered research floor at grill (with shape backstop), brief-as-contract leaf returns with unknowns discipline, must-dispatch + parallel E2E journeys, parent writes no code during go/E2E, per-round crystallize, narrow-first slicing; explore leaf thinking rises to medium.
 - **2026-12-22 · Role kit** — `rope-init` installs the four-role workflow (Coordinator, Orchestrator, Executor, Verifier); configured seats, dispatch rendering, and host-preset detection follow on 2026-12-25.
 - **2026-12-23 · Merge gate and license** — A coordinator-side merge-only gate lands for main-branch delivery (fast-forward merge after static checks); the fork adopts the MIT + NO CLAUDE license (MITNC-1.0).
 - **2026-12-25 · Delivery gate generalization** — The gate generalizes to merge, push, and publish with per-action approval evidence bound to commit, main branch, and publish version/tag; merge remains fast-forward only.
@@ -158,10 +156,6 @@ entry block into `AGENTS.md`, or into `CLAUDE.md` when `AGENTS.md` is absent and
 `delivery-gate.mjs` dry-run and the configured `check` pass. Full contract:
 [role-kit-config.md](skills/rope-init/references/role-kit-config.md).
 
-Optional, once per machine or model-catalog change: invoke the
-`rope-harness-presets` skill to write `rope-*` leaf presets for your host.
-
-Missing presets never block — go/finish soft-degrade and record it.
 
 ## Skills
 
@@ -175,7 +169,6 @@ Missing presets never block — go/finish soft-degrade and record it.
 | `rope-summary` | Preserve reusable contracts/learnings into `.rope/` after the fact |
 | `rope-clear` | Organize docs and migrate legacy `.rope` layouts in approved batches; retain decision history |
 | `rope-quick` | Solo single-window path (fixes + small features): grill-lite, stop lines back to the pipeline |
-| `rope-harness-presets` | Bind leaf roles to harness-native presets for your host |
 
 ## `.rope/` layout
 

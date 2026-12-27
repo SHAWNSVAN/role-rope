@@ -4,7 +4,7 @@
 
 - **Facts** (code, tests, docs, primary sources, mature libraries): resolve
   through explore by default, per the
-  [handoff contract](../../rope-harness-presets/references/role-schema.md#exploration-and-validation-handoff).
+  [handoff contract](../../rope-go/references/role-schema.md#exploration-and-validation-handoff).
   Dispatch independent lookups in parallel — mandatory under the research
   floor below; research briefs carry output
   contracts per the explore research mode. A running
@@ -53,7 +53,7 @@ platform/service integration, or a "how do mature products do this"
 design judgment requires **parallel research dispatch before the decision
 rounds** — typically two briefs: repo precedent + external product survey
 (brief shape per
-[explore-research-mode.md](../../rope-harness-presets/references/explore-research-mode.md):
+[explore-research-mode.md](../../rope-go/references/explore-research-mode.md):
 question+why / primary sources / output path+sections / return shape).
 Purely internal small changes record `research: not-needed` + one-line
 reason on the issue/PRD.

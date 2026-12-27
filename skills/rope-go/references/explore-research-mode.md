@@ -1,9 +1,10 @@
 # Explore Research Mode
 
-External research with disk output is a **mode of `rope-explore`, declared
-by the brief** — not a separate agent. The preset carries an
+External research with disk output is a **mode of the explore leaf, declared
+by the brief** — not a separate agent. The role/seat carries an
 **unrestricted tool surface**; modes constrain behavior, not available tools.
-Tool-restricted presets can prevent research leaves from persisting findings.
+Restricting the worker's tools can prevent research leaves from persisting
+findings.
 
 ## Mode contract
 
@@ -37,7 +38,7 @@ exactly what it declares.
 
 ## Degradation
 
-Rare by construction — the preset ships unrestricted. Only when a host
+Rare by construction — the explore role ships unrestricted. Only when a host
 cannot grant web/write at all: run the research brief on a generic worker
-and **record the type used** (declared deviation). No schema,
-ranking, or manifest change — the three core roles are unchanged.
+and **record the type used** (declared deviation). No schema or role
+change — the three core roles are unchanged.

@@ -27,8 +27,8 @@ Rope 对这两件事各有一手：持久知识落在文件里而不是聊天记
 
 任何支持 skills + subagents 的宿主（pi、codex、agy……）都能用。
 `rope-init` 会安装由 `.rope/config.json` 驱动的四角色套件（Coordinator、
-Orchestrator、Executor、Verifier）；它检测已安装的宿主预设（当前为 Orca），
-否则退回显式自定义配置。`rope-harness-presets` 会把叶子模型的选路适配到你机器上的模型目录。
+Orchestrator、Executor、Verifier）；它检测已安装的派发宿主预设（当前为 Orca），
+否则退回显式自定义配置。
 
 ## 工作方式
 
@@ -97,7 +97,7 @@ Orchestrator、Executor、Verifier）；它检测已安装的宿主预设（当�
   Agent 派发成为唯一执行形态，skill 收缩为单一路径。
 - **2026-09-29 · ADR 0017**——派发成为契约：grill 阶段研究底线分层（shape 兜底）、
   叶子按简报即契约返回并带未知项纪律、必须派发 + 并行 E2E 旅程、go/E2E 期间父会话
-  不写代码、逐轮结晶、窄优先切片；explore 预设思考强度提升到 medium。
+  不写代码、逐轮结晶、窄优先切片；explore 叶子思考强度提升到 medium。
 - **2026-12-22 · 角色套件**——`rope-init` 安装四角色工作流（Coordinator、Orchestrator、Executor、Verifier）；配置化席位/派发渲染与宿主预设检测在 2026-12-25 跟上。
 - **2026-12-23 · 合并门与许可**——面向主分支合并的 coordinator 侧 merge-only 门落地（静态检查后 fast-forward 合并）；本 fork 采用 MIT + NO CLAUDE 许可（MITNC-1.0）。
 - **2026-12-25 · 交付门通用化**——门扩展到 merge、push、publish，授权证据绑定 commit、主分支与发布版本/标签；merge 仍只允许 fast-forward。
@@ -125,10 +125,6 @@ npx git+https://github.com/SHAWNSVAN/role-rope.git add --target ./.agents/skills
 干跑和配置的 `check` 都通过后才算初始化完成。完整契约见
 [role-kit-config.md](skills/rope-init/references/role-kit-config.md)。
 
-可选，每台机器或模型目录变化时调用 `rope-harness-presets` 技能，为你的宿主写
-`rope-*` 叶子预设。
-
-预设缺失从不阻塞——go/finish 软降级并记录在案。
 
 全局和项目目标都安装完整技能集、共享运行说明与随附脚本；跨 skill 引用相对于
 实际加载的 skill 解析，不依赖业务仓库里的 `.rope/`。只更新 CLI 不会刷新
@@ -146,7 +142,6 @@ npx git+https://github.com/SHAWNSVAN/role-rope.git add --target ./.agents/skills
 | `rope-summary` | 事后把可复用契约/经验沉进 `.rope/` |
 | `rope-clear` | 按确认批次整理文档、迁移旧版 `.rope` 布局，保留正式决策历史 |
 | `rope-quick` | 单人快修道，四条停止线退回管线 |
-| `rope-harness-presets` | 把叶子角色绑到宿主原生预设 |
 
 ## `.rope/` 布局
 
