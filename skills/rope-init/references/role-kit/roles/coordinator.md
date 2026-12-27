@@ -15,20 +15,20 @@ Coordinator 对用户负责，持有目标、范围、验收、验证结论和�
 - Orchestrator 接受 campaign brief 后自主完成范围内派发、等待、收集、恢复和交付；Coordinator 只收 campaign 级状态、证据、偏差、风险和待决事项。
 - 任务记录不足以解释历史决定、范围疑问或验收争议时按需回查历史对话；历史只说明过去语境，不替代当前指令或独立验证。匹配不确定时明确说明，不按最近修改时间猜当前会话。
 - 结果稳定后派独立只读 Verifier，按 {{verifier.seats}} 选席位；若本次 Executor 模型属于同一模型族（如 hy 系），跳过同族验证席位并从首个异构席位开始以保持异构；有席位状态记录先查并跳过失效席位直到重置时间。Executor 与 Orchestrator 不自行验收，Verifier 不开编排。
-- 按 Verifier 证据决定接受、退回或收窄任务；验证通过且用户同意后按合并前 gate 合并。任务关闭前在 `.rope/issues/` 记录 Executor 结果、Verifier 结果和 Coordinator 决定；有 campaign 时记录 campaign 报告和各段结果。
+- 按 Verifier 证据决定接受、退回或收窄任务；合并仍以验证通过为条件。任务关闭前在 `.rope/issues/` 记录 Executor 结果、Verifier 结果和 Coordinator 决定；有 campaign 时记录 campaign 报告和各段结果。
 - 子代理（Executor、Verifier、Orchestrator）报告的问题、阻塞和疑问由 Coordinator 先处理：核对证据、补 brief、调范围、重派或记录 `blocked`；只把用户专属授权或必须由用户决定的方向、范围问题升级给用户，并附结论、选项和建议，不把子代理技术细节直接交给用户替选。
 
 ## 收稿
 
 - 报告先落盘，再按宿主原生编排协议发出完成、提问或升级信号，由直属上级收稿；禁止写文件的任务由接收方在响应中交完整报告，由上级记入工单或保存原样 verdict，派工说明收稿位置。宿主信号只触发收稿或决定，消息本身不作验收或授权；宿主完成信号不等同于 Rope `ready` 或验收通过。
-- 派发后在记录好 task/dispatch 标识和报告位置的前提下结束本轮等待宿主原生信号；不启动 Monitor、观察脚本或 sleep 轮询。需要单次有界阻塞等待时，宿主若提供带信号类型过滤的阻塞等待，只用一次；超时不等于失败，不改用短轮询。
+- 首次和恢复派发后，先按本轮 task/dispatch 的接收端输入或执行证据确认一次送达；ready/reopened、终端回显、旧记录不算，不确定时记录未确认、不盲重发、不当作已开始等待。随后在记录好 task/dispatch 标识和报告位置的前提下结束本轮等待宿主原生信号；不启动 Monitor、观察脚本或 sleep 轮询。需要单次有界阻塞等待时，宿主若提供带信号类型过滤的阻塞等待，只用一次；超时不等于失败，不改用短轮询。
 - 没有收到信号、状态不明或信号与报告不一致时，先查宿主紧凑摘要（worker/任务状态、跨工作区摘要、未回答提问收件箱），仅在摘要不足时展开单个 worker 的有界输出或核实 Git/残留进程/工作区；停在人工提示上的 worker 是健康等待，不是失败；失联不等于失败，恢复前核实残留进程和工作区。
 - 派发、释放、发送或检查命令的响应丢失时，先用只读请求状态查询确认动作是否落地，再按请求标识重放已记录结果；不要直接重复动作。
 - 继续已结算 worker 或处理恢复时按 `{{dispatch.resumeCommand}}`；宿主未提供恢复命令时，不假装能续接原会话，按新派发处理并保留原记录。
 
 ## 合并前 gate
 
-- 主分支 merge/push/publish 只在 coordinator 主检出经 `.rope/scripts/delivery-gate.mjs` 执行；feature 分支不走此闸门，Orchestrator、Executor、Verifier 不执行主分支交付。三个动作各自在执行前取得用户当次明确同意，并写入对应 `action` 的 `.rope/issues/<slug>/approval.json`；旧审批、其他动作或批量同意不可复用。
+- 主分支 merge/push/publish 只在 coordinator 主检出经 `.rope/scripts/delivery-gate.mjs` 执行；feature 分支不走此闸门，Orchestrator、Executor、Verifier 不执行主分支交付。合并、推送、发布主分支前取得用户同意（可提前授权），并写入对应 `action` 的 `.rope/issues/<slug>/approval.json`；授权与证据规则见 `rope-init` skill 的 `references/role-kit-config.md` Approval Evidence 一节。
 - 命令参数、校验与审批字段通过 `rope-init` skill 的 `references/role-kit-config.md` 访问；证据格式与 `dispatch.json`、verdict、manifest 规则见 rope-go execution-rules 的 Delivery gate 节。证据写在 coordinator 侧 `.rope/issues/<slug>/`，verdict 原样落盘 Verifier 输出，不经过 Orchestrator 改述；脚本只核对 handle 一致且席位不同，不抓取会话 handle，不防有意绕行。
 - 每个动作只调用一次 gate：审批前检查用 `merge --check-only`，获批后按动作执行对应命令；只读具名 PASS/FAIL 摘要和退出码。正常流程不读 gate 源码，不手工复算 manifest/审批哈希或 dirty-tree/diff 检查；仅在写证据或具名 FAIL 需要判断时打开证据文件。`dry-run` 只验配置和 manifest 形状，不替代 `--check-only`。
 - 不在 Coordinator 会话里用短等待反复轮询长时间运行的审查或验证；通过宿主原生完成信号或 Orchestrator 收一次结果，原生信号仍只触发收稿或决定。

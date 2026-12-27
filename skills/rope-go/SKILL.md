@@ -46,8 +46,10 @@ Architecture constraints, guard/exception evidence, and merge gates: [references
 
 Coordinator runs `rope-go/scripts/delivery-gate.mjs` for main-branch delivery,
 once per action/candidate rather than per segment; feature-branch work does not
-use this gate. Approval evidence, `delivery.*` config keys, and push/publish
-contracts are in [role-kit config reference](../rope-init/references/role-kit-config.md).
+use this gate. Obtain user consent before merging, pushing, or publishing the
+main branch. Approval evidence, `delivery.*` config keys, and push/publish
+contracts are in
+[role-kit config reference](../rope-init/references/role-kit-config.md).
 Consume only the gate's named PASS/FAIL summary and exit status; do not read the
 gate source or duplicate its manifest/approval/diff checks by hand in the normal
 flow. Collect long-running review or verification through native Orca signals or
@@ -81,9 +83,11 @@ an Orchestrator instead of polling from the Coordinator session.
 Configured host-native orchestration starts supervised workers and delivers
 completion, question, escalation, and stop signals. Native signals only trigger
 report collection or a parent decision; they are never verification or
-authorization. The dispatching parent records task/dispatch identifiers and the
-report path, then waits for native signals without a Monitor, observer process,
-or polling loop. Use one bounded blocking wait where the host supports it; a
+authorization. Before waiting after an initial or resumed dispatch, the
+dispatching parent confirms that round's delivery once from receiver input or
+execution evidence; record unconfirmed delivery without blind resend. The
+dispatching parent records task/dispatch identifiers and the report path, then
+waits for native signals without a Monitor, observer process, or polling loop. Use one bounded blocking wait where the host supports it; a
 timeout is not failure and not a reason for short polling loops. When a signal
 is missing, ambiguous, or disagrees with the report, query compact host worker
 state, task summaries, and pending-question inbox views first; expand one

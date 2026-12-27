@@ -79,8 +79,9 @@ dependency decisions, rework recovery, repeated checkpoints, or large-context
 isolation, and writing tasks run in independent worktrees with a generated
 `AGENTS.override.md` (read-only tasks may share a fixed checkout). Main-branch
 merge, push, and publish go through `.rope/scripts/delivery-gate.mjs` on the
-configured main branch; merge is fast-forward only, and each action requires
-separate explicit user approval evidence. The Coordinator invokes the gate once
+configured main branch; merge is fast-forward only, and user consent is
+required before merging, pushing, or publishing the main branch. The
+Coordinator invokes the gate once
 per action and consumes only its named PASS/FAIL summary instead of duplicating
 checks by hand or polling long waits in its own session. Report collection uses configured
 host-native orchestration signals (completion, question, escalation, and stop);
@@ -104,7 +105,7 @@ and follow-up; its bundled orchestration skill is not started to replace Rope.
 | **Thin verify** | Paperwork only, run as finish's first stage. It never re-judges code; it checks the gate really closed. |
 | **Config-driven role kit** | `rope-init` detects host presets, writes chosen seats, dispatch, and delivery settings to `.rope/config.json`, and installs `.rope/roles/` plus project scripts; templates carry no model or host defaults. |
 | **Task-document publication review** | Task documents, commands, paths, and acceptance steps get an independent read-only review before first dispatch; approved hashes are reused or delta-reviewed after changes. |
-| **Main-branch delivery gate** | Merge, push, and publish go through one coordinator-side gate for the configured main branch; merge is fast-forward only, and each action requires fresh explicit user approval evidence. |
+| **Main-branch delivery gate** | Merge, push, and publish go through one coordinator-side gate for the configured main branch; merge is fast-forward only, and user consent is required before merging, pushing, or publishing the main branch. |
 | **Native worker collection** | The configured host starts supervised workers and delivers completion/question/escalation signals; signals only trigger collection or a parent decision, never acceptance. |
 
 ## How our thinking evolved

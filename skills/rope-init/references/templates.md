@@ -139,9 +139,11 @@ the superior records it in the issue record or saves the verdict verbatim.
 Host-native orchestration signals (completion, question, escalation, and stop)
 only trigger collection or a parent decision; they are neither acceptance nor
 authorization, and a native completion is not automatically a Rope `ready` or
-verdict. The superior records task/dispatch identifiers and the report path,
-then waits for native signals without a Monitor, observer process, or polling
-loop. Where the host provides a single bounded blocking wait, use it once;
+verdict. Before waiting after an initial or resumed dispatch, confirm that
+round's delivery once from receiver input or execution evidence; if uncertain,
+record unconfirmed without blind resend. The superior records task/dispatch
+identifiers and the report path, then waits for native signals
+without a Monitor, observer process, or polling loop. Where the host provides a single bounded blocking wait, use it once;
 timeout is not failure. If a signal is missing, ambiguous, or disagrees with
 the report, query compact host worker/task/pending-question summaries first;
 expand one worker's raw output only when needed, and treat human-prompt waiting
@@ -170,6 +172,12 @@ When `dispatch.command` uses the Orca preset:
 - `worker-show` requires `--dispatch <dispatch_id>`. Its
   `observation.agentWait` marks a worker parked on a human-only prompt as
   healthy waiting, not failed.
+- For the one delivery confirmation before waiting, use `orca orchestration
+  worker-show --dispatch <dispatch_id> --json`; expand with bounded `orca
+  orchestration worker-read --dispatch <dispatch_id> --source auto --limit <n>`
+  only when needed. Judge only this round's receiver input or execution
+  evidence; `ready`/`reopened`, terminal echo, and older records do not count.
+  Record unconfirmed when evidence is missing; do not resend blindly.
 - After a lost `worker-start`, `worker-release`, `send`, or `check` response,
   run `orca orchestration request-show --request <request_id> --json` and
   replay with `--retry-request <id>` when the receipt or error provides one.
@@ -184,10 +192,10 @@ When `dispatch.command` uses the Orca preset:
 
 ## Main-branch delivery
 
-Main merge/push/publish runs through `.rope/scripts/delivery-gate.mjs` with
-Coordinator-written approval evidence `.rope/issues/<slug>/approval.json`;
-feature branches do not use this gate. Config, approval, and command contract:
-[role-kit-config.md](role-kit-config.md).
+Obtain user consent before merging, pushing, or publishing the main branch.
+Main merge/push/publish runs through `.rope/scripts/delivery-gate.mjs` with Coordinator-written approval evidence
+`.rope/issues/<slug>/approval.json`; feature branches do not use this gate.
+Config, approval, and command contract: [role-kit-config.md](role-kit-config.md).
 
 ## Agent Doc Block
 

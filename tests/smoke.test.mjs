@@ -241,6 +241,9 @@ test("rope-init ships the canonical role-kit config and override reference", asy
   assert.match(reference, /\.rope\/scripts\/delivery-gate\.mjs/);
   assert.match(reference, /merge-gate\.mjs/);
   assert.match(reference, /approval\.json/);
+  assert.match(reference, /One explicit user consent may cover multiple actions/);
+  assert.match(reference, /Consent to a task or change does not by itself authorize delivery/);
+  assert.doesNotMatch(reference, /fresh explicit user consent for that action/);
   assert.match(reference, /delivery\.mainBranch/);
   assert.match(reference, /approvedBy/);
   assert.match(reference, /quote/);
@@ -307,6 +310,8 @@ test("role kit workspace rule shares fixed checkout only for pure read-only task
   assert.match(templates, /shared local git exclude/);
   assert.match(templates, /## Report collection/);
   assert.match(templates, /when a task forbids\s+writing files, the recipient returns the complete report in its response and\s+the superior records it in the issue record or saves the verdict verbatim/);
+  assert.match(templates, /orca orchestration\s+worker-show --dispatch <dispatch_id> --json/);
+  assert.match(templates, /orca\s+orchestration worker-read --dispatch <dispatch_id>/);
   assert.doesNotMatch(templates, /low-frequency fallback|optional observers|agent-monitor/);
 });
 
@@ -323,7 +328,7 @@ test("role kit entry keeps dispatch, workspace, report, and handoff pointers ali
   assert.match(entry, /接收方按派工消息先读对应角色与工单/);
   assert.match(entry, /原生完成、提问或升级信号只触发收稿或等待决定，不作验收或授权/);
   assert.match(entry, /Coordinator 按角色契约派独立 Verifier/);
-  assert.match(entry, /merge、push、publish 分别取得用户同意/);
+  assert.match(entry, /合并、推送、发布主分支前取得用户同意/);
   assert.match(entry, /宿主原生编排派发/);
   assert.match(entry, /不启动轮询进程/);
   assert.doesNotMatch(coordinator, /通知名义可用也可能丢失/);
@@ -344,6 +349,9 @@ test("role kit report collection keeps notifications non-authoritative and loss 
     assert.match(body, /宿主完成信号不等同于 Rope `ready` 或验收通过/);
     assert.match(body, /不启动 Monitor、观察脚本或 sleep 轮询/);
     assert.match(body, /没有收到信号、状态不明或信号与报告不一致时/);
+    assert.match(body, /接收端输入或执行证据/);
+    assert.match(body, /记录未确认、不盲重发/);
+    assert.doesNotMatch(body, /orca\b|worker-show|worker-read/i);
   }
   assert.match(coordinator, /失联不等于失败，恢复前核实残留进程和工作区/);
   assert.match(orchestrator, /失联不等于失败。恢复或重新派发前先核实残留进程和工作区状态/);
@@ -396,6 +404,7 @@ test("rope-go gate docs keep candidate-clean contract in execution-rules with a 
   assert.doesNotMatch(skill, /AGENTS\.override\.md/);
   assert.match(skill, /delivery-gate\.mjs/);
   assert.match(rules, /delivery-gate\.mjs/);
+  assert.doesNotMatch(skill, /worker-show|worker-read/);
 });
 
 test("role kit templates carry no baked-in model, provider, or personal tool defaults", async () => {

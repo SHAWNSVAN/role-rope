@@ -95,13 +95,12 @@ consumption contract.
 Coordinator writes `.rope/issues/<slug>/approval.json` only after explicit user
 consent; the gate reads it with `--approval <path>`.
 
-`merge`, `push`, and `publish` are three independent actions. Each requires
-fresh explicit user consent for that action before execution and its own
-approval evidence with the matching `action`; old approvals, approvals for a
-different action, and blanket/batch consent cannot be reused. Even when
-`push` or `publish` follows a task or change already approved for `merge`, the
-Coordinator must ask the user again and write a matching approval before
-executing that action.
+One explicit user consent may cover multiple actions when its scope names
+them. Each action records its own approval evidence with the matching `action`
+and may cite the same authorization; within that authorized scope, do not ask
+again. Consent to a task or change does not by itself authorize delivery. Old
+approvals, and approvals for a different action or outside the consent's scope,
+cannot be reused.
 
 Required fields: `action` (`merge`, `push`, or `publish`), `sha` (full 40/64 hex
 commit SHA bound exactly to candidate or current HEAD), `approvedBy` (non-empty
@@ -172,6 +171,9 @@ orchestration signals (completion, question, escalation, and stop) only trigger
 collection by the direct superior or a parent decision; they are neither
 acceptance nor authorization, and a native completion is not automatically a
 Rope `ready` or verdict.
+After an initial or resumed dispatch, confirm delivery once for that round
+from receiver input or execution evidence before waiting; if uncertain, record
+unconfirmed without blind resend.
 The superior records task/dispatch identifiers and the report path, then waits
 for native signals without a Monitor, observer process, or polling loop. Where
 the host provides a single bounded blocking wait with signal filters, use it
