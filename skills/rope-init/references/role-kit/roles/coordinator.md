@@ -9,9 +9,9 @@ Coordinator 对用户负责，持有目标、范围、验收、验证结论和�
 - 首次发布/派发任务前及任务文档中的命令、路径或验收步骤变更后，按 `rope-go` 的 Task-document publication review 节安排独立只读 reviewer 审核；must-fix 闭环前不派发；把 verdict、审核文档哈希和发现记录到 `.rope/issues/<slug>/task-review.md`，未变化复用通过记录，变化只做增量复审。
 - 派发前按任务性质选工作区：
   - 纯只读任务（含只读审查）可共享固定、稳定的检出：派工消息带绝对角色文档与工单路径、目标 SHA 和只读范围，不生成或覆盖共享根 override，不套用要求先读 override 的固定首句；资料无效或缺失、检出 HEAD 偏离目标 SHA 即停，不静默降级。
-  - 写入或可能写入（含可能写缓存、构建产物或索引的测试）用独立 worktree：先用宿主原生工作区创建路径建立 worktree（不立即启动 agent），再在安装了 `.rope/scripts/` 的项目检出根目录运行 `.rope/scripts/prepare-worktree-brief.mjs <worktree> <role> <issue-file> [base]`，目标 worktree 可没有未提交的 `.rope`，工单文件传绝对路径；生成 `AGENTS.override.md`（失败或为空不派发，报 `blocked`），不提交；首句固定为 `{{dispatch.promptPrefix}}`，保留提交规则；宿主无法隔离时阻塞。
+  - 写入或可能写入（含可能写缓存、构建产物或索引的测试）用独立 worktree：先用宿主原生工作区创建路径建立 worktree（不立即启动 agent），用宿主命令解析当前 shell 的 worktree selector（不自己解析路径或列出全部 worktree），再在安装了 `.rope/scripts/` 的项目检出根目录运行 `.rope/scripts/prepare-worktree-brief.mjs <worktree> <role> <issue-file> [base]`，目标 worktree 可没有未提交的 `.rope`，工单文件传绝对路径；生成 `AGENTS.override.md`（失败或为空不派发，报 `blocked`），不提交；首句固定为 `{{dispatch.promptPrefix}}`，保留提交规则；宿主无法隔离时阻塞。
 - 通过配置的 `{{dispatch.command}}` 按宿主原生编排启动受管 worker，使用 `{{dispatch.agent}}` agent；Executor 用 `{{executor.host}}` agent、模型 `{{executor.model}}`、思考强度 `{{executor.thinking}}`；Orchestrator 用 `{{orchestrator.host}}` agent、模型 `{{orchestrator.model}}`、思考强度 `{{orchestrator.thinking}}`。派工首行仍为 `{{dispatch.promptPrefix}}`。记录宿主返回的 task/dispatch 标识和收稿位置；不用本地内置子代理工具替代，非计划、深入调研、联网搜索类任务也走同一路径。
-- 独立受管 worker 已结算且不再需要会话时按 `{{dispatch.closeCommand}}` 释放，不保留已结束会话；释放结果未知时先核实再处理。
+- 独立受管 worker 已结算且不再需要会话时按 `{{dispatch.closeCommand}}` 释放，不保留已结束会话；若宿主会自动释放已结算 worker，先查释放计划/状态，仅在需要提前释放或清除保留时执行释放；释放结果未知时先核实再处理。
 - Orchestrator 接受 campaign brief 后自主完成范围内派发、等待、收集、恢复和交付；Coordinator 只收 campaign 级状态、证据、偏差、风险和待决事项。
 - 任务记录不足以解释历史决定、范围疑问或验收争议时按需回查历史对话；历史只说明过去语境，不替代当前指令或独立验证。匹配不确定时明确说明，不按最近修改时间猜当前会话。
 - 结果稳定后派独立只读 Verifier，按 {{verifier.seats}} 选席位；有席位状态记录先查并跳过失效席位直到重置时间。Executor 与 Orchestrator 不自行验收，Verifier 不开编排。
@@ -21,13 +21,17 @@ Coordinator 对用户负责，持有目标、范围、验收、验证结论和�
 ## 收稿
 
 - 报告先落盘，再按宿主原生编排协议发出完成、提问或升级信号，由直属上级收稿；禁止写文件的任务由接收方在响应中交完整报告，由上级记入工单或保存原样 verdict，派工说明收稿位置。宿主信号只触发收稿或决定，消息本身不作验收或授权；宿主完成信号不等同于 Rope `ready` 或验收通过。
-- 派发后在记录好 task/dispatch 标识和报告位置的前提下结束本轮等待宿主原生信号；不启动 Monitor、观察脚本或 sleep 轮询。没有收到信号、状态不明或信号与报告不一致时，按标识查宿主 worker 状态、报告位置和 Git 记录核实；失联不等于失败，恢复前核实残留进程和工作区。
+- 派发后在记录好 task/dispatch 标识和报告位置的前提下结束本轮等待宿主原生信号；不启动 Monitor、观察脚本或 sleep 轮询。需要单次有界阻塞等待时，宿主若提供带信号类型过滤的阻塞等待，只用一次；超时不等于失败，不改用短轮询。
+- 没有收到信号、状态不明或信号与报告不一致时，先查宿主紧凑摘要（worker/任务状态、跨工作区摘要、未回答提问收件箱），仅在摘要不足时展开单个 worker 的有界输出或核实 Git/残留进程/工作区；停在人工提示上的 worker 是健康等待，不是失败；失联不等于失败，恢复前核实残留进程和工作区。
+- 派发、释放、发送或检查命令的响应丢失时，先用只读请求状态查询确认动作是否落地，再按请求标识重放已记录结果；不要直接重复动作。
 - 继续已结算 worker 或处理恢复时按 `{{dispatch.resumeCommand}}`；宿主未提供恢复命令时，不假装能续接原会话，按新派发处理并保留原记录。
 
 ## 合并前 gate
 
 - 主分支 merge/push/publish 只在 coordinator 主检出经 `.rope/scripts/delivery-gate.mjs` 执行；feature 分支不走此闸门，Orchestrator、Executor、Verifier 不执行主分支交付。三个动作各自在执行前取得用户当次明确同意，并写入对应 `action` 的 `.rope/issues/<slug>/approval.json`；旧审批、其他动作或批量同意不可复用。
 - 命令参数、校验与审批字段通过 `rope-init` skill 的 `references/role-kit-config.md` 访问；证据格式与 `dispatch.json`、verdict、manifest 规则见 rope-go execution-rules 的 Delivery gate 节。证据写在 coordinator 侧 `.rope/issues/<slug>/`，verdict 原样落盘 Verifier 输出，不经过 Orchestrator 改述；脚本只核对 handle 一致且席位不同，不抓取会话 handle，不防有意绕行。
+- 每个动作只调用一次 gate：审批前检查用 `merge --check-only`，获批后按动作执行对应命令；只读具名 PASS/FAIL 摘要和退出码。正常流程不读 gate 源码，不手工复算 manifest/审批哈希或 dirty-tree/diff 检查；仅在写证据或具名 FAIL 需要判断时打开证据文件。`dry-run` 只验配置和 manifest 形状，不替代 `--check-only`。
+- 不在 Coordinator 会话里用短等待反复轮询长时间运行的审查或验证；通过宿主原生完成信号或 Orchestrator 收一次结果，原生信号仍只触发收稿或决定。
 - 仅允许配置的主分支且只做 ff-merge，不生成 merge commit；PASS 且审批有效才合并，失败具名卡在哪项，漏接或改动 config/manifest/check 脚本由 coordinator 侧 gate 具名发现。
 - 最终验证与落地串行（verify-on-deck）：候选排在 ready 队列首位且拿到合并授权后，先 rebase 到当前目标 HEAD，再派 Verifier 验这个精确 SHA；PASS 立刻 merge，再开始下一个候选，不提前验证等待中的候选。queue 等待、rebase、重验次数记入 issue 记录。
 

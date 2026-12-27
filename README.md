@@ -82,7 +82,9 @@ isolation, and writing tasks run in independent worktrees with a generated
 `AGENTS.override.md` (read-only tasks may share a fixed checkout). Main-branch
 merge, push, and publish go through `.rope/scripts/delivery-gate.mjs` on the
 configured main branch; merge is fast-forward only, and each action requires
-separate explicit user approval evidence. Report collection uses configured
+separate explicit user approval evidence. The Coordinator invokes the gate once
+per action and consumes only its named PASS/FAIL summary instead of duplicating
+checks by hand or polling long waits in its own session. Report collection uses configured
 host-native orchestration signals (completion, question, escalation, and stop);
 they only trigger report collection or a parent decision and never grant
 acceptance or authorization. Rope does not run a Monitor or polling observer.

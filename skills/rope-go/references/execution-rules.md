@@ -117,13 +117,24 @@ never merges while a leaf is running that could touch the same paths.
 
 ## Delivery gate (coordinator side)
 
-Coordinator runs `rope-go/scripts/delivery-gate.mjs` once before main-branch
-delivery, not per segment; feature-branch operations do not use this gate.
+Coordinator runs `rope-go/scripts/delivery-gate.mjs` once per action before
+main-branch delivery, not per segment; feature-branch operations do not use this gate.
 Config and approval evidence contract: [role-kit config reference](../../rope-init/references/role-kit-config.md). Coordinator writes
 `.rope/issues/<slug>/approval.json` only after explicit user consent with
 `action`, `sha`, `approvedBy`, `quote`, `approvedAt`, `targetBranch` (publish
 adds `version`/`tag`); missing/invalid/expired/mismatched evidence fails named
 without action.
+
+**Summary-only consumption:** before approval, use `merge --check-only` once
+for branch checks; then run one delivery command for the approved action. Read
+only the gate's printed PASS/FAIL check names and exit status. Do not read the
+gate source, recompute manifest/approval hashes, or duplicate dirty-tree/diff
+checks by hand in the normal flow; open the evidence files only when writing
+them or when a named FAIL needs judgment. `dry-run` only checks config and
+manifest shape and does not replace `--check-only`. Do not wait for long-running
+review or verification by polling the same command with short waits from the
+Coordinator session; collect one result through native Orca signals or an
+Orchestrator.
 
 **Verify-on-deck scheduling:** serialize final verification with landing.
 Start a candidate's final verification only when it is next in the

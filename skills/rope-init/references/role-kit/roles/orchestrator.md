@@ -11,9 +11,9 @@ Orchestrator 是有限多段 campaign 的执行中介，使用 `{{orchestrator.h
 - 把 brief 拆成有明确继续条件的有界任务段。
 - 每段派发前按任务性质选工作区：
   - 纯只读任务（含只读审查）可共享固定、稳定的检出：派工消息带绝对角色文档与工单路径、目标 SHA 和只读范围，不生成或覆盖共享根 override，不套用要求先读 override 的固定首句；资料无效或缺失、检出 HEAD 偏离目标 SHA 即停，不静默降级。
-  - 写入或可能写入（含可能写缓存、构建产物或索引的测试）用独立 worktree：先用宿主原生工作区创建路径建立 worktree（不立即启动 agent），再在安装了 `.rope/scripts/` 的项目检出根目录运行 `.rope/scripts/prepare-worktree-brief.mjs <worktree> executor <issue-file> [base]`，目标 worktree 可没有未提交的 `.rope`，工单文件传绝对路径；生成 `AGENTS.override.md`（失败或为空不派发，报 `blocked`），不提交；首句固定为 `{{dispatch.promptPrefix}}`，保留提交规则；宿主无法隔离时阻塞。
+  - 写入或可能写入（含可能写缓存、构建产物或索引的测试）用独立 worktree：先用宿主原生工作区创建路径建立 worktree（不立即启动 agent），用宿主命令解析当前 shell 的 worktree selector（不自己解析路径或列出全部 worktree），再在安装了 `.rope/scripts/` 的项目检出根目录运行 `.rope/scripts/prepare-worktree-brief.mjs <worktree> executor <issue-file> [base]`，目标 worktree 可没有未提交的 `.rope`，工单文件传绝对路径；生成 `AGENTS.override.md`（失败或为空不派发，报 `blocked`），不提交；首句固定为 `{{dispatch.promptPrefix}}`，保留提交规则；宿主无法隔离时阻塞。
 - 通过配置的 `{{dispatch.command}}` 按宿主原生编排启动受管 Executor worker，使用 `{{dispatch.agent}}` agent；Executor 用 `{{executor.host}}` agent、模型 `{{executor.model}}`、思考强度 `{{executor.thinking}}`，不用本地内置子代理工具替代。记录 task/dispatch 标识和收稿位置。
-- 受管 worker 已结算且不再需要会话时按 `{{dispatch.closeCommand}}` 释放，不保留已结束会话；释放结果未知时先核实再处理。
+- 受管 worker 已结算且不再需要会话时按 `{{dispatch.closeCommand}}` 释放，不保留已结束会话；若宿主会自动释放已结算 worker，先查释放计划/状态，仅在需要提前释放或清除保留时执行释放；释放结果未知时先核实再处理。
 - 把 Executor 的 checkpoint、恢复尝试、任务状态决定和继续上下文留在自己的上下文中，不转发给 Coordinator。
 - 在有效 checkpoint 后仍有验收路径时恢复任务：先走现有收稿与状态核实路径，再按恢复方式处理：{{dispatch.resumeCommand}}。恢复仍无有效结果时记录执行问题并报告 `blocked`。
 - 稳定段结果交给 Coordinator，由 Coordinator 派发独立 Verifier；不自行验收。
@@ -22,7 +22,9 @@ Orchestrator 是有限多段 campaign 的执行中介，使用 `{{orchestrator.h
 ## 收稿与恢复
 
 - 报告先落盘，再按宿主原生编排协议发出完成、提问或升级信号，由直属上级收稿；禁止写文件的任务由接收方在响应中交完整报告，由上级记入工单或保存原样 verdict，派工说明收稿位置。宿主信号只触发收稿或决定，消息本身不作验收或授权；宿主完成信号不等同于 Rope `ready` 或验收通过。
-- 派发后在记录好 task/dispatch 标识和报告位置的前提下结束本轮等待宿主原生信号；不启动 Monitor、观察脚本或 sleep 轮询。没有收到信号、状态不明或信号与报告不一致时，按标识查宿主 worker 状态、报告位置和 Git 记录核实。失联不等于失败。恢复或重新派发前先核实残留进程和工作区状态，再按 checkpoint 或 `{{dispatch.resumeCommand}}` 处理；宿主未提供恢复命令时按新派发处理并保留原记录。
+- 派发后在记录好 task/dispatch 标识和报告位置的前提下结束本轮等待宿主原生信号；不启动 Monitor、观察脚本或 sleep 轮询。需要单次有界阻塞等待时，宿主若提供带信号类型过滤的阻塞等待，只用一次；超时不等于失败，不改用短轮询。
+- 没有收到信号、状态不明或信号与报告不一致时，先查宿主紧凑摘要（worker/任务状态、跨工作区摘要、未回答提问收件箱），仅在摘要不足时展开单个 worker 的有界输出或核实 Git/残留进程/工作区；停在人工提示上的 worker 是健康等待，不是失败。失联不等于失败。恢复或重新派发前先核实残留进程和工作区状态，再按 checkpoint 或 `{{dispatch.resumeCommand}}` 处理；宿主未提供恢复命令时按新派发处理并保留原记录。
+- 派发、释放、发送或检查命令的响应丢失时，先用只读请求状态查询确认动作是否落地，再按请求标识重放已记录结果；不要直接重复动作。
 
 ## checkpoint 处理
 

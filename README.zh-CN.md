@@ -62,7 +62,8 @@ Orchestrator、Executor、Verifier）；它检测已安装的宿主预设（当�
 写入任务在独立 worktree 里执行，并带有生成的 `AGENTS.override.md`（只读任务可
 共享固定检出）。主分支的 merge、push、publish 都走 `.rope/scripts/delivery-gate.mjs`
 ——只针对配置的主分支；只有 merge 要求 fast-forward，每个动作都要单独的用户
-显式授权证据。收稿使用配置宿主的原生编排信号（完成、提问、升级、停止）；信号只触发收稿
+显式授权证据。Coordinator 每个动作只调用一次门，只读具名 PASS/FAIL 摘要，不在
+正常流程手算复检，也不在自己的会话里轮询长时间等待。收稿使用配置宿主的原生编排信号（完成、提问、升级、停止）；信号只触发收稿
 或上级决定，从不授予验收或授权。Rope 不运行 Monitor 或轮询观察器。Orca 预设使用原生
 编排完成受管 worker 的启动、释放和续接，不启动宿主自带的编排技能来替代 Rope。
 

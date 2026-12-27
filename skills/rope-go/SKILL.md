@@ -45,9 +45,13 @@ Architecture constraints, guard/exception evidence, and merge gates: [references
 ## Delivery gate
 
 Coordinator runs `rope-go/scripts/delivery-gate.mjs` for main-branch delivery,
-once per candidate/commit rather than per segment; feature-branch work does not
+once per action/candidate rather than per segment; feature-branch work does not
 use this gate. Approval evidence, `delivery.*` config keys, and push/publish
 contracts are in [role-kit config reference](../rope-init/references/role-kit-config.md).
+Consume only the gate's named PASS/FAIL summary and exit status; do not read the
+gate source or duplicate its manifest/approval/diff checks by hand in the normal
+flow. Collect long-running review or verification through native Orca signals or
+an Orchestrator instead of polling from the Coordinator session.
 
 - `dry-run --repo <path>` validates `.rope/config.json` (and manifest if
   present) without git or checks; failure means malformed configuration or
@@ -79,10 +83,19 @@ completion, question, escalation, and stop signals. Native signals only trigger
 report collection or a parent decision; they are never verification or
 authorization. The dispatching parent records task/dispatch identifiers and the
 report path, then waits for native signals without a Monitor, observer process,
-or polling loop. A missing, ambiguous, or report-inconsistent signal is checked
-against worker state, Git records, residual processes, and the worktree before
-recovery. Continue a settled worker through the configured resume command, or
-redispatch while preserving its record when the host provides no resume route.
+or polling loop. Use one bounded blocking wait where the host supports it; a
+timeout is not failure and not a reason for short polling loops. When a signal
+is missing, ambiguous, or disagrees with the report, query compact host worker
+state, task summaries, and pending-question inbox views first; expand one
+worker's raw output only when the summary is insufficient, and treat a worker
+parked on a human-only prompt as healthy waiting rather than failed. After a
+lost mutation response, use the host's read-only request-status query before
+repeating the action, and replay by request id when the host provides
+idempotent replay. If the host auto-releases settled workers, check the
+scheduled release/terminal state before calling release; release only to do it
+sooner or clear a keep-open. Continue a settled worker through the configured
+resume command, or redispatch while preserving its record when the host
+provides no resume route.
 Contract:
 [role-kit-config.md](../rope-init/references/role-kit-config.md#report-collection).
 

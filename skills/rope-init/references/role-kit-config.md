@@ -54,6 +54,10 @@ worktree-root `AGENTS.override.md` without relying on git exclude.
 Main-branch delivery uses `.rope/scripts/delivery-gate.mjs`; feature-branch
 operations do not use this gate. Only the configured main branch
 (`delivery.mainBranch`, default `main`) may be merged, pushed, or published.
+Invoke the gate once per action, consume only its named PASS/FAIL summary and
+exit status, and do not duplicate the gate's evidence or diff checks by hand;
+see `rope-go/references/execution-rules.md` Delivery gate for the summary-only
+consumption contract.
 
 - `dry-run --repo <path>`: validate config and issue manifests without git or
   checks.
@@ -63,9 +67,10 @@ operations do not use this gate. Only the configured main branch
   configured main branch; rejects non-main targets. Preserves candidate
   HEAD/clean/temp-worktree checks, G1-G5, H1, F1, waivers, manifest handling,
   and fast-forward-only merge (no merge commit). `--check-only` stops after
-  checks without requiring approval or merging. Otherwise `--approval` must be
-  a valid approval with `action:"merge"`, `sha` equal to the candidate SHA, and
-  `targetBranch` matching the main branch; only then ff-merge.
+  checks without requiring approval or merging and is the normal pre-approval
+  check. Otherwise `--approval` must be a valid approval with `action:"merge"`,
+  `sha` equal to the candidate SHA, and `targetBranch` matching the main
+  branch; only then ff-merge.
 - `push --coordinator <path> --approval <file>`: requires current branch =
   configured main branch, clean worktree (no tracked changes or untracked files
   besides local `.rope/` content and untracked `AGENTS.override.md`), HEAD equal
@@ -113,7 +118,9 @@ node .rope/scripts/prepare-worktree-brief.mjs <worktree> <role> <issue-file> [ba
 
 Run it from the project checkout root that contains the installed
 `.rope/scripts/`; pass the destination worktree and an absolute issue-file
-path. The destination worktree may lack uncommitted `.rope/` files.
+path. Resolve the current shell's worktree selector with the host's selector
+query instead of parsing paths or listing all worktrees. The destination
+worktree may lack uncommitted `.rope/` files.
 
 `<role>` is `executor`, `verifier`, or `orchestrator`. The generator:
 
@@ -161,11 +168,21 @@ collection by the direct superior or a parent decision; they are neither
 acceptance nor authorization, and a native completion is not automatically a
 Rope `ready` or verdict.
 The superior records task/dispatch identifiers and the report path, then waits
-for native signals without a Monitor, observer process, or polling loop. If a
-signal is missing, ambiguous, or disagrees with the report, inspect worker
-state, Git records, residual processes, and the worktree before recovery; loss
-is not failure. Continue through `dispatch.resumeCommand`, or redispatch while
-preserving the prior record when the host provides no resume command.
+for native signals without a Monitor, observer process, or polling loop. Where
+the host provides a single bounded blocking wait with signal filters, use it
+once; timeout is not failure and is not a reason for short polling loops. If a
+signal is missing, ambiguous, or disagrees with the report, query compact host
+worker state, task summaries, and pending-question inbox views first; expand
+one worker's raw output only when the summary is insufficient, and treat a
+worker parked on a human-only prompt as healthy waiting rather than failed.
+Use host cross-worktree summaries instead of per-worktree file/process hunts.
+After a lost mutation response for start/release/send/check, query whether the
+request took effect and replay by request id when the host supports idempotent
+replay, instead of repeating the action. If the host auto-releases settled
+workers, check scheduled release/terminal state before invoking release;
+release only to release sooner or clear a keep-open. Loss is not failure.
+Continue through `dispatch.resumeCommand`, or redispatch while preserving the
+prior record when the host provides no resume command.
 
 ## Rendering and Validation
 

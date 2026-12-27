@@ -138,11 +138,46 @@ only trigger collection or a parent decision; they are neither acceptance nor
 authorization, and a native completion is not automatically a Rope `ready` or
 verdict. The superior records task/dispatch identifiers and the report path,
 then waits for native signals without a Monitor, observer process, or polling
-loop. If a signal is missing, ambiguous, or disagrees with the report, inspect
-worker state, Git records, residual processes, and the worktree before recovery;
-loss is not failure. Continue through `dispatch.resumeCommand`, or redispatch
-with the prior record when the host provides no resume command. Contract:
+loop. Where the host provides a single bounded blocking wait, use it once;
+timeout is not failure. If a signal is missing, ambiguous, or disagrees with
+the report, query compact host worker/task/pending-question summaries first;
+expand one worker's raw output only when needed, and treat human-prompt waiting
+as healthy rather than failed. After a lost mutation response, query request
+status and replay by request id when supported instead of repeating the action.
+If the host auto-releases settled workers, check scheduled release state before
+calling release; release only to release sooner or clear a keep-open. Loss is
+not failure. Continue through `dispatch.resumeCommand`, or redispatch with the
+prior record when the host provides no resume command. Contract:
 [role-kit-config.md](role-kit-config.md#report-collection).
+
+### Orca preset command notes
+
+When `dispatch.command` uses the Orca preset:
+
+- Resolve the current shell worktree with `orca worktree current --json`.
+- Compact state and recovery: `orca orchestration worker-list --run <run_id>
+  --json`, `orca orchestration run-show --id <run_id> --json`,
+  `orca orchestration task-list --brief --run <run_id> --json`,
+  `orca orchestration inbox --run <run_id> --pending-questions` (after context
+  loss, `orca orchestration inbox --terminal run:<run_id> --limit <n> --full`),
+  `orca orchestration worker-show --dispatch <dispatch_id> --json`,
+  `orca orchestration worker-read --dispatch <dispatch_id> --source auto
+  --limit <n>`, `orca worktree ps --since 30m --agent-wait --json`, and
+  `orca worktree show --worktree <selector> --json`.
+- `worker-show` requires `--dispatch <dispatch_id>`. Its
+  `observation.agentWait` marks a worker parked on a human-only prompt as
+  healthy waiting, not failed.
+- After a lost `worker-start`, `worker-release`, `send`, or `check` response,
+  run `orca orchestration request-show --request <request_id> --json` and
+  replay with `--retry-request <id>` when the receipt or error provides one.
+- One bounded wait in-turn: `orca orchestration check --wait --types
+  worker_done,question,escalation --timeout-ms <n> --json`. A timeout is not
+  failure and is not a reason for short polling loops.
+- On a runtime advertising `orchestration.worker-auto-release.v1`, an accepted
+  `worker_done` schedules release about two minutes later (`autoReleaseAt` in
+  `worker-show`/`worker-list`); check `orca orchestration worker-list --run
+  <run_id> --json` and call `orca orchestration worker-release --dispatch
+  <dispatch_id>` only to release sooner or clear a keep-open.
 
 ## Main-branch delivery
 
