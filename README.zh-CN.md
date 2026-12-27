@@ -116,8 +116,8 @@ npx git+https://github.com/SHAWNSVAN/role-rope.git add --target ./.agents/skills
 然后在你要管理的仓库里，调用 `rope-init` 技能搭起 `.rope/`（GLOSSARY、routes、adr、specs……）。
 
 `rope-init` 检测已安装的宿主预设与 agent/model/effort 候选，询问派发宿主预设，
-以及 executor、orchestrator 和非空有序的 verifier 席位（展示预设自动填好的派发值，
-并从选定的 executor.host 推导 `dispatch.agent`；无预设时走显式自定义字段），
+以及编程/推理 executor、文本/办公 executor、orchestrator 和非空有序的 verifier 席位（展示预设自动填好的派发值，
+并从选定的编程/推理 executor.host 推导 `dispatch.agent`；hy 系 executor 的验证席位从首个异构席位开始；无预设时走显式自定义字段），
 保留已有配置值，写入 `.rope/config.json`，安装 `.rope/roles/<role>.md` 与
 `.rope/scripts/`（`delivery-gate.mjs`、`prepare-worktree-brief.mjs`），并把
 `## Rope` 入口块合并进 `AGENTS.md`；

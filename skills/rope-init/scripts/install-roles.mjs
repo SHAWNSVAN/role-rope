@@ -49,9 +49,9 @@ function validateSeat(value, label) {
 
 function validateAgentsConfig(value) {
   if (!value.agents || typeof value.agents !== "object" || Array.isArray(value.agents)) {
-    return "config.agents is required; run rope-init to ask the user for executor, orchestrator, and verifier seats while keeping existing config values";
+    return "config.agents is required; run rope-init to ask the user for coding/reasoning executor, text/office executor, orchestrator, and verifier seats while keeping existing config values";
   }
-  for (const role of ["executor", "orchestrator"]) {
+  for (const role of ["executor", "executorText", "orchestrator"]) {
     const failure = validateSeat(value.agents[role], `agents.${role}`);
     if (failure) return failure;
   }
@@ -114,6 +114,9 @@ function renderTemplate(text, config) {
     "executor.host": config.agents.executor.host,
     "executor.model": config.agents.executor.model,
     "executor.thinking": config.agents.executor.thinking,
+    "executorText.host": config.agents.executorText.host,
+    "executorText.model": config.agents.executorText.model,
+    "executorText.thinking": config.agents.executorText.thinking,
     "orchestrator.host": config.agents.orchestrator.host,
     "orchestrator.model": config.agents.orchestrator.model,
     "orchestrator.thinking": config.agents.orchestrator.thinking,

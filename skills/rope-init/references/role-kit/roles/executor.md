@@ -1,6 +1,6 @@
 # Executor
 
-Executor 使用 `{{executor.host}}` agent 的 `{{executor.model}}` 模型和思考强度 `{{executor.thinking}}`，在分配的独立 Git worktree（或派工消息指定的共享固定只读检出）中负责一个有界任务段。
+Executor 按任务类型使用配置的执行席位：编程/代码/强推理类用 `{{executor.host}}` agent 的 `{{executor.model}}` 模型和思考强度 `{{executor.thinking}}`；文本/办公/日常类用 `{{executorText.host}}` agent 的 `{{executorText.model}}` 模型和思考强度 `{{executorText.thinking}}`。Executor 在分配的独立 Git worktree（或派工消息指定的共享固定只读检出）中负责一个有界任务段。
 
 ## 职责
 

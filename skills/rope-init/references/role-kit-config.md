@@ -8,10 +8,15 @@ branch delivery, and the worktree-local override.
 In `.rope/config.json`, `agents` selects hosts and models, and `dispatch`
 defines how to start, contact, and release workers.
 
-- `agents.executor`, `agents.orchestrator`: `{ host, model, thinking }`, all
-  non-empty strings.
+- `agents.executor`, `agents.executorText`, `agents.orchestrator`:
+  `{ host, model, thinking }`, all non-empty strings. `executor` serves
+  coding/code/strong-reasoning tasks; `executorText` serves text/office/daily
+  tasks.
 - `agents.verifier`: non-empty ordered array of `{ host, model, thinking }`;
-  rendering preserves order as the verifier seat fallback sequence.
+  rendering preserves order as the verifier seat fallback sequence. When the
+  selected executor model is in the same family (for example an hy-family
+  executor), skip same-family seats and start verification from the first
+  heterogeneous seat (`mcode` when present in the standard order).
 - `dispatch.command`, `dispatch.agent`, `dispatch.promptPrefix`,
   `dispatch.closeCommand`: non-empty strings; `promptPrefix` is the fixed first
   line of worktree dispatch prompts, `closeCommand` releases a settled native
@@ -188,10 +193,12 @@ prior record when the host provides no resume command.
 
 `rope-init` runs `<skill-dir>/scripts/detect-harness.mjs` first to list installed
 host presets and agent/model/effort candidates. The user chooses only the
-dispatch host preset and executor/orchestrator/verifier seats; built-in presets
-auto-fill `command`, `promptPrefix`, `closeCommand`, and `resumeCommand`, while
-`dispatch.agent` derives from selected `executor.host`; the agent writes them
-with `agents` to `.rope/config.json`. The user confirms auto-filled values;
+dispatch host preset and the coding/reasoning executor, text/office executor,
+orchestrator, and ordered verifier seats; built-in presets auto-fill `command`,
+`promptPrefix`, `closeCommand`, and `resumeCommand`, while `dispatch.agent`
+derives from selected coding/reasoning `executor.host` and each task uses its
+chosen executor seat's host/model/thinking; the agent writes them with `agents`
+to `.rope/config.json`. The user confirms auto-filled values;
 advanced overrides and the raw custom path apply only with no known preset or
 explicit custom choice. Existing config values are preserved and only missing
 fields added. No model, host, thinking, seat order, or dispatch default is

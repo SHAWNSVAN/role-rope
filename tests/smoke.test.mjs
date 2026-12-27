@@ -39,6 +39,7 @@ const VALID_CONFIG = {
   worktreeSetup: "host-managed",
   agents: {
     executor: { host: "test-host", model: "provider/executor-model", thinking: "medium" },
+    executorText: { host: "text-host", model: "provider/text-executor-model", thinking: "medium" },
     orchestrator: { host: "test-host", model: "provider/orchestrator-model", thinking: "medium" },
     verifier: [
       { host: "verify-a", model: "provider/verifier-a", thinking: "medium" },
@@ -169,6 +170,7 @@ test("rope-init ships the five role kit templates in references", async () => {
   assert.match(coordinator, /\.rope\/scripts\/delivery-gate\.mjs/);
   assert.match(coordinator, /approval\.json/);
   assert.match(coordinator, /\{\{executor\.model\}\}/);
+  assert.match(coordinator, /\{\{executorText\.model\}\}/);
   assert.match(coordinator, /\{\{verifier\.seats\}\}/);
   assert.doesNotMatch(coordinator, /merge-gate\.mjs/);
   const orchestrator = await readFile(join(ROLE_KIT, "roles", "orchestrator.md"), "utf8");
@@ -430,6 +432,7 @@ test("role kit installer merges idempotently and preserves existing content", as
     }
     const renderedExecutor = await readFile(join(target, ".rope", "roles", "executor.md"), "utf8");
     assert.match(renderedExecutor, /provider\/executor-model/);
+    assert.match(renderedExecutor, /provider\/text-executor-model/);
     assert.match(renderedExecutor, /AGENTS\.override\.md/);
     assert.match(renderedExecutor, /共享固定检出/);
     assert.doesNotMatch(renderedExecutor, /\{\{/);

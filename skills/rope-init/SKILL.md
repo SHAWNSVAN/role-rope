@@ -74,8 +74,15 @@ Role kit templates (rendered from `.rope/config.json`):
    installed agent/model/effort candidates. Ask only:
    - which detected dispatch host preset to use (confirm the single or
      recommended candidate; allow an explicit advanced custom choice)
-   - the `executor`, `orchestrator`, and non-empty ordered `verifier` seats:
-     each `{host, model, thinking}` chosen from detected candidates
+   - the two `executor` seats by task type, each `{host, model, thinking}`
+     chosen from detected candidates: `executor` for coding/code/strong-reasoning
+     tasks, and `executorText` for text/office/daily tasks
+   - the `orchestrator`, and non-empty ordered `verifier` seats: each
+     `{host, model, thinking}` chosen from detected candidates
+   When the selected executor model is hy-family (for example
+   `codebuddy/hy*`), start the ordered verifier seats from `mcode` (skip
+   same-family hy verifier seats) so executor and verifier stay heterogeneous;
+   show the order for confirmation and never choose it silently.
    Do not ask the user to type or memorize dispatch commands. The selected
    preset fills preset-controlled dispatch values automatically.
    The detected Orca preset uses native orchestration commands for supervised
@@ -83,8 +90,9 @@ Role kit templates (rendered from `.rope/config.json`):
    without choosing an agent or model.
    `dispatch.agent` is not preset-defaulted: derive it from the
    user's selected `executor.host` (or confirm an installed agent choice from
-   the candidates). Show auto-filled dispatch values on the confirmation page
-   with the chosen seats; advanced users may override them explicitly.
+   the candidates); dispatch each Executor task with the chosen seat's
+   host/model/thinking. Show auto-filled dispatch values on the confirmation
+   page with the chosen seats; advanced users may override them explicitly.
    If no known host preset is detected or the user chooses custom, enter the
    advanced custom path and ask only the minimum raw dispatch fields needed;
    `resumeCommand: "none"` means the host provides no supported resume command.

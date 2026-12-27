@@ -11,6 +11,7 @@ const SLUG = "gate-demo";
 const AGENT_CONFIG = {
   agents: {
     executor: { host: "test-host", model: "provider/executor-model", thinking: "medium" },
+    executorText: { host: "text-host", model: "provider/text-executor-model", thinking: "medium" },
     orchestrator: { host: "test-host", model: "provider/orchestrator-model", thinking: "medium" },
     verifier: [{ host: "verify-a", model: "provider/verifier-a", thinking: "medium" }],
   },

@@ -15,6 +15,7 @@ const VALID_CONFIG = {
   worktreeSetup: "host-managed",
   agents: {
     executor: { host: "test-host", model: "provider/executor-model", thinking: "medium" },
+    executorText: { host: "text-host", model: "provider/text-executor-model", thinking: "medium" },
     orchestrator: { host: "test-host", model: "provider/orchestrator-model", thinking: "medium" },
     verifier: [
       { host: "verify-a", model: "provider/verifier-a", thinking: "medium" },
@@ -60,10 +61,12 @@ test("valid config with passing check reports initialization complete", async ()
     await assertRolesAndAgents(target);
     const executor = await readFile(join(target, ".rope", "roles", "executor.md"), "utf8");
     assert.match(executor, /provider\/executor-model/);
+    assert.match(executor, /provider\/text-executor-model/);
     assert.match(executor, /AGENTS\.override\.md/);
     assert.doesNotMatch(executor, /\{\{/);
     const coordinator = await readFile(join(target, ".rope", "roles", "coordinator.md"), "utf8");
     assert.match(coordinator, /verify-a\/provider\/verifier-a/);
+    assert.match(coordinator, /provider\/text-executor-model/);
     assert.match(coordinator, /verify-b\/provider\/verifier-b/);
     assert.ok(
       coordinator.indexOf("verify-a/provider/verifier-a") <
@@ -203,6 +206,8 @@ test("rope-init docs point to single-source config and override references", asy
   assert.match(skill, /derive it from the\s+user's selected `executor\.host`/);
   assert.match(skill, /\[references\/templates\.md\]\(references\/templates\.md\)/);
   assert.match(skill, /\[references\/role-kit-config\.md\]\(references\/role-kit-config\.md\)/);
+  assert.match(skill, /`executorText` for text\/office\/daily tasks/);
+  assert.match(skill, /start the ordered verifier seats from `mcode`/);
   assert.doesNotMatch(skill, /## Role contract|## Task|Base: <sha>/);
 
   const templates = await readFile(
@@ -216,6 +221,7 @@ test("rope-init docs point to single-source config and override references", asy
   assert.doesNotMatch(templates, /## Role contract|## Task|Base: <sha>/);
   assert.doesNotMatch(templates, /"overrideFile":/);
   assert.match(templates, /"command": "orca orchestration worker-start --environment local"/);
+  assert.match(templates, /"executorText": \{ "host": "<host>", "model": "<model>", "thinking": "<effort>" \}/);
   assert.match(templates, /"agent": "<selected executor\.host>"/);
   assert.match(templates, /"closeCommand": "orca orchestration worker-release --dispatch <dispatch_id>"/);
   assert.match(templates, /"resumeCommand": "orca orchestration send --to dispatch:<dispatch_id>/);
@@ -234,6 +240,8 @@ test("rope-init docs point to single-source config and override references", asy
   assert.match(reference, /Base: <sha>/);
   assert.match(reference, /dispatch\.overrideFile/);
   assert.match(reference, /does not install a Monitor or observer process/);
+  assert.match(reference, /agents\.executorText/);
+  assert.match(reference, /first\s+heterogeneous seat/);
 
   const spec = await readFile(join(ROOT, ".rope", "specs", "role-kit-config.md"), "utf8");
   assert.match(spec, /\.\.\/\.\.\/skills\/rope-init\/references\/role-kit-config\.md/);
@@ -280,6 +288,20 @@ test("missing config reports incomplete initialization without writing rendered 
     await assert.rejects(() => stat(join(target, ".rope", "roles", "coordinator.md")));
     await assert.rejects(() => stat(join(target, "AGENTS.md")));
     await assert.rejects(() => stat(join(target, ".rope", "config.json")));
+  } finally {
+    await rm(target, { recursive: true, force: true });
+  }
+});
+
+test("config without executorText reports a clear initialization failure", async () => {
+  const target = await mkdtemp(join(tmpdir(), "rope-init-no-text-executor-"));
+  try {
+    const { executorText, ...withoutTextExecutor } = VALID_CONFIG.agents;
+    await writeConfig(target, { ...VALID_CONFIG, agents: withoutTextExecutor });
+    const run = runInstaller(target);
+    assert.equal(run.status, 1, run.output);
+    assert.match(run.output, /初始化未完成: .*config\.agents\.executorText must be an object/);
+    await assert.rejects(() => stat(join(target, ".rope", "roles", "executor.md")));
   } finally {
     await rm(target, { recursive: true, force: true });
   }

@@ -12,7 +12,7 @@ Orchestrator 是有限多段 campaign 的执行中介，使用 `{{orchestrator.h
 - 每段派发前按任务性质选工作区：
   - 纯只读任务（含只读审查）可共享固定、稳定的检出：派工消息带绝对角色文档与工单路径、目标 SHA 和只读范围，不生成或覆盖共享根 override，不套用要求先读 override 的固定首句；资料无效或缺失、检出 HEAD 偏离目标 SHA 即停，不静默降级。
   - 写入或可能写入（含可能写缓存、构建产物或索引的测试）用独立 worktree：先用宿主原生工作区创建路径建立 worktree（不立即启动 agent），用宿主命令解析当前 shell 的 worktree selector（不自己解析路径或列出全部 worktree），再在安装了 `.rope/scripts/` 的项目检出根目录运行 `.rope/scripts/prepare-worktree-brief.mjs <worktree> executor <issue-file> [base]`，目标 worktree 可没有未提交的 `.rope`，工单文件传绝对路径；生成 `AGENTS.override.md`（失败或为空不派发，报 `blocked`），不提交；首句固定为 `{{dispatch.promptPrefix}}`，保留提交规则；宿主无法隔离时阻塞。
-- 通过配置的 `{{dispatch.command}}` 按宿主原生编排启动受管 Executor worker，使用 `{{dispatch.agent}}` agent；Executor 用 `{{executor.host}}` agent、模型 `{{executor.model}}`、思考强度 `{{executor.thinking}}`，不用本地内置子代理工具替代。记录 task/dispatch 标识和收稿位置。
+- 通过配置的 `{{dispatch.command}}` 按宿主原生编排启动受管 Executor worker，使用 `{{dispatch.agent}}` agent；Executor 按任务类型选择席位：编程/代码/强推理类用 `{{executor.host}}` agent、模型 `{{executor.model}}`、思考强度 `{{executor.thinking}}`；文本/办公/日常类用 `{{executorText.host}}` agent、模型 `{{executorText.model}}`、思考强度 `{{executorText.thinking}}`，不用本地内置子代理工具替代。记录 task/dispatch 标识和收稿位置。
 - 受管 worker 已结算且不再需要会话时按 `{{dispatch.closeCommand}}` 释放，不保留已结束会话；若宿主会自动释放已结算 worker，先查释放计划/状态，仅在需要提前释放或清除保留时执行释放；释放结果未知时先核实再处理。
 - 把 Executor 的 checkpoint、恢复尝试、任务状态决定和继续上下文留在自己的上下文中，不转发给 Coordinator。
 - 在有效 checkpoint 后仍有验收路径时恢复任务：先走现有收稿与状态核实路径，再按恢复方式处理：{{dispatch.resumeCommand}}。恢复仍无有效结果时记录执行问题并报告 `blocked`。

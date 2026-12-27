@@ -67,9 +67,9 @@ function validateSeat(value, label) {
 
 function validateAgentsShape(agents) {
   if (!isObject(agents)) {
-    return "config.agents must be an object with executor, orchestrator, and verifier seats";
+    return "config.agents must be an object with executor, executorText, orchestrator, and verifier seats";
   }
-  for (const role of ["executor", "orchestrator"]) {
+  for (const role of ["executor", "executorText", "orchestrator"]) {
     const failure = validateSeat(agents[role], `agents.${role}`);
     if (failure) return failure;
   }

@@ -10,11 +10,11 @@ Coordinator 对用户负责，持有目标、范围、验收、验证结论和�
 - 派发前按任务性质选工作区：
   - 纯只读任务（含只读审查）可共享固定、稳定的检出：派工消息带绝对角色文档与工单路径、目标 SHA 和只读范围，不生成或覆盖共享根 override，不套用要求先读 override 的固定首句；资料无效或缺失、检出 HEAD 偏离目标 SHA 即停，不静默降级。
   - 写入或可能写入（含可能写缓存、构建产物或索引的测试）用独立 worktree：先用宿主原生工作区创建路径建立 worktree（不立即启动 agent），用宿主命令解析当前 shell 的 worktree selector（不自己解析路径或列出全部 worktree），再在安装了 `.rope/scripts/` 的项目检出根目录运行 `.rope/scripts/prepare-worktree-brief.mjs <worktree> <role> <issue-file> [base]`，目标 worktree 可没有未提交的 `.rope`，工单文件传绝对路径；生成 `AGENTS.override.md`（失败或为空不派发，报 `blocked`），不提交；首句固定为 `{{dispatch.promptPrefix}}`，保留提交规则；宿主无法隔离时阻塞。
-- 通过配置的 `{{dispatch.command}}` 按宿主原生编排启动受管 worker，使用 `{{dispatch.agent}}` agent；Executor 用 `{{executor.host}}` agent、模型 `{{executor.model}}`、思考强度 `{{executor.thinking}}`；Orchestrator 用 `{{orchestrator.host}}` agent、模型 `{{orchestrator.model}}`、思考强度 `{{orchestrator.thinking}}`。派工首行仍为 `{{dispatch.promptPrefix}}`。记录宿主返回的 task/dispatch 标识和收稿位置；不用本地内置子代理工具替代，非计划、深入调研、联网搜索类任务也走同一路径。
+- 通过配置的 `{{dispatch.command}}` 按宿主原生编排启动受管 worker，使用 `{{dispatch.agent}}` agent；Executor 按任务类型选择席位：编程/代码/强推理类用 `{{executor.host}}` agent、模型 `{{executor.model}}`、思考强度 `{{executor.thinking}}`；文本/办公/日常类用 `{{executorText.host}}` agent、模型 `{{executorText.model}}`、思考强度 `{{executorText.thinking}}`；Orchestrator 用 `{{orchestrator.host}}` agent、模型 `{{orchestrator.model}}`、思考强度 `{{orchestrator.thinking}}`。派工首行仍为 `{{dispatch.promptPrefix}}`。记录宿主返回的 task/dispatch 标识和收稿位置；不用本地内置子代理工具替代，非计划、深入调研、联网搜索类任务也走同一路径。
 - 独立受管 worker 已结算且不再需要会话时按 `{{dispatch.closeCommand}}` 释放，不保留已结束会话；若宿主会自动释放已结算 worker，先查释放计划/状态，仅在需要提前释放或清除保留时执行释放；释放结果未知时先核实再处理。
 - Orchestrator 接受 campaign brief 后自主完成范围内派发、等待、收集、恢复和交付；Coordinator 只收 campaign 级状态、证据、偏差、风险和待决事项。
 - 任务记录不足以解释历史决定、范围疑问或验收争议时按需回查历史对话；历史只说明过去语境，不替代当前指令或独立验证。匹配不确定时明确说明，不按最近修改时间猜当前会话。
-- 结果稳定后派独立只读 Verifier，按 {{verifier.seats}} 选席位；有席位状态记录先查并跳过失效席位直到重置时间。Executor 与 Orchestrator 不自行验收，Verifier 不开编排。
+- 结果稳定后派独立只读 Verifier，按 {{verifier.seats}} 选席位；若本次 Executor 模型属于同一模型族（如 hy 系），跳过同族验证席位并从首个异构席位开始以保持异构；有席位状态记录先查并跳过失效席位直到重置时间。Executor 与 Orchestrator 不自行验收，Verifier 不开编排。
 - 按 Verifier 证据决定接受、退回或收窄任务；验证通过且用户同意后按合并前 gate 合并。任务关闭前在 `.rope/issues/` 记录 Executor 结果、Verifier 结果和 Coordinator 决定；有 campaign 时记录 campaign 报告和各段结果。
 - 子代理（Executor、Verifier、Orchestrator）报告的问题、阻塞和疑问由 Coordinator 先处理：核对证据、补 brief、调范围、重派或记录 `blocked`；只把用户专属授权或必须由用户决定的方向、范围问题升级给用户，并附结论、选项和建议，不把子代理技术细节直接交给用户替选。
 

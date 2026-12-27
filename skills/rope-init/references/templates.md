@@ -69,9 +69,11 @@ bug or discovering a reusable contract, update the smallest relevant spec.
 
 Run `<skill-dir>/scripts/detect-harness.mjs` first to show the detected host preset and
 installed agent/model/effort candidates; the user chooses the preset and
-seats. Never ask the user to type dispatch commands. Field definitions,
-validation, rendering, and legacy compatibility are in
-[role-kit-config.md](role-kit-config.md).
+seats. `executor` is the coding/code/strong-reasoning seat; `executorText` is
+the text/office/daily seat. When an executor is hy-family, verifier seats start
+from the first heterogeneous seat (`mcode` in the standard order).
+Never ask the user to type dispatch commands. Field definitions, validation,
+rendering, and legacy compatibility are in [role-kit-config.md](role-kit-config.md).
 
 ```json
 {
@@ -80,6 +82,7 @@ validation, rendering, and legacy compatibility are in
   "worktreeSetup": "<setup command | host-managed | unknown>",
   "agents": {
     "executor": { "host": "<host>", "model": "<model>", "thinking": "<effort>" },
+    "executorText": { "host": "<host>", "model": "<model>", "thinking": "<effort>" },
     "orchestrator": { "host": "<host>", "model": "<model>", "thinking": "<effort>" },
     "verifier": [
       { "host": "<host>", "model": "<model>", "thinking": "<effort>" }
