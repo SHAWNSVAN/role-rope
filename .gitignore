@@ -1,1 +1,4 @@
-.rope/issues/*/evidence/
+.rope/issues/
+.rope/research/
+.rope/upstream/
+.rope/config.json

@@ -1,0 +1,25 @@
+{
+  "check": "<project-check-command>",
+  "checkScripts": ["<path-to-script>"],
+  "worktreeSetup": "host-managed",
+  "agents": {
+    "executor": { "host": "<executor-host>", "model": "<provider>/<executor-model>", "thinking": "high" },
+    "executorText": { "host": "<text-host>", "model": "<provider>/<text-model>", "thinking": "medium" },
+    "orchestrator": { "host": "<orchestrator-host>", "model": "<provider>/<orchestrator-model>", "thinking": "high" },
+    "verifier": [
+      { "host": "<verifier-host-a>", "model": "<provider>/<verifier-model-a>", "thinking": "medium" },
+      { "host": "<verifier-host-b>", "model": "<provider>/<verifier-model-b>", "thinking": "high" }
+    ]
+  },
+  "dispatch": {
+    "command": "<worker-start-command>",
+    "agent": "<dispatch-agent>",
+    "promptPrefix": "Read AGENTS.override.md first.",
+    "closeCommand": "<worker-close-command>",
+    "resumeCommand": "none"
+  },
+  "delivery": {
+    "mainBranch": "main",
+    "remote": "origin"
+  }
+}
