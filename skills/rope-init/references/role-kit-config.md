@@ -49,17 +49,29 @@ ignored.
 
 `rope-init` runs `<skill-dir>/scripts/detect-harness.mjs` with `--repo <path>` once
 to preview both the host preset/seats and the project's existing static checks,
-project verification commands, and recognizable entrypoints from manifests and
-conventional files. The preview comes from read-only inspection and never
-executes detected commands; both JSON and readable output report
-`"not executed"`.
+project verification commands, recognizable entrypoints, and existing CI
+entrypoints with determinable provenance from manifests and conventional CI
+configs (for example `.github/workflows/*.yml`, `.gitlab-ci.yml`, `.circleci/`,
+Travis, Azure, Bitbucket, Buildkite, and Jenkinsfile). The preview comes from
+read-only inspection and never executes detected commands or CI workflows; both
+JSON and readable output report `"not executed"`.
+
+CI entrypoints are registered as `{ path, provider, evidence }` with the source
+path as evidence. `routesPrefill.ciEntrypoints` lists source paths and
+`routesPrefill.ciProvenance` carries that metadata so `.rope/routes.md` records
+the CI entrypoints and provenance. Locally runnable static checks and
+verification commands keep the existing check prefill. When only CI is found
+and no locally runnable command can be confirmed, report the provenance/source
+and leave check fields empty (`check`/`checkScripts`); do not derive commands
+from workflow prose. When nothing is found, those check fields stay empty.
+Malformed, empty, or unreadable CI material is skipped conservatively with a
+warning.
 
 The preview prefills `.rope/routes.md` navigation fields and `.rope/config.json`
 `check`/`checkScripts` so the user confirms once; there is no extra sign-off
-point. When the project has no runnable checks, those check fields stay empty.
-Existing `.rope/config.json` values, `.rope/routes.md` content, project config,
-and manual customizations are preserved: fill only missing fields, never
-overwrite user content. Ask for a manual acceptance exception only with an
+point. Existing `.rope/config.json` values, `.rope/routes.md` content, project
+config, and manual customizations are preserved: fill only missing fields,
+never overwrite user content. Ask for a manual acceptance exception only with an
 explicit reason; every non-manual acceptance entry must name a runnable project
 check or other runnable evidence. `install-roles.mjs` validates with the canonical
 config validator, preserves existing config values, and reports the configured

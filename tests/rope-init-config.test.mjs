@@ -509,12 +509,20 @@ test("init and shape docs tie acceptance to project checks with manual reasons",
   assert.match(skill, /explicit reason/);
   assert.match(skill, /Preserve an existing file and its values/);
 
+  assert.match(skill, /CI entrypoints/);
+  assert.match(skill, /provenance|source/i);
+  assert.match(skill, /Never execute detected\s+commands|never execute CI/i);
+
   const reference = await readFile(
     join(ROOT, "skills", "rope-init", "references", "role-kit-config.md"),
     "utf8"
   );
   assert.match(reference, /## Init Detection Preview/);
   assert.match(reference, /never\s+executes detected commands/);
+  assert.match(reference, /never\s+executes[^.]*CI workflows/i);
+  assert.match(reference, /CI entrypoints/);
+  assert.match(reference, /provenance/i);
+  assert.match(reference, /malformed|unreadable/);
   assert.match(reference, /reports? (?:it|them) as not executed|`not executed`|`"not executed"`/);
   assert.match(reference, /leave check fields empty|check fields stay empty/);
   assert.match(reference, /manual acceptance exception only with an\s+explicit reason/);
@@ -524,6 +532,8 @@ test("init and shape docs tie acceptance to project checks with manual reasons",
     join(ROOT, "skills", "rope-init", "references", "templates.md"),
     "utf8"
   );
+  assert.match(templates, /CI entrypoints/);
+  assert.match(templates, /provenance|source/i);
   assert.match(templates, /## Manual Acceptance Exceptions/);
   assert.match(templates, /only genuinely manual judgment entries, each with an explicit reason/);
   assert.match(templates, /leave check fields empty/);

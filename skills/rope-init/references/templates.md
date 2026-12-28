@@ -34,6 +34,8 @@ evidence-based.
 - Static checks:
 - Build/test commands:
 - Entrypoints:
+- CI entrypoints:
+- CI provenance:
 
 ## Manual Acceptance Exceptions
 
@@ -75,14 +77,19 @@ bug or discovering a reusable contract, update the smallest relevant spec.
 
 Run `<skill-dir>/scripts/detect-harness.mjs` with `--repo <repo-root>` first to show the detected host
 preset, installed agent/model/effort candidates, and a preview of project
-static checks, verification commands, and entrypoints marked `not executed`; the user confirms preset, seats, and prefills once. `executor` is the
+static checks, verification commands, entrypoints, and CI entrypoints with
+provider/source provenance marked `not executed`; the user confirms preset,
+seats, and prefills once. `executor` is the
 coding/code/strong-reasoning seat; `executorText` is
 the text/office/daily seat. When an executor is hy-family, verifier seats start
 from the first heterogeneous seat (`mcode` in the standard order).
 Fill `.rope/routes.md` and `check`/`checkScripts` from the preview, preserving
-existing values and manual customizations. If the project has no runnable
-checks, leave check fields empty. Never execute detected commands during init;
-ask for manual acceptance exceptions only with an explicit reason.
+existing values and manual customizations. If only CI is detected and no
+locally runnable check is confirmed, record its provenance/source and
+leave check fields empty; do not invent commands from CI prose. If nothing is
+found, leave check fields empty too. Never execute CI workflows or detected
+commands during init; ask for manual acceptance exceptions only with an
+explicit reason.
 Never ask the user to type dispatch commands. Field definitions, validation,
 rendering, and legacy compatibility are in [role-kit-config.md](role-kit-config.md).
 

@@ -214,6 +214,16 @@ test("detect-harness previews project checks and entrypoints without executing t
       "bin/demo.js": "#!/usr/bin/env node\n",
       "src/index.js": "export {};\n",
       "tests/app.test.js": "\n",
+      ".github/workflows/ci.yml": [
+        "name: CI",
+        "on: [push]",
+        "jobs:",
+        "  test:",
+        "    runs-on: ubuntu-latest",
+        "    steps:",
+        "      - run: node -e \"require('fs').writeFileSync('ran-ci.txt','1')\"",
+        "",
+      ].join("\n"),
     },
     async (root) => {
       await withoutOrca(async (env) => {
@@ -224,14 +234,30 @@ test("detect-harness previews project checks and entrypoints without executing t
         assert.deepEqual(project.verificationCommands.map((item) => item.command), ["npm test"]);
         assert.ok(project.entrypoints.some((item) => item.path === "bin/demo.js"));
         assert.ok(project.entrypoints.some((item) => item.path === "src/index.js"));
+        assert.deepEqual(project.ciEntrypoints, [
+          {
+            path: ".github/workflows/ci.yml",
+            provider: "github-actions",
+            evidence: ".github/workflows/ci.yml",
+          },
+        ]);
         assert.equal(project.executed, false);
         assert.equal(project.status, "not executed");
         assert.equal(project.configPrefill.check, "npm test");
         assert.deepEqual(project.configPrefill.checkScripts, ["package.json"]);
         assert.deepEqual(project.routesPrefill.staticChecks, ["npm run lint"]);
         assert.ok(project.routesPrefill.entrypoints.includes("src/index.js"));
+        assert.deepEqual(project.routesPrefill.ciEntrypoints, [".github/workflows/ci.yml"]);
+        assert.deepEqual(project.routesPrefill.ciProvenance, [
+          {
+            path: ".github/workflows/ci.yml",
+            provider: "github-actions",
+            evidence: ".github/workflows/ci.yml",
+          },
+        ]);
         await assert.rejects(() => access(join(root, "ran-test.txt")));
         await assert.rejects(() => access(join(root, "ran-lint.txt")));
+        await assert.rejects(() => access(join(root, "ran-ci.txt")));
 
         const readable = runDetect(env, ["--repo", root]);
         assert.equal(readable.status, 0, readable.output);
@@ -252,8 +278,11 @@ test("detect-harness leaves check fields empty for a project without checks", as
       const project = JSON.parse(result.stdout).project;
       assert.deepEqual(project.staticChecks, []);
       assert.deepEqual(project.verificationCommands, []);
+      assert.deepEqual(project.ciEntrypoints, []);
       assert.deepEqual(project.configPrefill, { check: "", checkScripts: [] });
       assert.deepEqual(project.routesPrefill.buildTestCommands, []);
+      assert.deepEqual(project.routesPrefill.ciEntrypoints, []);
+      assert.deepEqual(project.routesPrefill.ciProvenance, []);
       assert.equal(project.executed, false);
       assert.equal(project.status, "not executed");
 
@@ -274,6 +303,7 @@ test("detect-harness preserves existing custom project config in prefill without
   await withProject(
     {
       "package.json": JSON.stringify({ scripts: { test: "node -e \"process.exit(0)\"" } }),
+      ".github/workflows/ci.yml": "on: [push]\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ok\n",
       ".rope/config.json": JSON.stringify(customConfig),
       ".rope/routes.md": "# Routes\n\n- Custom navigation: keep me\n",
     },
@@ -291,9 +321,135 @@ test("detect-harness preserves existing custom project config in prefill without
         assert.deepEqual(project.existingConfig.checkScripts, customConfig.checkScripts);
         assert.equal(project.configPrefill.check, customConfig.check);
         assert.deepEqual(project.configPrefill.checkScripts, customConfig.checkScripts);
+        assert.deepEqual(project.routesPrefill.ciEntrypoints, [".github/workflows/ci.yml"]);
         assert.equal(project.existingRoutes.present, true);
         assert.equal(await readFile(configPath, "utf8"), configBefore);
         assert.equal(await readFile(routesPath, "utf8"), routesBefore);
+      });
+    }
+  );
+});
+
+test("detect-harness registers CI-only workflow provenance and leaves check fields empty", async () => {
+  await withProject(
+    {
+      ".github/workflows/ci.yml": [
+        "name: CI",
+        "on: [push]",
+        "jobs:",
+        "  test:",
+        "    runs-on: ubuntu-latest",
+        "    steps:",
+        "      - name: Run tests without a local manifest",
+        "        run: echo 'npm test && node -e \"require(\\\"fs\\\").writeFileSync(\\\"ran-ci.txt\\\",\\\"1\\\")\"' >/dev/null",
+        "",
+      ].join("\n"),
+      "README.md": "# CI-only project\n",
+    },
+    async (root) => {
+      await withoutOrca(async (env) => {
+        const result = runDetect(env, ["--json", "--repo", root]);
+        assert.equal(result.status, 0, result.output);
+        const project = JSON.parse(result.stdout).project;
+        assert.deepEqual(project.ciEntrypoints, [
+          {
+            path: ".github/workflows/ci.yml",
+            provider: "github-actions",
+            evidence: ".github/workflows/ci.yml",
+          },
+        ]);
+        assert.deepEqual(project.staticChecks, []);
+        assert.deepEqual(project.verificationCommands, []);
+        assert.deepEqual(project.checkScriptFiles, []);
+        assert.deepEqual(project.configPrefill, { check: "", checkScripts: [] });
+        assert.deepEqual(project.routesPrefill.staticChecks, []);
+        assert.deepEqual(project.routesPrefill.verificationCommands, []);
+        assert.deepEqual(project.routesPrefill.buildTestCommands, []);
+        assert.deepEqual(project.routesPrefill.ciEntrypoints, [".github/workflows/ci.yml"]);
+        assert.deepEqual(project.routesPrefill.ciProvenance, [
+          {
+            path: ".github/workflows/ci.yml",
+            provider: "github-actions",
+            evidence: ".github/workflows/ci.yml",
+          },
+        ]);
+        assert.equal(project.executed, false);
+        assert.equal(project.status, "not executed");
+        await assert.rejects(() => access(join(root, "ran-ci.txt")));
+
+        const readable = runDetect(env, ["--repo", root]);
+        assert.equal(readable.status, 0, readable.output);
+        assert.match(readable.output, /CI entrypoints \(not executed\)/);
+        assert.match(readable.output, /\.github\/workflows\/ci\.yml \(github-actions; source/);
+        assert.match(readable.output, /leave check fields empty/);
+        assert.match(readable.output, /not executed/);
+      });
+    }
+  );
+});
+
+test("detect-harness registers partial CI configs and warns on malformed or unreadable CI material", async () => {
+  await withProject(
+    {
+      ".github/workflows/broken.yml": "name: Broken\n",
+      ".github/workflows/valid.yaml": "on: [push]\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ok\n",
+      ".gitlab-ci.yml": "test:\n  script:\n    - echo ok\n",
+      ".circleci/config.yml": "   \n",
+      "azure-pipelines.yml": "trigger:\n  - main\npool:\n  vmImage: ubuntu-latest\n",
+    },
+    async (root) => {
+      await withoutOrca(async (env) => {
+        const result = runDetect(env, ["--json", "--repo", root]);
+        assert.equal(result.status, 0, result.output);
+        const project = JSON.parse(result.stdout).project;
+        assert.deepEqual(project.ciEntrypoints, [
+          {
+            path: ".github/workflows/valid.yaml",
+            provider: "github-actions",
+            evidence: ".github/workflows/valid.yaml",
+          },
+          {
+            path: ".gitlab-ci.yml",
+            provider: "gitlab-ci",
+            evidence: ".gitlab-ci.yml",
+          },
+          {
+            path: "azure-pipelines.yml",
+            provider: "azure-pipelines",
+            evidence: "azure-pipelines.yml",
+          },
+        ]);
+        assert.deepEqual(project.routesPrefill.ciEntrypoints, [
+          ".github/workflows/valid.yaml",
+          ".gitlab-ci.yml",
+          "azure-pipelines.yml",
+        ]);
+        assert.match(project.warnings.join("\n"), /malformed CI config \.github\/workflows\/broken\.yml/);
+        assert.match(project.warnings.join("\n"), /malformed CI config \.circleci\/config\.yml/);
+        assert.deepEqual(project.staticChecks, []);
+        assert.deepEqual(project.verificationCommands, []);
+        assert.deepEqual(project.configPrefill, { check: "", checkScripts: [] });
+      });
+    }
+  );
+});
+
+test("detect-harness warns when a CI config path exists but is not a readable file", async () => {
+  await withProject(
+    {
+      ".gitlab-ci.yml/placeholder": "",
+      ".github/workflows/ci.yml": "on: [push]\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ok\n",
+    },
+    async (root) => {
+      await withoutOrca(async (env) => {
+        const result = runDetect(env, ["--json", "--repo", root]);
+        assert.equal(result.status, 0, result.output);
+        const project = JSON.parse(result.stdout).project;
+        assert.deepEqual(
+          project.ciEntrypoints.map((item) => item.path),
+          [".github/workflows/ci.yml"]
+        );
+        assert.match(project.warnings.join("\n"), /cannot read CI config \.gitlab-ci\.yml/);
       });
     }
   );

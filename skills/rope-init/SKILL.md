@@ -25,11 +25,16 @@ Role kit templates (rendered from `.rope/config.json`):
    - root docs: `README*`, existing glossaries/context docs, `docs/adr/`
    - existing `.rope/GLOSSARY.md` and legacy `.rope/CONTEXT.md`
    - package/build markers: `package.json`, `pyproject.toml`, `go.mod`, `Cargo.toml`, `Makefile`
+   - existing CI configs: `.github/workflows/`, `.gitlab-ci.yml`, and other
+     conventional CI files
    - likely source/test roots: `src/`, `app/`, `apps/`, `packages/`, `tests/`, `test/`, `spec/`
    Run `node "<skill-dir>/scripts/detect-harness.mjs" --repo <repo-root>` first
-   to preview existing static checks, project verification commands, and
-   recognizable entrypoints alongside the host preset. Never execute detected
-   commands during init; the preview reports `not executed`. Existing
+   to preview existing static checks, project verification commands, recognizable
+   entrypoints, and existing CI entrypoints with source provenance alongside
+   the host preset. Never execute CI workflows or detected commands during init;
+   the preview reports `not executed`. When only CI is found and no locally
+   runnable check can be confirmed, report its provenance and source and
+   leave check fields empty; do not derive commands from CI prose. Existing
    `.rope/config.json` and `.rope/routes.md` content is preserved — fill only
    missing fields.
 2. Create `.rope/` if missing using the template reference:
@@ -57,6 +62,7 @@ Role kit templates (rendered from `.rope/config.json`):
    - source roots
    - test roots and discovered static checks/project verification commands
    - common entrypoints discovered from files/scripts
+   - existing CI entrypoints and their provider/source provenance
    - `Worktree setup:` — ask the user how a fresh worktree becomes
      testable (a setup command such as a dependency-symlink script or an
      install command; `host-managed` when the host prepares worktrees;
@@ -81,11 +87,13 @@ Role kit templates (rendered from `.rope/config.json`):
    Show one confirmation page covering:
    - detected host presets, their built-in dispatch preset values, and the
      installed agent/model/effort candidates
-   - the project preview: static checks, project verification commands, and
-     recognizable entrypoints, all marked `not executed`
+   - the project preview: static checks, project verification commands,
+     recognizable entrypoints, and CI entrypoints with provenance/source, all
+     marked `not executed`
    - the prefilled `.rope/routes.md` fields and `.rope/config.json`
-     `check`/`checkScripts` (existing values preserved); if the project has no
-     checks, leave check fields empty
+     `check`/`checkScripts` (existing values preserved); if only CI is found
+     and no locally runnable check is confirmed, report the CI source and
+     leave check fields empty; if nothing is found, leave them empty
    Ask only:
    - which detected dispatch host preset to use (confirm the single or
      recommended candidate; allow an explicit advanced custom choice)
@@ -150,4 +158,4 @@ Role kit templates (rendered from `.rope/config.json`):
   authority for task contracts, evidence, independent verification, and delivery.
 - Do not silently choose model, host, effort, seat order, or dispatch presets; show detected preset values for confirmation and ask the user to choose seats.
 - Do not run destructive commands, install dependencies, push, deploy, or change root config.
-- Do not execute detected project checks during init; preview them and report `not executed`.
+- Do not execute CI workflows or detected project checks during init; preview them and report `not executed`.

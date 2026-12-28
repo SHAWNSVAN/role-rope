@@ -319,6 +319,76 @@ function detectRustChecks(root, project) {
   project.checkScriptFiles.push("Cargo.toml");
 }
 
+const CI_FILE_CONFIGS = [
+  { path: ".gitlab-ci.yml", provider: "gitlab-ci", kind: "yaml" },
+  { path: ".gitlab-ci.yaml", provider: "gitlab-ci", kind: "yaml" },
+  { path: ".circleci/config.yml", provider: "circleci", kind: "yaml" },
+  { path: ".travis.yml", provider: "travis-ci", kind: "yaml" },
+  { path: "azure-pipelines.yml", provider: "azure-pipelines", kind: "yaml" },
+  { path: "azure-pipelines.yaml", provider: "azure-pipelines", kind: "yaml" },
+  { path: "bitbucket-pipelines.yml", provider: "bitbucket-pipelines", kind: "yaml" },
+  { path: ".buildkite/pipeline.yml", provider: "buildkite", kind: "yaml" },
+  { path: "Jenkinsfile", provider: "jenkins", kind: "jenkins" },
+];
+
+function ciContentProblem(kind, text) {
+  if (!text.trim()) return "empty file";
+  if (text.includes("\0")) return "binary content";
+  if (kind === "jenkins") {
+    return /\b(?:pipeline|node)\s*[\{\(]/.test(text) ? null : "no pipeline or node block";
+  }
+  if (!/^[^\s#][^:\r\n]*\s*:/m.test(text)) return "no top-level YAML mapping keys";
+  if (kind === "github-actions") {
+    if (!/^(?:on|'on'|"on")\s*:/m.test(text)) return "missing top-level on key";
+    if (!/^jobs\s*:/m.test(text)) return "missing top-level jobs key";
+  }
+  return null;
+}
+
+function readCiConfig(root, rel, project) {
+  const fullPath = path.join(root, rel);
+  if (!fs.existsSync(fullPath)) return null;
+  try {
+    return fs.readFileSync(fullPath, "utf8");
+  } catch (error) {
+    project.warnings.push(`cannot read CI config ${rel}: ${error.message}`);
+    return null;
+  }
+}
+
+function registerCiConfig(root, rel, provider, kind, project) {
+  const text = readCiConfig(root, rel, project);
+  if (text === null) return;
+  const problem = ciContentProblem(kind, text);
+  if (problem) {
+    project.warnings.push(`malformed CI config ${rel}: ${problem}`);
+    return;
+  }
+  project.ciEntrypoints.push({ path: rel, provider, evidence: rel });
+}
+
+function detectCiConfigs(root, project) {
+  const workflowsDir = path.join(root, ".github", "workflows");
+  if (fs.existsSync(workflowsDir)) {
+    if (!isDirectory(workflowsDir)) {
+      project.warnings.push("cannot inspect .github/workflows: not a directory");
+    } else {
+      let names = [];
+      try {
+        names = fs.readdirSync(workflowsDir).filter((name) => /\.ya?ml$/i.test(name)).sort();
+      } catch (error) {
+        project.warnings.push(`cannot inspect .github/workflows: ${error.message}`);
+      }
+      for (const name of names) {
+        registerCiConfig(root, `.github/workflows/${name}`, "github-actions", "github-actions", project);
+      }
+    }
+  }
+  for (const config of CI_FILE_CONFIGS) {
+    registerCiConfig(root, config.path, config.provider, config.kind, project);
+  }
+}
+
 function detectConventionPaths(root, project) {
   const sourceCandidates = ["src", "app", "apps", "lib", "packages", "cmd", "skills"];
   const testCandidates = ["tests", "test", "spec", "__tests__"];
@@ -386,6 +456,7 @@ function detectProject(root) {
     staticChecks: [],
     verificationCommands: [],
     entrypoints: [],
+    ciEntrypoints: [],
     checkScriptFiles: [],
     warnings: [],
   };
@@ -395,12 +466,16 @@ function detectProject(root) {
   detectGoChecks(root, project);
   detectRustChecks(root, project);
   detectConventionPaths(root, project);
+  detectCiConfigs(root, project);
   project.markers = uniqueStrings(project.markers).sort();
   project.sourceRoots = uniqueStrings(project.sourceRoots);
   project.testRoots = uniqueStrings(project.testRoots);
   project.staticChecks = uniqueBy(project.staticChecks, (item) => item.command);
   project.verificationCommands = uniqueBy(project.verificationCommands, (item) => item.command);
   project.entrypoints = uniqueBy(project.entrypoints, (item) => item.path).sort((a, b) =>
+    a.path.localeCompare(b.path)
+  );
+  project.ciEntrypoints = uniqueBy(project.ciEntrypoints, (item) => item.path).sort((a, b) =>
     a.path.localeCompare(b.path)
   );
   project.checkScriptFiles = uniqueStrings(project.checkScriptFiles).sort();
@@ -441,6 +516,8 @@ function detectProject(root) {
       ...project.staticChecks.map((item) => item.command),
     ]),
     entrypoints: project.entrypoints.map((item) => item.path),
+    ciEntrypoints: project.ciEntrypoints.map((item) => item.path),
+    ciProvenance: project.ciEntrypoints.map((item) => ({ ...item })),
   };
   return {
     root,
@@ -450,6 +527,7 @@ function detectProject(root) {
     staticChecks: project.staticChecks,
     verificationCommands: project.verificationCommands,
     entrypoints: project.entrypoints,
+    ciEntrypoints: project.ciEntrypoints,
     checkScriptFiles: project.checkScriptFiles,
     existingConfig,
     existingRoutes: { present: isFile(path.join(root, ".rope", "routes.md")) },
@@ -496,9 +574,18 @@ function printProjectPreview(project) {
       console.log(`    - ${entry.path} (${entry.evidence})`);
     }
   }
+  if (project.ciEntrypoints.length === 0) {
+    console.log("  CI entrypoints: none detected");
+  } else {
+    console.log("  CI entrypoints (not executed):");
+    for (const entry of project.ciEntrypoints) {
+      console.log(`    - ${entry.path} (${entry.provider}; source ${entry.evidence})`);
+    }
+  }
   const hasChecks = project.staticChecks.length > 0 || project.verificationCommands.length > 0;
   if (!hasChecks) {
-    console.log("  no project checks detected: leave check fields empty (not executed)");
+    const ciOnly = project.ciEntrypoints.length > 0 ? "CI-only: " : "";
+    console.log(`  ${ciOnly}no project checks detected: leave check fields empty (not executed)`);
   }
   console.log(
     `  config prefill (preserves existing values): check=${JSON.stringify(project.configPrefill.check)}, checkScripts=${JSON.stringify(project.configPrefill.checkScripts)}`
@@ -609,9 +696,10 @@ does not choose "dispatch.agent"; derive it from the user's selected
 model, or effort automatically. When no known host preset is found, use the
 advanced custom path and ask the user for raw dispatch commands.
 
-Also previews project static checks, verification commands, and recognizable
-entrypoints from files and manifests (default cwd, or --repo <path>) for init
-confirmation. Never executes detected commands; reports them as not executed.
+Also previews project static checks, verification commands, recognizable
+entrypoints, and existing CI entrypoints with source provenance from files and
+manifests (default cwd, or --repo <path>) for init confirmation. Never executes
+CI workflows or detected commands; reports them as not executed.
 When the project has no checks, check prefill stays empty. Existing
 .rope/config.json values are preserved in the prefill.
 
