@@ -39,6 +39,10 @@ Default handoff: same-session `rope-go`.
      timing budget and derivation note there, never duplicated here).
    - `Test policy:` — `fast-iteration` | `full-at-freeze`; missing is legal
      and means the ladder decides.
+   - Acceptance entries default to the project's runnable checks from
+     `.rope/config.json` and `routes.md`; mark only genuinely manual judgment as
+     `manual: <reason>`. Every non-manual entry must name runnable evidence.
+     There is no extra sign-off point.
 4. Probe whether this harness can spawn an isolated (worktree) subagent;
    record `Execution mode: worktree | shared` in the tasks.md header (one
    line on how verified). Go consumes it; a capability mismatch at go
@@ -58,6 +62,8 @@ Default handoff: same-session `rope-go`.
    `manifest.json` records the judgment basis (`criteria` paths + git blob
    hashes (`blob`), `acceptance`, `budget`) and is separate from the repo-level
    `.rope/config.json` (check command, check scripts, seats, worktree setup).
+   Link each `acceptance` entry to a runnable project check, or mark genuine
+   manual judgment with its reason (`manual: <reason>`).
    Each slice carries
    mandatory Constraint IDs, required source paths/sections, and Architecture
    landing evidence; Testing Decisions declares architecture guards and

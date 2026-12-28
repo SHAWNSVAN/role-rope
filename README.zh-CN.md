@@ -115,14 +115,15 @@ npx git+https://github.com/SHAWNSVAN/role-rope.git add --target ./.agents/skills
 
 然后在你要管理的仓库里，调用 `rope-init` 技能搭起 `.rope/`（GLOSSARY、routes、adr、specs……）。
 
-`rope-init` 检测已安装的宿主预设与 agent/model/effort 候选，询问派发宿主预设，
+`rope-init` 检测已安装的宿主预设与 agent/model/effort 候选，只读预览项目已有的静态检查、验证命令和入口（不执行检测到的命令），询问派发宿主预设，
 以及编程/推理 executor、文本/办公 executor、orchestrator 和非空有序的 verifier 席位（展示预设自动填好的派发值，
 并从选定的编程/推理 executor.host 推导 `dispatch.agent`；hy 系 executor 的验证席位从首个异构席位开始；无预设时走显式自定义字段），
-保留已有配置值，写入 `.rope/config.json`，安装 `.rope/roles/<role>.md` 与
+保留已有配置值和人工定制，预填 `.rope/routes.md` 与 `.rope/config.json` 的检查字段（无检查项目留空），
+安装 `.rope/roles/<role>.md` 与
 `.rope/scripts/`（`delivery-gate.mjs`、`prepare-worktree-brief.mjs`），并把
 `## Rope` 入口块合并进 `AGENTS.md`；
 `AGENTS.md` 不存在且只有 `CLAUDE.md` 时写入后者。只有已安装的 `delivery-gate.mjs`
-干跑和配置的 `check` 都通过后才算初始化完成。完整契约见
+干跑通过后才算初始化完成；配置的 `check` 在 init 期间报告为未执行。完整契约见
 [role-kit-config.md](skills/rope-init/references/role-kit-config.md)。
 
 

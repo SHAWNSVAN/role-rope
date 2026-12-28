@@ -2,6 +2,9 @@
 
 Read when maintaining or consuming project knowledge. Current instructions
 and historical evidence serve different readers; keep their boundaries explicit.
+Evidence reuse, prose/check replacement proof, waiver lookup, repeated-failure
+disposition, and cleanup preview follow
+[closeout and pruning](closeout-and-pruning.md).
 
 ## Read current truth
 
@@ -31,6 +34,10 @@ and historical evidence serve different readers; keep their boundaries explicit.
   facts belong in current specs/research/glossary, task history in task records.
   Retire task-local evidence that has stopped being true rather than append
   an opposing map line. Keep reusable findings distinct from hypotheses.
+  When prose is replaced by a check or pointer, prove the replacement and
+  remove duplicate active re-check instructions per
+  [closeout and pruning](closeout-and-pruning.md#prose-superseded-by-checks);
+  reuse recorded evidence and waivers instead of re-checking them.
 - Ordinary committed prose uses Git for history, not another Markdown archive.
   Before removing uncommitted/untracked content, get an explicit preservation
   choice. A timestamp alone proves neither truth nor recoverability.

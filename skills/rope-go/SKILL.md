@@ -58,8 +58,10 @@ contracts are in
 [role-kit config reference](../rope-init/references/role-kit-config.md).
 Consume only the gate's named PASS/FAIL summary and exit status; do not read the
 gate source or duplicate its manifest/approval/diff checks by hand in the normal
-flow. Collect long-running review or verification through native Orca signals or
-an Orchestrator instead of polling from the Coordinator session.
+flow. Collect long-running review or verification through the host-injected
+native orchestration protocol or an Orchestrator instead of polling from the
+Coordinator session; report `blocked` when no usable host protocol exists
+instead of inventing identifiers or signals.
 
 - `dry-run --repo <path>` validates `.rope/config.json` (and manifest if
   present) without git or checks; failure means malformed configuration or
@@ -70,14 +72,22 @@ an Orchestrator instead of polling from the Coordinator session.
   `--check-only` checks without approval or merging. Candidate cleanliness,
   HEAD matching, temporary detached-worktree handling, five checks + H1 + F1,
   and waivers are specified in `references/execution-rules.md` Delivery gate;
-  only fast-forward merge is allowed, never a merge commit. Failures name the
-  failed check; main advanced or dirty requires rebase and re-verification;
-  missing wiring or changes to config/manifest/check scripts are named by the
-  coordinator-side gate.
+  only fast-forward merge is allowed, never a merge commit. An empty
+  `config.check` reports `未配置项目检查` and continues without a G5 PASS or
+  cache reuse; missing/non-string or failing configured checks still fail.
+  Reusing a G5
+  project-check PASS requires identical candidate, command, execution
+  directory, config/check-script, worktree, environment, and toolchain
+  fingerprints; approvals, acceptance, and protected-path checks are always
+  recomputed, and unprovable inputs re-run. Failures name the failed check;
+  main advanced or dirty requires rebase and re-verification; missing wiring
+  or changes to config/manifest/check scripts are named by the
+  coordinator-side gate; format-only defects print a non-blocking advisory.
 - `push` and `publish` require current branch = main branch, clean worktree,
   HEAD = approval `sha`, and matching approval action; `publish` also
   checks version/tag and config `check` against `delivery.versionCommand` and
-  runs `delivery.publishCommand` only on all-pass.
+  runs `delivery.publishCommand` only on all-pass; an empty config `check`
+  reports `未配置项目检查` and continues without a check PASS.
 - Evidence (`manifest.json`, `dispatch.json`, `approval.json` or per-action
   `approval-<action>.json`, `verdict-<candidateSha>.md`, waivers) lives on the
   coordinator side under `.rope/issues/<slug>/`; `prepare` can generate the
@@ -85,6 +95,27 @@ an Orchestrator instead of polling from the Coordinator session.
   write ownership are in `references/execution-rules.md` Delivery gate and the
   role-kit config reference; the script checks only consistency and distinct
   seats, not handle authenticity.
+
+## Read-only inventory
+
+List branches/worktrees, their clean/dirty and merged/unique/unknown state, and
+a cleanup preview without deleting or mutating anything:
+`node rope-go/scripts/inventory.mjs --repo <path> --json`. Missing or
+unresolvable upstream is never a cleanup candidate. Details:
+[execution-rules](references/execution-rules.md#read-only-inventory).
+
+## Dispatch diagnostics
+
+Run the optional advisory mechanical check on a package and its briefs:
+`node rope-go/scripts/dispatch-diagnostics.mjs --repo <project-root> --issue <slug-or-package-path> [--brief <path>]... [--map <path>]... [--slice <slice-id>]... [--return <path>]... [--json]`.
+It reports empty briefs, missing brief/slice fields, overlapping write scopes,
+missing or invalid package/map paths, and required-evidence IDs without a
+returned output or artifact path in a Return Gate table, with a concise
+next-step summary. It is advisory and does not block the worker-native flow:
+it never schedules or dispatches workers, emits no verdict or acceptance
+claim, does not auto-fix, and leaves package files, briefs, returns, and git
+refs unchanged. Details:
+[execution-rules](references/execution-rules.md#dispatch-diagnostics).
 
 ## Native worker collection
 

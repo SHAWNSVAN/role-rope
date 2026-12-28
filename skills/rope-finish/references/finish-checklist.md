@@ -14,7 +14,8 @@
   - `blocked_on_gate`
   - `blocked_on_user`
   - `not_run_with_reason`
-- Terminal statuses are about **recorded outcomes** (with evidence); finish does not re-run validation that go/verify already recorded as green.
+- Terminal statuses are about **recorded outcomes** (with evidence); reuse them per [closeout and pruning](../../rope-clear/references/closeout-and-pruning.md#reuse-recorded-evidence) instead of re-running checks or E2E.
+- Evidence, waivers, and repeated-failure records follow [closeout and pruning](../../rope-clear/references/closeout-and-pruning.md#repeated-failures): first, second, and no-repeat dispositions are reviewable from recorded signatures/evidence, waivers stay applicable across prose/check changes, and no duplicate re-check instruction remains.
 - If `docs/HANDOFF.md` exists, it passes the handoff refresh check below.
 
 ## Handoff Refresh (when `docs/HANDOFF.md` exists)
@@ -39,13 +40,15 @@ Read the Architecture Impact and Constraint Bundle from `prd.md`.
 - If final behavior reveals an unconfirmed architecture change, pause and request
   disposition. A finish run cannot invent an exception or close with a todo.
 - Record the terminal outcome and changed paths in the final report.
+- When removing prose superseded by a check or pointer, prove the replacement and its searches per [closeout and pruning](../../rope-clear/references/closeout-and-pruning.md#prose-superseded-by-checks).
 
 ## Reusable Lesson Routing
 
-- Stable term -> `.rope/GLOSSARY.md`
-- External/platform fact -> `.rope/research/`
-- Implementation contract/gotcha -> `.rope/specs/`
-- Durable architecture tradeoff -> `.rope/adr/`
+Follow the owner routing in [current documents](../../rope-clear/references/current-docs.md#maintain-one-owner) and record the chosen owner and path in the final report.
+
+## Cleanup Preview
+
+Record the read-only cleanup preview per [closeout and pruning](../../rope-clear/references/closeout-and-pruning.md#cleanup-preview-read-only); failures preserve diagnostics and `nextStep` without blocking closeout, and no removal happens without explicit user approval.
 
 ## Final Report Shape
 
@@ -61,4 +64,8 @@ Read the Architecture Impact and Constraint Bundle from `prd.md`.
 - Docs updated:
 - Handoff: updated | absent
 - Architecture documentation outcome: updated-existing | added-new | no-new-decision | exception-recorded
+- Evidence reused: <recorded pointers or none>
+- Waivers: <waived checks and applicability across prose/check changes or none>
+- Repeat failures: none recorded | first-recorded:<path> | check-ticket:<path> | check:<path> | unchanged:<reason>
+- Cleanup preview: <status> (read-only; not run: <reason>)
 ```

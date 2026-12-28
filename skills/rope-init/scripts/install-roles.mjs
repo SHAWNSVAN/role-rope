@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { validateConfig } from "../../rope-go/scripts/delivery-gate.mjs";
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const kitDir = path.resolve(scriptDir, "..", "references", "role-kit");
@@ -19,7 +20,8 @@ Usage:
 
 Renders .rope/roles/*.md from .rope/config.json when missing, copies the
 project scripts to .rope/scripts/, and merges the rendered role kit entry block
-into AGENTS.md, or CLAUDE.md when only that file exists.
+into AGENTS.md, or CLAUDE.md when only that file exists. The configured project
+check is not executed during init; the helper reports it as not executed.
 `);
 }
 
@@ -29,62 +31,6 @@ function parseTarget(argv) {
   const value = argv[index + 1];
   if (!value) throw new Error("--target requires a directory");
   return path.resolve(value);
-}
-
-function isNonEmptyString(value) {
-  return typeof value === "string" && value.trim().length > 0;
-}
-
-function validateSeat(value, label) {
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
-    return `config.${label} must be an object with host, model, thinking`;
-  }
-  for (const field of ["host", "model", "thinking"]) {
-    if (!isNonEmptyString(value[field])) {
-      return `config.${label}.${field} must be a non-empty string`;
-    }
-  }
-  return null;
-}
-
-function validateAgentsConfig(value) {
-  if (!value.agents || typeof value.agents !== "object" || Array.isArray(value.agents)) {
-    return "config.agents is required; run rope-init to ask the user for coding/reasoning executor, text/office executor, orchestrator, and verifier seats while keeping existing config values";
-  }
-  for (const role of ["executor", "executorText", "orchestrator"]) {
-    const failure = validateSeat(value.agents[role], `agents.${role}`);
-    if (failure) return failure;
-  }
-  if (!Array.isArray(value.agents.verifier) || value.agents.verifier.length === 0) {
-    return "config.agents.verifier must be a non-empty ordered array of seats";
-  }
-  for (let index = 0; index < value.agents.verifier.length; index += 1) {
-    const failure = validateSeat(value.agents.verifier[index], `agents.verifier[${index}]`);
-    if (failure) return failure;
-  }
-  if (!value.dispatch || typeof value.dispatch !== "object" || Array.isArray(value.dispatch)) {
-    return "config.dispatch is required; run rope-init to choose a detected dispatch preset (or the advanced custom path) while keeping existing config values";
-  }
-  for (const field of ["command", "agent", "promptPrefix", "closeCommand", "resumeCommand"]) {
-    if (!isNonEmptyString(value.dispatch[field])) {
-      return `config.dispatch.${field} must be a non-empty string`;
-    }
-  }
-  return null;
-}
-
-function validateDeliveryConfig(value) {
-  const delivery = value.delivery;
-  if (delivery === undefined) return null;
-  if (!delivery || typeof delivery !== "object" || Array.isArray(delivery)) {
-    return "config.delivery must be an object";
-  }
-  for (const field of ["mainBranch", "remote", "publishCommand", "versionCommand", "tagPrefix"]) {
-    if (delivery[field] !== undefined && !isNonEmptyString(delivery[field])) {
-      return `config.delivery.${field} must be a non-empty string`;
-    }
-  }
-  return null;
 }
 
 function loadConfig(target) {
@@ -101,8 +47,8 @@ function loadConfig(target) {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     return { ok: false, error: "invalid .rope/config.json: config must be a JSON object" };
   }
-  const failure = validateAgentsConfig(value) ?? validateDeliveryConfig(value);
-  if (failure) return { ok: false, error: `invalid .rope/config.json: ${failure}` };
+  const validation = validateConfig(value, { roleKitOnly: true });
+  if (!validation.ok) return { ok: false, error: `invalid .rope/config.json: ${validation.error}` };
   return { ok: true, config: value };
 }
 
@@ -276,14 +222,11 @@ function verifyInit(target) {
   } catch (error) {
     return `cannot read .rope/config.json: ${error.message}`;
   }
-  const check = spawnSync(config.check, {
-    cwd: target,
-    shell: true,
-    encoding: "utf8",
-  });
-  if (check.status !== 0) {
-    const output = `${check.stdout ?? ""}${check.stderr ?? ""}`.trim();
-    return `check command failed ${failureDetail(check, output)}`;
+  const checkText = config.check.trim();
+  if (checkText) {
+    console.log(`Check command not executed during init: ${checkText}`);
+  } else {
+    console.log("Check command: none configured (not executed during init)");
   }
   return null;
 }

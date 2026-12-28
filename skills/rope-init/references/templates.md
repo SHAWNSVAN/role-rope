@@ -31,7 +31,13 @@ evidence-based.
 
 - Source roots:
 - Test roots:
+- Static checks:
 - Build/test commands:
+- Entrypoints:
+
+## Manual Acceptance Exceptions
+
+- <only genuinely manual judgment entries, each with an explicit reason; non-manual entries name a runnable project check/evidence>
 
 ## Common Work Routes
 
@@ -67,17 +73,22 @@ bug or discovering a reusable contract, update the smallest relevant spec.
 
 ## `.rope/config.json`
 
-Run `<skill-dir>/scripts/detect-harness.mjs` first to show the detected host preset and
-installed agent/model/effort candidates; the user chooses the preset and
-seats. `executor` is the coding/code/strong-reasoning seat; `executorText` is
+Run `<skill-dir>/scripts/detect-harness.mjs` with `--repo <repo-root>` first to show the detected host
+preset, installed agent/model/effort candidates, and a preview of project
+static checks, verification commands, and entrypoints marked `not executed`; the user confirms preset, seats, and prefills once. `executor` is the
+coding/code/strong-reasoning seat; `executorText` is
 the text/office/daily seat. When an executor is hy-family, verifier seats start
 from the first heterogeneous seat (`mcode` in the standard order).
+Fill `.rope/routes.md` and `check`/`checkScripts` from the preview, preserving
+existing values and manual customizations. If the project has no runnable
+checks, leave check fields empty. Never execute detected commands during init;
+ask for manual acceptance exceptions only with an explicit reason.
 Never ask the user to type dispatch commands. Field definitions, validation,
 rendering, and legacy compatibility are in [role-kit-config.md](role-kit-config.md).
 
 ```json
 {
-  "check": "<test or check command>",
+  "check": "<detected project check command; empty when none exists>",
   "checkScripts": [],
   "worktreeSetup": "<setup command | host-managed | unknown>",
   "agents": {
@@ -89,11 +100,11 @@ rendering, and legacy compatibility are in [role-kit-config.md](role-kit-config.
     ]
   },
   "dispatch": {
-    "command": "orca orchestration worker-start --environment local",
+    "command": "<host preset dispatch command>",
     "agent": "<selected executor.host>",
     "promptPrefix": "[AGENT-DISPATCH] 先读当前工作区根目录 AGENTS.override.md",
-    "closeCommand": "orca orchestration worker-release --dispatch <dispatch_id>",
-    "resumeCommand": "orca orchestration send --to dispatch:<dispatch_id> --subject '<follow-up>' --body-file <path>"
+    "closeCommand": "<host preset close/release command>",
+    "resumeCommand": "<host preset resume/follow-up command>"
   },
   "delivery": {
     "mainBranch": "main",
@@ -139,56 +150,24 @@ the superior records it in the issue record or saves the verdict verbatim.
 Host-native orchestration signals (completion, question, escalation, and stop)
 only trigger collection or a parent decision; they are neither acceptance nor
 authorization, and a native completion is not automatically a Rope `ready` or
-verdict. Before waiting after an initial or resumed dispatch, confirm that
-round's delivery once from receiver input or execution evidence; if uncertain,
-record unconfirmed without blind resend. The superior records task/dispatch
-identifiers and the report path, then waits for native signals
-without a Monitor, observer process, or polling loop. Where the host provides a single bounded blocking wait, use it once;
-timeout is not failure. If a signal is missing, ambiguous, or disagrees with
-the report, query compact host worker/task/pending-question summaries first;
-expand one worker's raw output only when needed, and treat human-prompt waiting
-as healthy rather than failed. After a lost mutation response, query request
-status and replay by request id when supported instead of repeating the action.
-If the host auto-releases settled workers, check scheduled release state before
-calling release; release only to release sooner or clear a keep-open. Loss is
-not failure. Continue through `dispatch.resumeCommand`, or redispatch with the
-prior record when the host provides no resume command. Contract:
+verdict. A manually launched Coordinator has no worker preamble; it reads its
+Coordinator role document for host orchestration using the rendered
+`dispatch.command`, `dispatch.closeCommand`, and `dispatch.resumeCommand`.
+Host-dispatched roles use only the host-injected native orchestration protocol
+as the communication entry for dispatch follow-up, delivery confirmation,
+questions, escalation, completion, waiting, and recovery; it owns the exact
+commands, flags, identifiers, and wait semantics. Do not copy or hardcode host
+CLI commands or flags into project role documents. When a host-dispatched role has no usable host-injected protocol, or a manually launched
+Coordinator lacks a host capability required by the rendered configuration commands,
+report `blocked`; never invent task/dispatch identifiers or signals. Before waiting after an initial or
+resumed dispatch, confirm that round's delivery once from receiver input or
+execution evidence; if uncertain, record unconfirmed without blind resend. The
+superior records task/dispatch identifiers and the report path, then waits for
+native signals without a Monitor, observer process, or polling loop. Loss is
+not failure; verify residual processes and worktree state before recovery.
+Continue through `dispatch.resumeCommand`, or redispatch with the prior record
+when the host provides no resume command. Contract:
 [role-kit-config.md](role-kit-config.md#report-collection).
-
-### Orca preset command notes
-
-When `dispatch.command` uses the Orca preset:
-
-- Resolve the current shell worktree with `orca worktree current --json`.
-- Compact state and recovery: `orca orchestration worker-list --run <run_id>
-  --json`, `orca orchestration run-show --id <run_id> --json`,
-  `orca orchestration task-list --brief --run <run_id> --json`,
-  `orca orchestration inbox --run <run_id> --pending-questions` (after context
-  loss, `orca orchestration inbox --terminal run:<run_id> --limit <n> --full`),
-  `orca orchestration worker-show --dispatch <dispatch_id> --json`,
-  `orca orchestration worker-read --dispatch <dispatch_id> --source auto
-  --limit <n>`, `orca worktree ps --since 30m --agent-wait --json`, and
-  `orca worktree show --worktree <selector> --json`.
-- `worker-show` requires `--dispatch <dispatch_id>`. Its
-  `observation.agentWait` marks a worker parked on a human-only prompt as
-  healthy waiting, not failed.
-- For the one delivery confirmation before waiting, use `orca orchestration
-  worker-show --dispatch <dispatch_id> --json`; expand with bounded `orca
-  orchestration worker-read --dispatch <dispatch_id> --source auto --limit <n>`
-  only when needed. Judge only this round's receiver input or execution
-  evidence; `ready`/`reopened`, terminal echo, and older records do not count.
-  Record unconfirmed when evidence is missing; do not resend blindly.
-- After a lost `worker-start`, `worker-release`, `send`, or `check` response,
-  run `orca orchestration request-show --request <request_id> --json` and
-  replay with `--retry-request <id>` when the receipt or error provides one.
-- One bounded wait in-turn: `orca orchestration check --wait --types
-  worker_done,question,escalation --timeout-ms <n> --json`. A timeout is not
-  failure and is not a reason for short polling loops.
-- On a runtime advertising `orchestration.worker-auto-release.v1`, an accepted
-  `worker_done` schedules release about two minutes later (`autoReleaseAt` in
-  `worker-show`/`worker-list`); check `orca orchestration worker-list --run
-  <run_id> --json` and call `orca orchestration worker-release --dispatch
-  <dispatch_id>` only to release sooner or clear a keep-open.
 
 ## Main-branch delivery
 

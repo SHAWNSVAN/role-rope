@@ -22,14 +22,17 @@ manifest:
 {
   "issue": "<slug>",
   "criteria": [{ "path": "<repo-relative>", "blob": "<git blob hash>" }],
-  "acceptance": ["<observable acceptance item>"],
+   "acceptance": ["<observable acceptance item linked to project check, or manual: <reason>>"],
   "budget": { "maxRounds": 2 }
 }
 ```
 
 Required fields: non-empty `issue`, `criteria` array (each entry has `path` and
 `blob`, the git blob hash of that path at the candidate commit, 40 or 64 hex),
-`acceptance` array, `budget` object. Manifest hash is the sha256 of the
+`acceptance` array, `budget` object. Each `acceptance` entry defaults to a
+runnable project check command from `.rope/config.json`/`routes.md`; only
+genuinely manual judgment is marked `manual: <reason>`. Non-manual entries must
+name runnable evidence; there is no extra sign-off point. Manifest hash is the sha256 of the
 manifest file bytes. Gate compares each `blob` against
 `git rev-parse <candidateSha>:<path>`, so shape freezes blobs rather than file
 bytes. Changing the manifest or a criteria path/blob requires re-running shape

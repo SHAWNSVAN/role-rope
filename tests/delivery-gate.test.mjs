@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -50,8 +50,11 @@ function gitBlobSha(text) {
   return createHash("sha1").update(`blob ${Buffer.byteLength(text)}\0${text}`).digest("hex");
 }
 
-function runGate(args) {
-  const result = spawnSync(process.execPath, [GATE, ...args], { encoding: "utf8" });
+function runGate(args, extraEnv = null) {
+  const result = spawnSync(process.execPath, [GATE, ...args], {
+    encoding: "utf8",
+    ...(extraEnv ? { env: { ...process.env, ...extraEnv } } : {}),
+  });
   return {
     status: result.status,
     output: `${result.stdout ?? ""}${result.stderr ?? ""}`,
@@ -816,33 +819,292 @@ test("main changing criteria after freeze does not false-positive G3", () => {
   }
 });
 
-test("check runs on every invocation and merge re-runs it", () => {
+function makeRunLogFixture(extra = {}) {
   const fixture = makeFixture({
     check: (root) =>
-      `node -e "require('fs').appendFileSync(process.argv[1], 'run\\n')" ${JSON.stringify(join(root, "runs.log"))}`,
+      `node -e 'require("fs").appendFileSync(process.argv[1], "run\\n")' ${JSON.stringify(join(root, "runs.log"))}`,
+    ...extra,
   });
-  try {
-    const runsPath = join(fixture.root, "runs.log");
-    const first = runGate(checkArgs(fixture));
-    assert.equal(first.status, 0, first.output);
-    assert.equal(readFileSync(runsPath, "utf8").trim().split("\n").length, 1);
+  const runsPath = join(fixture.root, "runs.log");
+  const runCount = () =>
+    existsSync(runsPath) ? readFileSync(runsPath, "utf8").trim().split("\n").filter(Boolean).length : 0;
+  return { ...fixture, runsPath, runCount };
+}
 
-    const second = runGate(checkArgs(fixture));
-    assert.equal(second.status, 0, second.output);
-    assert.equal(readFileSync(runsPath, "utf8").trim().split("\n").length, 2);
+test("project check PASS is reused across precheck and merge for same eligible input", () => {
+  {
+    const fixture = makeRunLogFixture();
+    try {
+      const first = runGate(checkArgs(fixture));
+      assert.equal(first.status, 0, first.output);
+      assert.match(first.output, /PASS G5: check command exited 0/);
+      assert.equal(fixture.runCount(), 1);
 
-    const merged = runGate([
-      "merge",
-      "--coordinator", fixture.coordinator,
-      "--candidate", fixture.candidate,
-      "--issue", SLUG,
-      "--target-branch", "main",
-      "--approval", writeApproval(fixture),
-    ]);
-    assert.equal(merged.status, 0, merged.output);
-    assert.equal(readFileSync(runsPath, "utf8").trim().split("\n").length, 3);
-  } finally {
-    fixture.cleanup();
+      const second = runGate(checkArgs(fixture));
+      assert.equal(second.status, 0, second.output);
+      assert.match(second.output, /PASS G5: project check PASS reused/);
+      assert.equal(fixture.runCount(), 1);
+
+      const merged = runGate([
+        "merge",
+        "--coordinator", fixture.coordinator,
+        "--candidate", fixture.candidate,
+        "--issue", SLUG,
+        "--target-branch", "main",
+        "--approval", writeApproval(fixture),
+      ]);
+      assert.equal(merged.status, 0, merged.output);
+      assert.match(merged.output, /PASS G5: project check PASS reused/);
+      assert.equal(fixture.runCount(), 1);
+      assert.equal(git(fixture.coordinator, ["rev-parse", "main"]).toLowerCase(), fixture.candidateSha);
+    } finally {
+      fixture.cleanup();
+    }
+  }
+
+  {
+    const fixture = makeRunLogFixture();
+    try {
+      const checkOnly = runGate([
+        "merge",
+        "--check-only",
+        "--coordinator", fixture.coordinator,
+        "--candidate-sha", fixture.candidateSha,
+        "--issue", SLUG,
+      ]);
+      assert.equal(checkOnly.status, 0, checkOnly.output);
+      assert.equal(fixture.runCount(), 1);
+
+      const merged = runGate([
+        "merge",
+        "--coordinator", fixture.coordinator,
+        "--candidate-sha", fixture.candidateSha,
+        "--issue", SLUG,
+        "--approval", writeApproval(fixture),
+      ]);
+      assert.equal(merged.status, 0, merged.output);
+      assert.match(merged.output, /PASS G5: project check PASS reused/);
+      assert.equal(fixture.runCount(), 1);
+      assert.equal(git(fixture.coordinator, ["rev-parse", "main"]).toLowerCase(), fixture.candidateSha);
+    } finally {
+      fixture.cleanup();
+    }
+  }
+});
+
+test("project check cache invalidates on every changed or unprovable input", () => {
+  {
+    const fixture = makeRunLogFixture();
+    try {
+      const first = runGate(checkArgs(fixture));
+      assert.equal(first.status, 0, first.output);
+      assert.equal(fixture.runCount(), 1);
+      const configPath = join(fixture.coordinator, ".rope", "config.json");
+      const config = JSON.parse(readFileSync(configPath, "utf8"));
+      config.check += " # command-v2";
+      write(configPath, JSON.stringify(config, null, 2));
+      const changed = runGate(checkArgs(fixture));
+      assert.equal(changed.status, 1, changed.output);
+      assert.match(changed.output, /PASS G5: check command exited 0 \(cache miss: resolved check command changed\)/);
+      assert.equal(fixture.runCount(), 2);
+    } finally {
+      fixture.cleanup();
+    }
+  }
+
+  {
+    const fixture = makeRunLogFixture();
+    try {
+      assert.equal(runGate(checkArgs(fixture)).status, 0);
+      assert.equal(fixture.runCount(), 1);
+      const configPath = join(fixture.coordinator, ".rope", "config.json");
+      const config = JSON.parse(readFileSync(configPath, "utf8"));
+      config.seats = { executor: 2, verifier: 1 };
+      write(configPath, JSON.stringify(config, null, 2));
+      const changed = runGate(checkArgs(fixture));
+      assert.equal(changed.status, 1, changed.output);
+      assert.match(changed.output, /PASS G5: check command exited 0 \(cache miss: config changed\)/);
+      assert.equal(fixture.runCount(), 2);
+    } finally {
+      fixture.cleanup();
+    }
+  }
+
+  {
+    const fixture = makeRunLogFixture();
+    try {
+      assert.equal(runGate(checkArgs(fixture)).status, 0);
+      assert.equal(fixture.runCount(), 1);
+      write(join(fixture.coordinator, "scripts", "check.mjs"), "process.exit(0);\n// changed\n");
+      const changed = runGate(checkArgs(fixture));
+      assert.equal(changed.status, 1, changed.output);
+      assert.match(changed.output, /PASS G5: check command exited 0 \(cache miss: check scripts changed\)/);
+      assert.equal(fixture.runCount(), 2);
+    } finally {
+      fixture.cleanup();
+    }
+  }
+
+  {
+    const fixture = makeRunLogFixture();
+    try {
+      assert.equal(runGate(checkArgs(fixture)).status, 0);
+      assert.equal(fixture.runCount(), 1);
+      write(join(fixture.candidate, "src", "impl.js"), "export const value = 5;\n");
+      git(fixture.candidate, ["add", "src/impl.js"]);
+      git(fixture.candidate, ["commit", "-m", "new candidate"]);
+      const changed = runGate(checkArgs(fixture));
+      assert.equal(changed.status, 1, changed.output);
+      assert.match(changed.output, /PASS G5: check command exited 0 \(cache miss: candidate SHA changed\)/);
+      assert.equal(fixture.runCount(), 2);
+    } finally {
+      fixture.cleanup();
+    }
+  }
+
+  {
+    const fixture = makeRunLogFixture();
+    try {
+      assert.equal(runGate(checkArgs(fixture)).status, 0);
+      assert.equal(fixture.runCount(), 1);
+      const alt = join(fixture.root, "candidate-alt");
+      git(fixture.coordinator, ["worktree", "add", "--detach", alt, fixture.candidateSha]);
+      const moved = runGate([
+        "merge",
+        "--check-only",
+        "--coordinator", fixture.coordinator,
+        "--candidate", alt,
+        "--issue", SLUG,
+      ]);
+      assert.equal(moved.status, 0, moved.output);
+      assert.match(moved.output, /PASS G5: check command exited 0 \(cache miss: execution directory changed\)/);
+      assert.equal(fixture.runCount(), 2);
+    } finally {
+      fixture.cleanup();
+    }
+  }
+
+  {
+    const fixture = makeRunLogFixture();
+    try {
+      assert.equal(runGate(checkArgs(fixture)).status, 0);
+      assert.equal(fixture.runCount(), 1);
+      write(join(fixture.candidate, "AGENTS.override.md"), "override v1\n");
+      const changed = runGate(checkArgs(fixture));
+      assert.equal(changed.status, 0, changed.output);
+      assert.match(changed.output, /PASS G5: check command exited 0 \(cache miss: worktree state changed\)/);
+      assert.equal(fixture.runCount(), 2);
+
+      const repeated = runGate(checkArgs(fixture));
+      assert.equal(repeated.status, 0, repeated.output);
+      assert.match(repeated.output, /PASS G5: project check PASS reused/);
+      assert.equal(fixture.runCount(), 2);
+
+      write(join(fixture.coordinator, ".git", "info", "exclude"), "/ignored.log\n");
+      write(join(fixture.candidate, "ignored.log"), "untracked ignored input\n");
+      const unprovable = runGate(checkArgs(fixture));
+      assert.equal(unprovable.status, 0, unprovable.output);
+      assert.match(unprovable.output, /PASS G5: check command exited 0 \(cache miss: ignored files present/);
+      assert.equal(fixture.runCount(), 3);
+      assert.equal(existsSync(join(fixture.issueDir, "check-cache.json")), false);
+    } finally {
+      fixture.cleanup();
+    }
+  }
+
+  {
+    const fixture = makeRunLogFixture();
+    try {
+      assert.equal(runGate(checkArgs(fixture)).status, 0);
+      assert.equal(fixture.runCount(), 1);
+      const changed = runGate(checkArgs(fixture), { GATE_CACHE_ENV_MARKER: "changed" });
+      assert.equal(changed.status, 0, changed.output);
+      assert.match(changed.output, /PASS G5: check command exited 0 \(cache miss: environment variables changed\)/);
+      assert.equal(fixture.runCount(), 2);
+    } finally {
+      fixture.cleanup();
+    }
+  }
+
+  {
+    const fixture = makeFixture({
+      check: (root) => {
+        const toolPath = join(root, "check-tool.sh");
+        write(
+          toolPath,
+          `#!/bin/sh\nprintf 'run\\n' >> ${JSON.stringify(join(root, "runs.log"))}\n`,
+        );
+        chmodSync(toolPath, 0o755);
+        return JSON.stringify(toolPath);
+      },
+    });
+    try {
+      const runsPath = join(fixture.root, "runs.log");
+      const runCount = () =>
+        existsSync(runsPath) ? readFileSync(runsPath, "utf8").trim().split("\n").filter(Boolean).length : 0;
+      assert.equal(runGate(checkArgs(fixture)).status, 0);
+      assert.equal(runCount(), 1);
+      const toolPath = join(fixture.root, "check-tool.sh");
+      write(
+        toolPath,
+        `#!/bin/sh\nprintf 'run\\n' >> ${JSON.stringify(runsPath)}\nprintf 'changed\\n' >> ${JSON.stringify(join(fixture.root, "tool.log"))}\n`,
+      );
+      const changed = runGate(checkArgs(fixture));
+      assert.equal(changed.status, 0, changed.output);
+      assert.match(changed.output, /PASS G5: check command exited 0 \(cache miss: toolchain changed\)/);
+      assert.equal(runCount(), 2);
+    } finally {
+      fixture.cleanup();
+    }
+  }
+});
+
+test("failed or unprovable project checks are never cached as PASS", () => {
+  {
+    const failing = makeFixture({
+      check: (root) =>
+        `node -e 'require("fs").appendFileSync(process.argv[1], "run\\n");process.exit(1)' ${JSON.stringify(join(root, "runs.log"))}`,
+    });
+    try {
+      const runsPath = join(failing.root, "runs.log");
+      for (let index = 0; index < 2; index += 1) {
+        const result = runGate(checkArgs(failing));
+        assert.equal(result.status, 1, result.output);
+        assert.match(result.output, /FAIL G5/);
+        assert.match(result.output, /cache miss: no cached project check PASS/);
+      }
+      assert.equal(readFileSync(runsPath, "utf8").trim().split("\n").length, 2);
+      assert.equal(existsSync(join(failing.issueDir, "check-cache.json")), false);
+    } finally {
+      failing.cleanup();
+    }
+  }
+
+  {
+    const fixture = makeRunLogFixture();
+    try {
+      assert.equal(runGate(checkArgs(fixture)).status, 0);
+      assert.equal(fixture.runCount(), 1);
+      assert.equal(existsSync(join(fixture.issueDir, "check-cache.json")), true);
+      const configPath = join(fixture.coordinator, ".rope", "config.json");
+      const originalConfig = readFileSync(configPath);
+      const config = JSON.parse(originalConfig.toString("utf8"));
+      config.check = `node -e 'require("fs").appendFileSync(process.argv[1], "run\\n");process.exit(1)' ${JSON.stringify(fixture.runsPath)}`;
+      write(configPath, JSON.stringify(config, null, 2));
+      const failed = runGate(checkArgs(fixture));
+      assert.equal(failed.status, 1, failed.output);
+      assert.match(failed.output, /FAIL G5/);
+      assert.equal(fixture.runCount(), 2);
+      assert.equal(existsSync(join(fixture.issueDir, "check-cache.json")), false);
+
+      writeFileSync(configPath, originalConfig);
+      const restored = runGate(checkArgs(fixture));
+      assert.equal(restored.status, 0, restored.output);
+      assert.match(restored.output, /PASS G5: check command exited 0 \(cache miss: no cached project check PASS\)/);
+      assert.equal(fixture.runCount(), 3);
+    } finally {
+      fixture.cleanup();
+    }
   }
 });
 
@@ -1503,17 +1765,18 @@ test("prepare preserves raw verdict bytes and line endings exactly", () => {
   }
 });
 
-test("prepare fails closed on bad verdict format, wrong SHA, unknown action, and expired authorization", () => {
+test("prepare accepts formal verdict with shorthand reason and fails closed on wrong SHA, unknown action, and expired authorization", () => {
   {
     const fixture = makePrepareFixture({ rawVerdict: "VERDICT: PASS -- shorthand reason\n" });
     try {
       writePrepareEvidence(fixture, { authorization: prepareAuthorization() });
       const result = runGate(prepareArgs(fixture));
-      assert.equal(result.status, 1, result.output);
-      assert.match(result.output, /FAIL VERDICT/);
-      assert.equal(existsSync(fixture.dispatchPath), false);
-      assert.equal(existsSync(join(fixture.issueDir, `verdict-${fixture.candidateSha}.md`)), false);
-      assert.equal(existsSync(join(fixture.issueDir, "approval-merge.json")), false);
+      assert.equal(result.status, 0, result.output);
+      assert.match(result.output, /PASS PREPARE/);
+      assert.doesNotMatch(result.output, /FAIL VERDICT/);
+      assert.equal(existsSync(fixture.dispatchPath), true);
+      assert.equal(existsSync(join(fixture.issueDir, `verdict-${fixture.candidateSha}.md`)), true);
+      assert.equal(existsSync(join(fixture.issueDir, "approval-merge.json")), true);
     } finally {
       fixture.cleanup();
     }
@@ -1713,6 +1976,179 @@ test("prepare rejects inconsistent existing evidence and reruns identically", ()
   }
 });
 
+test("format-only report defects stay advisory while missing acceptance and wildcard approvals block", () => {
+  {
+    const fixture = makeFixture();
+    try {
+      const before = git(fixture.coordinator, ["rev-parse", "main"]).toLowerCase();
+      unlinkSync(join(fixture.issueDir, `verdict-${fixture.candidateSha}.md`));
+      const result = runGate([
+        "merge",
+        "--coordinator", fixture.coordinator,
+        "--candidate", fixture.candidate,
+        "--issue", SLUG,
+        "--approval", writeApproval(fixture),
+      ]);
+      assert.equal(result.status, 1, result.output);
+      assert.match(result.output, /FAIL G1/);
+      assert.match(result.output, /FAIL H1/);
+      assert.equal(git(fixture.coordinator, ["rev-parse", "main"]).toLowerCase(), before);
+    } finally {
+      fixture.cleanup();
+    }
+  }
+
+  {
+    const fixture = makeFixture();
+    try {
+      const before = git(fixture.coordinator, ["rev-parse", "main"]).toLowerCase();
+      const verdictPath = join(fixture.issueDir, `verdict-${fixture.candidateSha}.md`);
+      write(verdictPath, [
+        `Candidate-SHA: ${fixture.candidateSha}`,
+        `Manifest-SHA256: ${fixture.manifestSha}`,
+        "Verifier-Handle: ver-1",
+        "",
+        "VERDICT: PASS",
+        "",
+        "raw verifier output",
+      ].join("\n"));
+      const approvalPath = join(fixture.issueDir, "approval-format.json");
+      write(approvalPath, JSON.stringify({
+        action: "merge",
+        sha: fixture.candidateSha,
+        approvedBy: " user:format ",
+        quote: " I approve this merge. ",
+        approvedAt: new Date().toISOString(),
+        annotation: "extra formatting field",
+      }, null, 2));
+      const result = runGate([
+        "merge",
+        "--coordinator", fixture.coordinator,
+        "--candidate", fixture.candidate,
+        "--issue", SLUG,
+        "--approval", approvalPath,
+      ]);
+      assert.equal(result.status, 0, result.output);
+      assert.match(result.output, /FORMAT \(advisory\)/);
+      assert.match(result.output, /PASS APPROVAL/);
+      assert.equal(git(fixture.coordinator, ["rev-parse", "main"]).toLowerCase(), fixture.candidateSha);
+      assert.notEqual(git(fixture.coordinator, ["rev-parse", "main"]).toLowerCase(), before);
+    } finally {
+      fixture.cleanup();
+    }
+  }
+
+  {
+    const fixture = makeFixture();
+    try {
+      const verdictPath = join(fixture.issueDir, `verdict-${fixture.candidateSha}.md`);
+      write(verdictPath, readFileSync(verdictPath, "utf8").replace(
+        `Candidate-SHA: ${fixture.candidateSha}`,
+        `Candidate-SHA: ${"b".repeat(40)}`,
+      ));
+      const result = runGate(checkArgs(fixture));
+      assert.equal(result.status, 1, result.output);
+      assert.match(result.output, /FAIL H1/);
+      assert.match(result.output, /Candidate-SHA .* does not match candidate/);
+    } finally {
+      fixture.cleanup();
+    }
+  }
+
+  {
+    const fixture = makeFixture();
+    try {
+      const verdictPath = join(fixture.issueDir, `verdict-${fixture.candidateSha}.md`);
+      const lines = readFileSync(verdictPath, "utf8").split("\n");
+      const withoutHeaderManifest = lines.filter((line) => !line.startsWith("Manifest-SHA256:"));
+      withoutHeaderManifest.push(`Manifest-SHA256: ${fixture.manifestSha}`);
+      write(verdictPath, withoutHeaderManifest.join("\n"));
+      const result = runGate(checkArgs(fixture));
+      assert.equal(result.status, 1, result.output);
+      assert.match(result.output, /FAIL H1/);
+      assert.match(result.output, /no Manifest-SHA256/);
+    } finally {
+      fixture.cleanup();
+    }
+  }
+
+  {
+    const fixture = makeFixture();
+    try {
+      const before = git(fixture.coordinator, ["rev-parse", "main"]).toLowerCase();
+      const booleanApproval = join(fixture.issueDir, "approval-boolean.json");
+      write(booleanApproval, "true\n");
+      for (const [index, approvalPath] of [
+        booleanApproval,
+        writeApproval(fixture, { approvedBy: "*", fileName: "approval-wildcard-approver.json" }),
+        writeApproval(fixture, { quote: "*", fileName: "approval-wildcard-quote.json" }),
+        writeApproval(fixture, { action: "*", fileName: "approval-wildcard-action.json" }),
+      ].entries()) {
+        const result = runGate([
+          "merge",
+          "--coordinator", fixture.coordinator,
+          "--candidate", fixture.candidate,
+          "--issue", SLUG,
+          "--approval", approvalPath,
+        ]);
+        assert.equal(result.status, 1, `case ${index}: ${result.output}`);
+        assert.match(result.output, /FAIL APPROVAL/);
+      }
+      assert.equal(git(fixture.coordinator, ["rev-parse", "main"]).toLowerCase(), before);
+    } finally {
+      fixture.cleanup();
+    }
+  }
+});
+
+test("push and publish refuse external actions without authentic approval", () => {
+  {
+    const fixture = makePublishFixture();
+    try {
+      const result = runGate(["publish", "--coordinator", fixture.coordinator]);
+      assert.equal(result.status, 1, result.output);
+      assert.match(result.output, /FAIL APPROVAL/);
+      assert.equal(existsSync(join(fixture.coordinator, "published.txt")), false);
+
+      const wrongAction = runGate([
+        "publish",
+        "--coordinator", fixture.coordinator,
+        "--approval", writeApproval(fixture, { action: "merge", sha: fixture.head }),
+      ]);
+      assert.equal(wrongAction.status, 1, wrongAction.output);
+      assert.match(wrongAction.output, /FAIL APPROVAL/);
+      assert.match(wrongAction.output, /does not match publish/);
+      assert.equal(existsSync(join(fixture.coordinator, "published.txt")), false);
+    } finally {
+      fixture.cleanup();
+    }
+  }
+
+  {
+    const fixture = makeFixture();
+    try {
+      const remote = addRemote(fixture);
+      const head = git(fixture.coordinator, ["rev-parse", "HEAD"]).toLowerCase();
+      const missing = runGate(["push", "--coordinator", fixture.coordinator]);
+      assert.equal(missing.status, 1, missing.output);
+      assert.match(missing.output, /FAIL APPROVAL/);
+      assert.equal(existsSync(join(remote, "refs", "heads", "main")), false);
+
+      const wrongAction = runGate([
+        "push",
+        "--coordinator", fixture.coordinator,
+        "--approval", writeApproval(fixture, { action: "merge", sha: head }),
+      ]);
+      assert.equal(wrongAction.status, 1, wrongAction.output);
+      assert.match(wrongAction.output, /FAIL APPROVAL/);
+      assert.match(wrongAction.output, /does not match push/);
+      assert.equal(existsSync(join(remote, "refs", "heads", "main")), false);
+    } finally {
+      fixture.cleanup();
+    }
+  }
+});
+
 function writeRawVerdict(fixture, raw) {
   write(join(fixture.issueDir, `verdict-${fixture.candidateSha}.md`), [
     `Candidate-SHA: ${fixture.candidateSha}`,
@@ -1755,9 +2191,10 @@ test("G1 reads the actual raw verdict line and ignores body references", () => {
     try {
       writeRawVerdict(fixture, ["Preamble", "VERDICT: PASS", "All checks passed."].join("\n"));
       const result = runGate(checkArgs(fixture));
-      assert.equal(result.status, 1, result.output);
-      assert.match(result.output, /FAIL G1/);
-      assert.match(result.output, /first verdict line/);
+      assert.equal(result.status, 0, result.output);
+      assert.match(result.output, /PASS G1/);
+      assert.match(result.output, /FORMAT \(advisory\)/);
+      assert.match(result.output, /title\/heading line\(s\)/);
     } finally {
       fixture.cleanup();
     }

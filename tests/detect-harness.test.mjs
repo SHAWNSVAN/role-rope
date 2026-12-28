@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { access, chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
 
@@ -26,6 +26,20 @@ async function withoutOrca(fn) {
     return await fn({ PATH: emptyDir });
   } finally {
     await rm(emptyDir, { recursive: true, force: true });
+  }
+}
+
+async function withProject(files, fn) {
+  const root = await mkdtemp(join(tmpdir(), "rope-detect-project-"));
+  try {
+    for (const [rel, body] of Object.entries(files)) {
+      const full = join(root, rel);
+      await mkdir(dirname(full), { recursive: true });
+      await writeFile(full, typeof body === "string" ? body : JSON.stringify(body));
+    }
+    return await fn(root);
+  } finally {
+    await rm(root, { recursive: true, force: true });
   }
 }
 
@@ -130,7 +144,11 @@ test("detect-harness reports custom-only fallback when no known host is installe
   await withoutOrca(async (env) => {
     const json = runDetect(env, ["--json"]);
     assert.equal(json.status, 0, json.output);
-    assert.deepEqual(JSON.parse(json.stdout), { presets: [], customOnly: true });
+    const payload = JSON.parse(json.stdout);
+    assert.equal(payload.customOnly, true);
+    assert.deepEqual(payload.presets, []);
+    assert.equal(payload.project.executed, false);
+    assert.equal(payload.project.status, "not executed");
 
     const readable = runDetect(env);
     assert.equal(readable.status, 0, readable.output);
@@ -181,4 +199,102 @@ esac
     assert.deepEqual(preset.agents[0].models, []);
     assert.match(preset.agents[0].modelError, /exit 1/);
   });
+});
+
+test("detect-harness previews project checks and entrypoints without executing them", async () => {
+  await withProject(
+    {
+      "package.json": JSON.stringify({
+        scripts: {
+          test: `node -e "require('fs').writeFileSync('ran-test.txt','1')"`,
+          lint: `node -e "require('fs').writeFileSync('ran-lint.txt','1')"`,
+        },
+        bin: { demo: "./bin/demo.js" },
+      }),
+      "bin/demo.js": "#!/usr/bin/env node\n",
+      "src/index.js": "export {};\n",
+      "tests/app.test.js": "\n",
+    },
+    async (root) => {
+      await withoutOrca(async (env) => {
+        const result = runDetect(env, ["--json", "--repo", root]);
+        assert.equal(result.status, 0, result.output);
+        const project = JSON.parse(result.stdout).project;
+        assert.deepEqual(project.staticChecks.map((item) => item.command), ["npm run lint"]);
+        assert.deepEqual(project.verificationCommands.map((item) => item.command), ["npm test"]);
+        assert.ok(project.entrypoints.some((item) => item.path === "bin/demo.js"));
+        assert.ok(project.entrypoints.some((item) => item.path === "src/index.js"));
+        assert.equal(project.executed, false);
+        assert.equal(project.status, "not executed");
+        assert.equal(project.configPrefill.check, "npm test");
+        assert.deepEqual(project.configPrefill.checkScripts, ["package.json"]);
+        assert.deepEqual(project.routesPrefill.staticChecks, ["npm run lint"]);
+        assert.ok(project.routesPrefill.entrypoints.includes("src/index.js"));
+        await assert.rejects(() => access(join(root, "ran-test.txt")));
+        await assert.rejects(() => access(join(root, "ran-lint.txt")));
+
+        const readable = runDetect(env, ["--repo", root]);
+        assert.equal(readable.status, 0, readable.output);
+        assert.match(readable.output, /not executed/);
+        assert.match(readable.output, /npm test/);
+        assert.match(readable.output, /npm run lint/);
+        assert.match(readable.output, /src\/index\.js/);
+      });
+    }
+  );
+});
+
+test("detect-harness leaves check fields empty for a project without checks", async () => {
+  await withProject({ "README.md": "# Empty project\n" }, async (root) => {
+    await withoutOrca(async (env) => {
+      const result = runDetect(env, ["--json", "--repo", root]);
+      assert.equal(result.status, 0, result.output);
+      const project = JSON.parse(result.stdout).project;
+      assert.deepEqual(project.staticChecks, []);
+      assert.deepEqual(project.verificationCommands, []);
+      assert.deepEqual(project.configPrefill, { check: "", checkScripts: [] });
+      assert.deepEqual(project.routesPrefill.buildTestCommands, []);
+      assert.equal(project.executed, false);
+      assert.equal(project.status, "not executed");
+
+      const readable = runDetect(env, ["--repo", root]);
+      assert.equal(readable.status, 0, readable.output);
+      assert.match(readable.output, /leave check fields empty/);
+      assert.match(readable.output, /not executed/);
+    });
+  });
+});
+
+test("detect-harness preserves existing custom project config in prefill without writing", async () => {
+  const customConfig = {
+    check: "npm run custom-check",
+    checkScripts: ["ci/custom.mjs"],
+    worktreeSetup: "./scripts/worktree-setup.sh",
+  };
+  await withProject(
+    {
+      "package.json": JSON.stringify({ scripts: { test: "node -e \"process.exit(0)\"" } }),
+      ".rope/config.json": JSON.stringify(customConfig),
+      ".rope/routes.md": "# Routes\n\n- Custom navigation: keep me\n",
+    },
+    async (root) => {
+      const configPath = join(root, ".rope", "config.json");
+      const routesPath = join(root, ".rope", "routes.md");
+      const configBefore = await readFile(configPath, "utf8");
+      const routesBefore = await readFile(routesPath, "utf8");
+      await withoutOrca(async (env) => {
+        const result = runDetect(env, ["--json", "--repo", root]);
+        assert.equal(result.status, 0, result.output);
+        const project = JSON.parse(result.stdout).project;
+        assert.equal(project.existingConfig.present, true);
+        assert.equal(project.existingConfig.check, customConfig.check);
+        assert.deepEqual(project.existingConfig.checkScripts, customConfig.checkScripts);
+        assert.equal(project.configPrefill.check, customConfig.check);
+        assert.deepEqual(project.configPrefill.checkScripts, customConfig.checkScripts);
+        assert.equal(project.existingRoutes.present, true);
+        assert.equal(await readFile(configPath, "utf8"), configBefore);
+        assert.equal(await readFile(routesPath, "utf8"), routesBefore);
+      });
+    }
+  );
 });

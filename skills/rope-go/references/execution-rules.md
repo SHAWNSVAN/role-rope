@@ -32,10 +32,14 @@ Rules:
   path is always rewrite brief + re-dispatch. A dispatch that failed or
   returned empty is handled as a dispatch problem (re-brief), never by
   the parent taking over the leaf's job.
-- Correction = rewrite brief + re-spawn implementer. No progress — the
-  same failure signature returning from a fresh leaf → Human Escalation
-  Stop. Design/contract defect → immediate stop. A fix round never pauses
-  dispatch of other ready slices.
+- Correction = rewrite brief + re-spawn implementer. Record the first
+  failure signature and evidence in the issue record; a same-class repeat
+  (reviewable from recorded signatures/evidence rather than a script guess)
+  from a fresh leaf → Human Escalation Stop, with a check ticket/check or a
+  recorded reason it remains unchanged per
+  [closeout and pruning](../../rope-clear/references/closeout-and-pruning.md#repeated-failures).
+  Design/contract defect → immediate stop. A fix round never pauses dispatch
+  of other ready slices.
 - **Concurrency default**: every ready slice gets a background leaf; a
   single parallel pair still runs in parallel; any serialization needs a
   recorded reason in `tasks.md`.
@@ -134,6 +138,22 @@ never merges while a leaf is running that could touch the same paths.
    parallel load → rerun only the failing tests to classify the flake; a
    full clean rerun needs a recorded reason.
 
+## Read-only inventory
+
+Use `rope-go/scripts/inventory.mjs --repo <path> [--json]` for a read-only
+branch/worktree inventory and cleanup preview; Git structured facts suffice,
+so Orca is not queried. Output separates clean/dirty, merged/unique/diverged
+commits, cleanup candidates, kept entries, and unknown state; a missing or
+unresolvable upstream is never a cleanup candidate. It prints a preview only
+and never deletes or mutates refs or worktrees. `--json` emits one deterministic
+record (`schemaVersion`, `worktrees`, `branches`, `cleanupPreview`,
+`diagnostics`, `nextStep`) for scripts to store; exit code 2 means an argument
+error. Invalid paths, non-git repositories, indeterminate state, or Git failures
+preserve raw diagnostics and `nextStep`, continue the normal flow, and state the
+next action. Unknown entries need resolution before any separate, explicitly
+approved cleanup; finish and clear use the same preview per
+[closeout and pruning](../../rope-clear/references/closeout-and-pruning.md#cleanup-preview-read-only).
+
 ## Delivery gate (coordinator side)
 
 Coordinator runs `rope-go/scripts/delivery-gate.mjs` once per action before
@@ -152,8 +172,9 @@ checks by hand in the normal flow; open the evidence files only when writing
 them or when a named FAIL needs judgment. `dry-run` only checks config and
 manifest shape and does not replace `--check-only`. Do not wait for long-running
 review or verification by polling the same command with short waits from the
-Coordinator session; collect one result through native Orca signals or an
-Orchestrator.
+Coordinator session; collect one result through the host-injected native
+orchestration protocol or an Orchestrator, and report `blocked` when no usable
+host protocol is available instead of inventing identifiers or signals.
 
 **Verify-on-deck scheduling:** serialize final verification with landing.
 Start a candidate's final verification only when it is next in the
@@ -188,20 +209,30 @@ partial verdict reuse remains unadopted.
   staged/unstaged tracked changes), then fast-forwards only on all-pass. Any
   failure stops and names the failed check; an advanced or dirty main branch
   fails F1 and requires rebasing the candidate and re-verifying. The check
-  command comes from the coordinator-side `.rope/config.json`, runs on every
-  invocation, and is never cached for a tree; G3 compares manifest criterion
-  `blob` values against `<candidateSha>:<path>` git blobs, not workspace
-  bytes or a diff against main. Candidate branches that omit wiring or
-  change config/manifest/check scripts are named by this coordinator-side
-  gate.
+  command comes from the coordinator-side `.rope/config.json`; a PASS may be
+  reused from `.rope/issues/<slug>/check-cache.json` only when the candidate
+  SHA, resolved command, execution directory/mode, coordinator and execution
+  config plus `checkScripts` content, worktree input state (untracked/ignored
+  files included), environment variables, and toolchain fingerprint all match.
+  Any mismatch or unprovable input re-runs and prints the miss reason; approval,
+  acceptance, and protected-path decisions are never cached. G3 compares
+  manifest criterion `blob` values against `<candidateSha>:<path>` git blobs,
+  not workspace bytes or a diff against main. Candidate branches that omit
+  wiring or change config/manifest/check scripts are named by this
+  coordinator-side gate. An empty `config.check` means the project has no
+  runnable check: init may leave it empty, `dry-run` accepts it, and merge and
+  `publish` continue while reporting `未配置项目检查`; G5 is recorded as SKIP,
+  never PASS, any cached check PASS is cleared rather than reused, and missing,
+  non-string, or failing configured checks keep the existing safety contract.
 - `push` requires current branch = main branch, clean worktree (only local
   `.rope/` content and untracked `AGENTS.override.md` are allowed untracked),
   HEAD = approval `sha`, and `action:"push"`/matching branch, then runs
   `git push <delivery.remote|origin> <mainBranch>`. `publish` requires the
   same branch/clean/SHA/action checks, approval `version`/`tag` matching
   `delivery.versionCommand` output and a tag at HEAD (`tagPrefix` default `v`),
-  config `check` passing, non-empty `delivery.publishCommand`, then runs it in
-  the main checkout.
+  non-empty `delivery.publishCommand`, and a configured config `check` passing;
+  an empty check reports `SKIP CHECK: 未配置项目检查` and continues without a
+  check PASS, then runs the publish command in the main checkout.
 - `manifest.json`, `dispatch.json`, `approval.json`, `verdict-<candidateSha>.md`
   and `waivers.json` live on the coordinator side under
   `.rope/issues/<slug>/`, never in the candidate branch. Coordinator writes
@@ -216,14 +247,20 @@ partial verdict reuse remains unadopted.
   orchestrator handles.
 - `verdict-<candidateSha>.md` is named after the candidate SHA and opens with
   `Candidate-SHA:`, `Manifest-SHA256:`, and `Verifier-Handle:` lines, followed
-  by the verifier's raw output verbatim. That raw output opens with an
-  exclusive first line `VERDICT: PASS` or `VERDICT: FAIL` and puts its reason
-  on the next line; G1 reads only that first raw line after the metadata
-  header, so body references are not conclusions and an invalid, duplicated,
-  or conflicting leading verdict line fails G1, and a recorded FAIL verdict
-  never passes. The gate compares the
-  verdict's `Manifest-SHA256` and `Verifier-Handle` against the dispatch
-  anchor; a verdict-reported manifest hash is never trusted as authority.
+  by the verifier's raw output verbatim. The raw report must contain an
+  unambiguous formal `VERDICT: PASS` or `VERDICT: FAIL` conclusion (standalone
+  or with a `--` reason); extra heading/title or blank lines before it are
+  tolerated with a `FORMAT (advisory)` notice, while empty reports, quoted or
+  example text, inline body references, and duplicated or conflicting
+  conclusions fail G1. G1 parses the formal conclusion after the metadata
+  header so body references are not conclusions, and a recorded FAIL verdict
+  never passes. The gate compares the verdict's `Candidate-SHA`,
+  `Manifest-SHA256`, and `Verifier-Handle` header lines against the candidate
+  and dispatch anchor; body text is never metadata and a verdict-reported
+  hash is never trusted as authority. Cosmetic report-format issues that leave
+  facts, real approval, and independent acceptance intact print
+  `FORMAT (advisory)` and do not independently block; missing or mismatched
+  approval fields, binding metadata, or acceptance remain blocking failures.
 - `--waive <check-id> --reason <text>` records the waiver in `waivers.json`;
   the waived check still prints and counts as passed.
 
@@ -413,6 +450,45 @@ On each landing, reconcile mechanically — a table check, not a review:
   from the shaped Behavior Matrix/Constraint Bundle. Architecture obligations are declared
   at shape, not invented in fixes. Mid-execution gaps return to shape as re-cuts or become
   non-blocking notes in tasks.md. Drift across rounds is a Defense Budget violation — re-cut instead.
+
+## Dispatch diagnostics
+
+Optional advisory mechanical pass before dispatch or after a leaf return:
+
+```text
+node rope-go/scripts/dispatch-diagnostics.mjs \
+  --repo <project-root> --issue <slug-or-package-path> \
+  [--brief <path>]... [--map <path>]... [--slice <slice-id>]... \
+  [--return <path>]... [--json]
+```
+
+- `--repo` is the project root; `--issue` accepts an issue slug under
+  `.rope/issues/` or a package path inside the repository.
+- `--brief` accepts one or more dispatch brief files. Brief/return paths are
+  command paths relative to the current directory or absolute; package/map
+  paths resolve against the repository root (bare `map.md` may resolve inside
+  the issue directory).
+- `--map` adds an expected map path; the issue package requires `prd.md`,
+  `tasks.md`, and `e2e.md`, and any brief-declared issue or map path is checked.
+- `--slice` limits required-evidence reconciliation to matching slice IDs;
+  scope overlap and missing slice fields are still checked across the package.
+- `--return` accepts leaf return files with a markdown Return Gate table
+  (`id`, returned output/path columns) or `id: output/path` lines. The script
+  compares required-evidence IDs mechanically to returned non-empty outputs or
+  existing artifact paths; it never decides semantic verdicts or reads intent
+  from a verdict column.
+- `--json` emits the structured result; text output lists findings and next
+  steps.
+
+Findings are mechanical observations only: empty brief, missing required
+brief/slice fields, overlapping write scopes or owned files, missing/invalid
+package/map/brief/return paths, missing returned evidence IDs, and missing
+returned artifact paths. The command prints a concise next-step summary, exits
+0 for advisory results (findings never block normal flow), schedules or
+dispatches no workers, emits no pass/fail verdict or acceptance claim, and
+never mutates git refs, package files, briefs, returns, or fixtures. The
+parent still owns dispatch, serialization, and judgment; the script is not a
+scheduler or workflow state.
 
 ## Human Gate Panel
 

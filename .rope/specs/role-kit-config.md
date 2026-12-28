@@ -7,3 +7,13 @@ That reference ships with the `rope-init` skill and defines `.rope/config.json`
 fields, installed project scripts, main-branch delivery, shared read-only
 dispatch, and the worktree `AGENTS.override.md` generation contract. Update the
 canonical file first; this spec stays a pointer.
+
+## Closeout and pruning
+
+Closeout evidence reuse, prose-to-check replacement proof, waiver applicability,
+repeated-failure disposition, and the read-only cleanup preview are owned by the
+shipped
+[closeout and pruning contract](../../skills/rope-clear/references/closeout-and-pruning.md).
+The inventory entrypoint remains `skills/rope-go/scripts/inventory.mjs`; its
+structured record keeps `cleanupPreview`, `diagnostics`, and `nextStep` without
+deleting or mutating refs or worktrees.

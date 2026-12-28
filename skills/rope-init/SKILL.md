@@ -26,6 +26,12 @@ Role kit templates (rendered from `.rope/config.json`):
    - existing `.rope/GLOSSARY.md` and legacy `.rope/CONTEXT.md`
    - package/build markers: `package.json`, `pyproject.toml`, `go.mod`, `Cargo.toml`, `Makefile`
    - likely source/test roots: `src/`, `app/`, `apps/`, `packages/`, `tests/`, `test/`, `spec/`
+   Run `node "<skill-dir>/scripts/detect-harness.mjs" --repo <repo-root>` first
+   to preview existing static checks, project verification commands, and
+   recognizable entrypoints alongside the host preset. Never execute detected
+   commands during init; the preview reports `not executed`. Existing
+   `.rope/config.json` and `.rope/routes.md` content is preserved — fill only
+   missing fields.
 2. Create `.rope/` if missing using the template reference:
    ```text
    .rope/
@@ -45,15 +51,17 @@ Role kit templates (rendered from `.rope/config.json`):
    Preserve existing glossaries. If legacy `.rope/CONTEXT.md` exists, leave it
    intact and direct migration/consolidation to `rope-clear`; do not create a
    competing glossary. Init scaffolds; clear migrates existing content.
-4. Generate `.rope/routes.md` as conservative navigation:
+4. Generate `.rope/routes.md` as conservative navigation, prefilling from the
+   detection preview and keeping any existing lines/customizations:
    - repo shape
    - source roots
-   - test roots and discovered test commands
+   - test roots and discovered static checks/project verification commands
    - common entrypoints discovered from files/scripts
    - `Worktree setup:` — ask the user how a fresh worktree becomes
      testable (a setup command such as a dependency-symlink script or an
      install command; `host-managed` when the host prepares worktrees;
      `unknown` is acceptable at init — `rope-shape` re-asks)
+   - leave check/command fields empty when the project has no runnable checks
    - mark unknowns as `Unknown`, not guesses
 5. Generate `.rope/specs/` as a conservative skeleton:
    - include only stable generic guides during init
@@ -66,12 +74,19 @@ Role kit templates (rendered from `.rope/config.json`):
      `.rope/routes.md`, relevant `.rope/specs/`, `.rope/adr/`, and `.rope/research/`
    - apply roles by pointer to `.rope/roles/` and keep one dispatch section;
      fold any separate Parent/leaf dispatch flow into role pointers or retire it
-7. Before writing `.rope/config.json`, run host detection:
+7. Before writing `.rope/config.json`, run detection from the repo root:
    ```bash
-   node "<skill-dir>/scripts/detect-harness.mjs"
+   node "<skill-dir>/scripts/detect-harness.mjs" --repo <repo-root>
    ```
-   Show detected host presets, their built-in dispatch preset values, and the
-   installed agent/model/effort candidates. Ask only:
+   Show one confirmation page covering:
+   - detected host presets, their built-in dispatch preset values, and the
+     installed agent/model/effort candidates
+   - the project preview: static checks, project verification commands, and
+     recognizable entrypoints, all marked `not executed`
+   - the prefilled `.rope/routes.md` fields and `.rope/config.json`
+     `check`/`checkScripts` (existing values preserved); if the project has no
+     checks, leave check fields empty
+   Ask only:
    - which detected dispatch host preset to use (confirm the single or
      recommended candidate; allow an explicit advanced custom choice)
    - the two `executor` seats by task type, each `{host, model, thinking}`
@@ -79,6 +94,8 @@ Role kit templates (rendered from `.rope/config.json`):
      tasks, and `executorText` for text/office/daily tasks
    - the `orchestrator`, and non-empty ordered `verifier` seats: each
      `{host, model, thinking}` chosen from detected candidates
+   - any manual acceptance exception, only with an explicit reason; every
+     non-manual entry must name a runnable check/evidence command
    When the selected executor model is hy-family (for example
    `codebuddy/hy*`), start the ordered verifier seats from `mcode` (skip
    same-family hy verifier seats) so executor and verifier stay heterogeneous;
@@ -97,7 +114,8 @@ Role kit templates (rendered from `.rope/config.json`):
    advanced custom path and ask only the minimum raw dispatch fields needed;
    `resumeCommand: "none"` means the host provides no supported resume command.
    Write `.rope/config.json` before installing the role kit, derived from the
-   project inspection. Preserve an existing file. Never silently choose model,
+   detection preview. Preserve an existing file and its values, including
+   manual customizations; only add missing fields. Never silently choose model,
    host, effort, or seat order. When an existing config lacks `agents` or
    `dispatch`, keep its existing values untouched and add only the missing
    selections without replacing user-chosen values; an existing dispatch
@@ -111,10 +129,10 @@ Role kit templates (rendered from `.rope/config.json`):
    ```bash
    node "<skill-dir>/scripts/install-roles.mjs" --target <repo-root>
    ```
-   The helper is idempotent and prints `初始化完成` with exit 0 only after roles
-   and scripts are installed, the entry block merged, the installed
-   `delivery-gate.mjs` dry-run passes, and the config `check` passes; contract
-   details live in
+   The helper is idempotent, never executes the configured project check during
+   init (it reports it as `not executed`), and prints `初始化完成` with exit 0
+   only after roles and scripts are installed, the entry block merged, and the
+   installed `delivery-gate.mjs` dry-run passes; contract details live in
    [references/role-kit-config.md](references/role-kit-config.md).
    On `初始化未完成: <reason>` or exit 1, fix the reported config or check
    problem and rerun; already-written files remain in place. Treat that as a
@@ -132,3 +150,4 @@ Role kit templates (rendered from `.rope/config.json`):
   authority for task contracts, evidence, independent verification, and delivery.
 - Do not silently choose model, host, effort, seat order, or dispatch presets; show detected preset values for confirmation and ask the user to choose seats.
 - Do not run destructive commands, install dependencies, push, deploy, or change root config.
+- Do not execute detected project checks during init; preview them and report `not executed`.

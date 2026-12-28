@@ -26,6 +26,8 @@ decision instead of dropped.
 
 E2E items carry **real-environment behaviors only** (real APIs, real entrypoints, real data). Ticket-level unit validation lives in TDD evidence and never appears as an E2E item — no `covered_by_slice` bookkeeping: if it would be `covered_by_slice`, it does not belong in e2e.md at all.
 
+Acceptance entries default to the project's runnable checks declared in `.rope/config.json` and `routes.md`. Only genuinely manual judgment is marked `manual: <reason>`; every non-manual entry must name runnable evidence (command plus expected observable result). There is no extra sign-off point.
+
 ## Gate Approval Rules
 
 - Approve **actions**, not exact commands (e.g. restart local dev server).

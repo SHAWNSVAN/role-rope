@@ -9,14 +9,18 @@ import {
   readdirSync,
   realpathSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { isAbsolute, join, resolve } from "node:path";
+import { delimiter, isAbsolute, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const CHECK_IDS = ["G1", "G2", "G3", "G4", "G5", "H1", "F1"];
 const WORKTREE_OVERRIDE = "AGENTS.override.md";
 const ACTIONS = ["merge", "push", "publish"];
+const CHECK_CACHE_FILE = "check-cache.json";
+const CHECK_CACHE_SCHEMA = 1;
 const HEX64 = /^[a-f0-9]{64}$/i;
 const HEX_OBJECT = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i;
 const ISO_TIME = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
@@ -51,6 +55,10 @@ function isObject(value) {
 
 function isNonEmptyString(value) {
   return typeof value === "string" && value.trim().length > 0;
+}
+
+function isWildcardValue(value) {
+  return typeof value === "string" && value.trim() === "*";
 }
 
 function validateSeat(value, label) {
@@ -153,10 +161,36 @@ function loadJson(path, label) {
   }
 }
 
-function validateConfig(value) {
+export function validateConfig(value, options = {}) {
   if (!isObject(value)) return { ok: false, error: "config must be a JSON object" };
-  if (typeof value.check !== "string" || !value.check.trim()) {
-    return { ok: false, error: "config.check must be a non-empty string" };
+  if (options.roleKitOnly) {
+    if (!isObject(value.agents)) {
+      return {
+        ok: false,
+        error:
+          "config.agents is required; run rope-init to ask the user for coding/reasoning executor, text/office executor, orchestrator, and verifier seats while keeping existing config values",
+      };
+    }
+    if (!isObject(value.dispatch)) {
+      return {
+        ok: false,
+        error:
+          "config.dispatch is required; run rope-init to choose a detected dispatch preset (or the advanced custom path) while keeping existing config values",
+      };
+    }
+    const agentFailure = validateAgentsShape(value.agents);
+    if (agentFailure) return { ok: false, error: agentFailure };
+    const dispatchFailure = validateDispatchShape(value.dispatch);
+    if (dispatchFailure) return { ok: false, error: dispatchFailure };
+    const deliveryFailure = validateDeliveryShape(value.delivery);
+    if (deliveryFailure) return { ok: false, error: deliveryFailure };
+    return { ok: true, config: value };
+  }
+  if (typeof value.check !== "string") {
+    return {
+      ok: false,
+      error: "config.check must be a string (leave it empty when the project has no runnable check)",
+    };
   }
   let checkScripts = value.checkScripts ?? [];
   if (!Array.isArray(checkScripts)) {
@@ -459,10 +493,14 @@ function waiverReasons(path, candidateSha) {
 }
 
 function parseVerdictMetadata(text, key) {
-  const pattern = new RegExp(`^${key}:[ \\t]*(.*)$`, "m");
-  const match = text.match(pattern);
-  if (!match) return null;
-  return match[1].trim();
+  const lines = text.split(/\r?\n/);
+  for (const line of lines) {
+    if (line.trim() === "") continue;
+    const match = /^([A-Za-z0-9-]+):[ \t]*(.*)$/.exec(line);
+    if (!match || !VERDICT_METADATA_KEYS.has(match[1])) break;
+    if (match[1] === key) return match[2].trim();
+  }
+  return null;
 }
 
 function untrackedPath(line) {
@@ -570,6 +608,236 @@ function cleanupTempWorktree(coordinator, dir) {
   rmSync(dir, { recursive: true, force: true });
 }
 
+function realpathOrResolve(path) {
+  try {
+    return realpathSync(path);
+  } catch {
+    return resolve(path);
+  }
+}
+
+function stableSerialize(value) {
+  if (Array.isArray(value)) return `[${value.map(stableSerialize).join(",")}]`;
+  if (isObject(value)) {
+    return `{${Object.keys(value)
+      .sort()
+      .map((key) => `${JSON.stringify(key)}:${stableSerialize(value[key])}`)
+      .join(",")}}`;
+  }
+  return JSON.stringify(value);
+}
+
+function fileFingerprint(path) {
+  const bytes = readBuffer(path);
+  return bytes === null ? { exists: false, sha256: null } : { exists: true, sha256: sha256(bytes) };
+}
+
+function statFingerprint(path) {
+  try {
+    const info = statSync(path);
+    return {
+      path: realpathOrResolve(path),
+      size: info.size,
+      mtimeMs: info.mtimeMs,
+      ctimeMs: info.ctimeMs,
+      ino: info.ino,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function environmentFingerprint() {
+  const serialized = Object.keys(process.env)
+    .sort()
+    .map((key) => `${key}\u0000${process.env[key] ?? ""}`)
+    .join("\u0001");
+  return sha256(serialized);
+}
+
+function resolveCommandExecutable(command, cwd) {
+  const match = /^\s*(?:[A-Za-z_][A-Za-z0-9_]*=(?:"[^"]*"|'[^']*'|\S+)\s+)*("([^"]+)"|'([^']+)'|(\S+))/.exec(command);
+  if (!match) return null;
+  const token = match[2] ?? match[3] ?? match[4];
+  if (!token) return null;
+  if (token.includes("/") || (process.platform === "win32" && token.includes("\\"))) {
+    const candidate = isAbsolute(token) ? token : resolve(cwd, token);
+    return existsSync(candidate) ? realpathOrResolve(candidate) : null;
+  }
+  const pathEnv = process.env.PATH ?? process.env.Path ?? "";
+  for (const dir of pathEnv.split(delimiter)) {
+    if (!dir) continue;
+    const candidate = resolve(dir, token);
+    try {
+      if (statSync(candidate).isFile()) return realpathSync(candidate);
+    } catch {
+      continue;
+    }
+  }
+  return null;
+}
+
+function toolchainFingerprint(command, cwd) {
+  const shell = process.platform === "win32" ? process.env.ComSpec || "cmd.exe" : "/bin/sh";
+  const executable = resolveCommandExecutable(command, cwd);
+  return {
+    platform: process.platform,
+    arch: process.arch,
+    nodeVersion: process.version,
+    nodeExecutable: statFingerprint(process.execPath),
+    shell: statFingerprint(shell),
+    commandExecutable: executable ? statFingerprint(executable) : null,
+  };
+}
+
+function checkWorktreeFingerprint(candidateDir) {
+  if (!candidateDir) {
+    return {
+      provable: true,
+      reason: null,
+      kind: "detached-worktree",
+      mode: "clean-tree-at-candidate-sha",
+      override: { exists: false, sha256: null },
+      untracked: [],
+      ignored: [],
+    };
+  }
+  const status = git(["status", "--porcelain", "--untracked-files=all"], candidateDir);
+  if (status.status !== 0) {
+    return { provable: false, reason: "cannot read candidate worktree status" };
+  }
+  const lines = status.stdout ? status.stdout.split(/\r?\n/).filter(Boolean) : [];
+  const unexpected = lines.filter((line) => !untrackedOverrideLine(line));
+  if (unexpected.length > 0) {
+    return {
+      provable: false,
+      reason: `candidate worktree changed: ${unexpected.slice(0, 5).join(", ")}`,
+    };
+  }
+  const ignored = git(["ls-files", "--others", "--ignored", "--exclude-standard"], candidateDir);
+  if (ignored.status !== 0) {
+    return { provable: false, reason: "cannot inspect ignored files in candidate worktree" };
+  }
+  const ignoredFiles = ignored.stdout ? ignored.stdout.split(/\r?\n/).filter(Boolean) : [];
+  if (ignoredFiles.length > 0) {
+    return {
+      provable: false,
+      reason: `ignored files present: ${ignoredFiles.slice(0, 5).join(", ")}`,
+    };
+  }
+  const overridePath = join(candidateDir, WORKTREE_OVERRIDE);
+  return {
+    provable: true,
+    reason: null,
+    kind: "candidate-worktree",
+    mode: "clean-tracked-tree",
+    override: existsSync(overridePath) ? fileFingerprint(overridePath) : { exists: false, sha256: null },
+    untracked: lines.map((line) => untrackedPath(line)).filter(Boolean),
+    ignored: [],
+  };
+}
+
+function collectCheckFingerprint({ config, coordinator, candidateSha, candidateDir, runDir }) {
+  const worktree = checkWorktreeFingerprint(candidateDir);
+  const checkScriptFiles = config.config.checkScripts.map((rel) => ({
+    path: rel,
+    execution: fileFingerprint(join(runDir, rel)),
+    coordinator: fileFingerprint(join(coordinator, rel)),
+  }));
+  return {
+    provable: worktree.provable,
+    reason: worktree.reason,
+    fingerprint: {
+      schemaVersion: CHECK_CACHE_SCHEMA,
+      candidateSha,
+      checkCommand: config.config.check,
+      checkScripts: config.config.checkScripts,
+      execution: {
+        mode: candidateDir ? "candidate-worktree" : "detached-worktree",
+        coordinatorRoot: realpathOrResolve(coordinator),
+        directory: candidateDir ? realpathOrResolve(candidateDir) : `detached:${candidateSha}`,
+      },
+      config: {
+        coordinator: fileFingerprint(config.path),
+        execution: fileFingerprint(join(runDir, ".rope", "config.json")),
+      },
+      checkScriptFiles,
+      worktreeState: worktree,
+      environment: environmentFingerprint(),
+      toolchain: toolchainFingerprint(config.config.check, runDir),
+    },
+  };
+}
+
+function readCheckCache(path) {
+  const text = readText(path);
+  if (text === null) return null;
+  try {
+    const value = JSON.parse(text);
+    if (!isObject(value)) return null;
+    if (value.schemaVersion !== CHECK_CACHE_SCHEMA) return null;
+    if (value.checkId !== "G5" || value.result !== "PASS") return null;
+    if (!isObject(value.fingerprint)) return null;
+    return value;
+  } catch {
+    return null;
+  }
+}
+
+function cacheMismatchReason(record, fingerprint) {
+  if (!record) return "no cached project check PASS";
+  const old = record.fingerprint;
+  if (old.candidateSha !== fingerprint.candidateSha) return "candidate SHA changed";
+  if (old.checkCommand !== fingerprint.checkCommand) return "resolved check command changed";
+  if (stableSerialize(old.execution) !== stableSerialize(fingerprint.execution)) {
+    return "execution directory changed";
+  }
+  if (stableSerialize(old.config) !== stableSerialize(fingerprint.config)) return "config changed";
+  if (
+    stableSerialize(old.checkScripts) !== stableSerialize(fingerprint.checkScripts) ||
+    stableSerialize(old.checkScriptFiles) !== stableSerialize(fingerprint.checkScriptFiles)
+  ) {
+    return "check scripts changed";
+  }
+  if (stableSerialize(old.worktreeState) !== stableSerialize(fingerprint.worktreeState)) {
+    return "worktree state changed";
+  }
+  if (old.environment !== fingerprint.environment) return "environment variables changed";
+  if (stableSerialize(old.toolchain) !== stableSerialize(fingerprint.toolchain)) return "toolchain changed";
+  return "cached fingerprint no longer matches";
+}
+
+function writeCheckCache(path, candidateSha, fingerprint) {
+  try {
+    writeFileSync(
+      path,
+      JSON.stringify(
+        {
+          schemaVersion: CHECK_CACHE_SCHEMA,
+          checkId: "G5",
+          result: "PASS",
+          candidateSha,
+          fingerprint,
+        },
+        null,
+        2,
+      ) + "\n",
+      "utf8",
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function clearCheckCache(path) {
+  try {
+    rmSync(path, { force: true });
+  } catch {
+    return;
+  }
+}
+
 async function evaluate(opts, options = {}) {
   const coordinator = resolveRepo(opts);
   const slug = requireOpt(opts, "issue");
@@ -587,6 +855,7 @@ async function evaluate(opts, options = {}) {
   const candidateDir = candidateCtx.candidateDir;
 
   let approval = null;
+  const formatNotices = [];
   if (options.requireApproval) {
     const checked = validateApproval(opts, {
       action: "merge",
@@ -598,6 +867,7 @@ async function evaluate(opts, options = {}) {
       return { ok: false, candidateSha };
     }
     approval = checked.approval;
+    for (const notice of checked.notices ?? []) formatNotices.push(notice);
     console.log(`PASS APPROVAL: merge approved by ${approval.approvedBy}`);
   }
 
@@ -617,14 +887,17 @@ async function evaluate(opts, options = {}) {
   const verdictName = `verdict-${candidateSha}.md`;
   const verdictPath = join(issueDir, verdictName);
   const results = [];
-  const add = (id, ok, reason) => results.push({ id, ok, reason });
+  const add = (id, ok, reason, meta = {}) => results.push({ id, ok, reason, ...meta });
 
   {
     const verdictText = readText(verdictPath);
     if (verdictText === null) {
       add("G1", false, `missing ${verdictName}`);
     } else {
-      const outcome = parseVerdictReport(extractVerdictReportLines(verdictText));
+      const extracted = extractVerdictReportLines(verdictText);
+      for (const notice of extracted.notices) formatNotices.push(notice);
+      const outcome = parseVerdictReport(extracted.lines);
+      for (const notice of outcome.notices ?? []) formatNotices.push(notice);
       if (!outcome.ok) {
         add("G1", false, `${verdictName}: ${outcome.error}`);
       } else if (outcome.verdict !== "PASS") {
@@ -645,15 +918,27 @@ async function evaluate(opts, options = {}) {
     } else if (!isObject(dispatch.value)) {
       add("G2", false, "dispatch.json must be a JSON object");
     } else {
-      const expected = dispatch.value.manifestSha256;
-      if (typeof expected !== "string" || !HEX64.test(expected)) {
-        add("G2", false, "dispatch.json manifestSha256 is missing or not 64 hex characters");
+      const dispatchCandidate = dispatch.value.candidateSha;
+      if (
+        dispatchCandidate !== undefined &&
+        (typeof dispatchCandidate !== "string" || dispatchCandidate.trim().toLowerCase() !== candidateSha)
+      ) {
+        add(
+          "G2",
+          false,
+          `dispatch.json candidateSha ${String(dispatchCandidate)} does not match candidate ${candidateSha}`,
+        );
       } else {
-        const actual = sha256(manifestBytes);
-        if (actual !== expected.toLowerCase()) {
-          add("G2", false, `manifest sha256 mismatch: current ${actual} != dispatch ${expected.toLowerCase()}`);
+        const expected = dispatch.value.manifestSha256;
+        if (typeof expected !== "string" || !HEX64.test(expected)) {
+          add("G2", false, "dispatch.json manifestSha256 is missing or not 64 hex characters");
         } else {
-          add("G2", true, `manifest sha256 matches dispatch (${actual})`);
+          const actual = sha256(manifestBytes);
+          if (actual !== expected.toLowerCase()) {
+            add("G2", false, `manifest sha256 mismatch: current ${actual} != dispatch ${expected.toLowerCase()}`);
+          } else {
+            add("G2", true, `manifest sha256 matches dispatch (${actual})`);
+          }
         }
       }
     }
@@ -727,6 +1012,11 @@ async function evaluate(opts, options = {}) {
   {
     if (!config.ok) {
       add("G5", false, config.error);
+    } else if (!config.config.check.trim()) {
+      clearCheckCache(join(issueDir, CHECK_CACHE_FILE));
+      add("G5", false, "未配置项目检查 (config.check is empty; no project check configured)", {
+        skipped: true,
+      });
     } else {
       let tempDir = null;
       try {
@@ -747,19 +1037,58 @@ async function evaluate(opts, options = {}) {
           }
         }
         if (runDir) {
-          const run = spawnSync(config.config.check, {
-            cwd: runDir,
-            shell: true,
-            encoding: "utf8",
+          const cachePath = join(issueDir, CHECK_CACHE_FILE);
+          const collected = collectCheckFingerprint({
+            config,
+            coordinator,
+            candidateSha,
+            candidateDir,
+            runDir,
           });
-          if (run.status === 0) {
-            add("G5", true, "check command exited 0");
+          const cached = readCheckCache(cachePath);
+          const hit =
+            collected.provable &&
+            cached !== null &&
+            typeof cached.candidateSha === "string" &&
+            cached.candidateSha.toLowerCase() === candidateSha &&
+            stableSerialize(cached.fingerprint) === stableSerialize(collected.fingerprint);
+          if (hit) {
+            add(
+              "G5",
+              true,
+              `project check PASS reused for ${candidateSha}; command/config/scripts/execution directory/worktree/env/toolchain unchanged`,
+            );
           } else {
-            const output = `${run.stdout ?? ""}${run.stderr ?? ""}`.trim();
-            const tail = output.length > 800 ? output.slice(-800) : output;
-            const status = run.status === null ? `signal ${run.signal}` : `exit ${run.status}`;
-            const error = run.error ? ` (${run.error.message})` : "";
-            add("G5", false, `check command failed (${status})${error}${tail ? `: ${tail}` : ""}`);
+            const missReason = collected.provable
+              ? cacheMismatchReason(cached, collected.fingerprint)
+              : collected.reason;
+            const run = spawnSync(config.config.check, {
+              cwd: runDir,
+              shell: true,
+              encoding: "utf8",
+            });
+            if (run.status === 0) {
+              const saved = collected.provable
+                ? writeCheckCache(cachePath, candidateSha, collected.fingerprint)
+                : false;
+              if (!collected.provable) clearCheckCache(cachePath);
+              add(
+                "G5",
+                true,
+                `check command exited 0 (cache miss: ${missReason})${collected.provable && !saved ? " (cache not saved)" : ""}`,
+              );
+            } else {
+              clearCheckCache(cachePath);
+              const output = `${run.stdout ?? ""}${run.stderr ?? ""}`.trim();
+              const tail = output.length > 800 ? output.slice(-800) : output;
+              const status = run.status === null ? `signal ${run.signal}` : `exit ${run.status}`;
+              const error = run.error ? ` (${run.error.message})` : "";
+              add(
+                "G5",
+                false,
+                `check command failed (${status})${error}${tail ? `: ${tail}` : ""} (cache miss: ${missReason})`,
+              );
+            }
           }
         }
       } finally {
@@ -784,6 +1113,7 @@ async function evaluate(opts, options = {}) {
       const verifier = handles.verifier;
       const executor = handles.executor;
       const orchestrator = handles.orchestrator;
+      const verdictCandidate = parseVerdictMetadata(verdictText, "Candidate-SHA");
       const verdictHandle = parseVerdictMetadata(verdictText, "Verifier-Handle");
       const verdictManifest = parseVerdictMetadata(verdictText, "Manifest-SHA256");
       let failure = null;
@@ -797,6 +1127,10 @@ async function evaluate(opts, options = {}) {
         failure = `verifier handle (${verdictHandle}) equals executor handle`;
       } else if (typeof orchestrator === "string" && orchestrator.trim() && verdictHandle === orchestrator.trim()) {
         failure = `verifier handle (${verdictHandle}) equals orchestrator handle`;
+      } else if (verdictCandidate === null) {
+        failure = "verdict file has no Candidate-SHA: line";
+      } else if (verdictCandidate.toLowerCase() !== candidateSha.toLowerCase()) {
+        failure = `verdict Candidate-SHA (${verdictCandidate}) does not match candidate ${candidateSha}`;
       } else if (verdictManifest === null) {
         failure = "verdict file has no Manifest-SHA256: line";
       } else if (!HEX64.test(verdictManifest)) {
@@ -845,8 +1179,16 @@ async function evaluate(opts, options = {}) {
     }
   }
 
+  for (const notice of formatNotices) {
+    console.log(`FORMAT (advisory): ${notice}`);
+  }
+
   const failures = [];
   for (const result of results) {
+    if (result.skipped) {
+      console.log(`SKIP ${result.id}: ${result.reason}`);
+      continue;
+    }
     if (result.ok) {
       console.log(`PASS ${result.id}: ${result.reason}`);
       continue;
@@ -881,12 +1223,16 @@ function validateApprovalValue(approval, expected) {
       return { ok: false, error: `approval.${field} must be a non-empty string` };
     }
   }
+  if (isWildcardValue(approval.approvedBy) || isWildcardValue(approval.quote)) {
+    return { ok: false, error: "approval approvedBy and quote must contain real user authorization, not a wildcard" };
+  }
   if (!ACTIONS.includes(approval.action)) {
     return { ok: false, error: `approval.action must be one of merge, push, publish: ${approval.action}` };
   }
   if (approval.action !== expected.action) {
     return { ok: false, error: `approval action ${approval.action} does not match ${expected.action}` };
   }
+  const notices = [];
   const sha = approval.sha.trim().toLowerCase();
   if (!HEX_OBJECT.test(approval.sha.trim())) {
     return { ok: false, error: `approval.sha must be a full 40 or 64 hex commit SHA: ${approval.sha}` };
@@ -894,7 +1240,11 @@ function validateApprovalValue(approval, expected) {
   if (sha !== expected.sha.toLowerCase()) {
     return { ok: false, error: `approval sha ${sha} does not match expected ${expected.sha.toLowerCase()}` };
   }
-  const targetBranch = approval.targetBranch === undefined ? expected.mainBranch : approval.targetBranch;
+  let targetBranch = approval.targetBranch;
+  if (targetBranch === undefined) {
+    targetBranch = expected.mainBranch;
+    notices.push(`approval.targetBranch omitted; defaulted to configured main branch ${expected.mainBranch}`);
+  }
   if (!isNonEmptyString(targetBranch)) {
     return { ok: false, error: "approval.targetBranch must be a non-empty string" };
   }
@@ -923,6 +1273,7 @@ function validateApprovalValue(approval, expected) {
   }
   return {
     ok: true,
+    notices,
     approval: {
       ...approval,
       sha,
@@ -935,49 +1286,127 @@ function validateApprovalValue(approval, expected) {
 }
 
 const VERDICT_METADATA_KEYS = new Set(["Candidate-SHA", "Manifest-SHA256", "Verifier-Handle"]);
+const VERDICT_CONCLUSION = /^VERDICT:\s*(PASS|FAIL)(?:\s+--\s+\S.*)?$/;
 
-function verdictLineValue(line, exact) {
-  const value = exact ? line : line.trim();
-  if (value === "VERDICT: PASS") return "PASS";
-  if (value === "VERDICT: FAIL") return "FAIL";
-  return null;
+function isFenceLine(line) {
+  return /^\s{0,3}(?:```|~~~)/.test(line);
 }
 
-function parseVerdictReport(lines, exactFirstLine = false) {
-  if (lines.length === 0) return { ok: false, error: "missing verdict line" };
-  const verdict = verdictLineValue(lines[0], exactFirstLine);
-  if (!verdict) {
+function isQuotedOrCodeLine(line) {
+  return /^\s{0,3}>/.test(line) || /^\s{0,3}(?:[-*+]|\d+\.)\s+/.test(line) || /^(?:\t| {4})/.test(line);
+}
+
+function formalVerdictLine(line) {
+  if (isQuotedOrCodeLine(line)) return null;
+  const match = VERDICT_CONCLUSION.exec(line.trim());
+  return match ? match[1] : null;
+}
+
+function allowedLeadingTitle(line) {
+  if (isQuotedOrCodeLine(line)) return false;
+  const trimmed = line.trim();
+  if (!trimmed) return true;
+  if (/^#{1,6}\s+/.test(trimmed)) return true;
+  if (/^(?:[-*_]\s*){3,}$/.test(trimmed)) return true;
+  if (trimmed.length > 160) return false;
+  if (/[:：;；。.!?！？]$/.test(trimmed)) return false;
+  if (/\b(?:example|sample|quote|quoted|transcrib\w*|excerpt)\b|示例|引用|转述|摘录|举例/i.test(trimmed)) {
+    return false;
+  }
+  return true;
+}
+
+function parseVerdictReport(lines) {
+  const notices = [];
+  const content = [];
+  let inFence = false;
+  for (const line of lines) {
+    if (isFenceLine(line)) {
+      inFence = !inFence;
+      continue;
+    }
+    if (!inFence) content.push(line);
+  }
+  let firstIndex = -1;
+  let firstVerdict = null;
+  let leadingBlank = false;
+  let leadingTitles = 0;
+  for (let index = 0; index < content.length; index += 1) {
+    const line = content[index];
+    const trimmed = line.trim();
+    if (trimmed === "") {
+      leadingBlank = true;
+      continue;
+    }
+    const verdict = formalVerdictLine(line);
+    if (verdict) {
+      firstIndex = index;
+      firstVerdict = verdict;
+      break;
+    }
+    if (/VERDICT\s*:/i.test(trimmed)) {
+      return { ok: false, error: `non-formal verdict line before conclusion: ${JSON.stringify(trimmed)}` };
+    }
+    if (!allowedLeadingTitle(line)) {
+      return {
+        ok: false,
+        error: `text before formal verdict conclusion is not a heading/title: ${JSON.stringify(trimmed)}`,
+      };
+    }
+    leadingTitles += 1;
+    if (leadingTitles > 3) {
+      return { ok: false, error: "too many non-conclusion lines before formal verdict conclusion" };
+    }
+  }
+  if (firstIndex === -1) {
+    const hasContent = content.some((line) => line.trim() !== "");
     return {
       ok: false,
-      error: `first verdict line must be exactly "VERDICT: PASS" or "VERDICT: FAIL": ${JSON.stringify(lines[0])}`,
+      error: hasContent ? "missing formal VERDICT: PASS or VERDICT: FAIL conclusion line" : "missing verdict line in empty report",
     };
   }
-  for (let index = 1; index < lines.length; index += 1) {
-    if (lines[index].trim() === "") break;
-    const additional = verdictLineValue(lines[index], false);
+  if (leadingTitles > 0) {
+    notices.push(
+      `verdict conclusion was preceded by ${leadingTitles} title/heading line(s); treated as format-only decoration`,
+    );
+  } else if (leadingBlank) {
+    notices.push("verdict conclusion was preceded by blank line(s); treated as format-only spacing");
+  }
+  for (let index = firstIndex + 1; index < content.length; index += 1) {
+    if (content[index].trim() === "") continue;
+    const additional = formalVerdictLine(content[index]);
     if (!additional) break;
-    if (additional !== verdict) {
-      return { ok: false, error: `conflicting verdict lines: VERDICT: ${verdict} and VERDICT: ${additional}` };
+    if (additional !== firstVerdict) {
+      return { ok: false, error: `conflicting verdict lines: VERDICT: ${firstVerdict} and VERDICT: ${additional}` };
     }
     return { ok: false, error: `multiple verdict lines: VERDICT: ${additional}` };
   }
-  return { ok: true, verdict };
+  return { ok: true, verdict: firstVerdict, notices };
 }
 
 function extractVerdictReportLines(text) {
   const lines = text.split(/\r?\n/);
   let index = 0;
+  let skippedBlank = false;
+  const notices = [];
   while (index < lines.length) {
+    if (lines[index].trim() === "") {
+      skippedBlank = true;
+      index += 1;
+      continue;
+    }
     const match = /^([A-Za-z0-9-]+):/.exec(lines[index]);
     if (!match || !VERDICT_METADATA_KEYS.has(match[1])) break;
     index += 1;
   }
-  return lines.slice(index);
+  if (skippedBlank && index < lines.length) {
+    notices.push("verdict has blank line(s) in or after its metadata header");
+  }
+  return { lines: lines.slice(index), notices };
 }
 
-function validateVerdictFirstLine(buffer) {
-  const outcome = parseVerdictReport(buffer.toString("utf8").split(/\r?\n/), true);
-  return outcome.ok ? null : outcome.error;
+function parseVerdictBuffer(buffer) {
+  return parseVerdictReport(buffer.toString("utf8").split(/\r?\n/));
 }
 
 function validatePrepareEvidence(value) {
@@ -1032,6 +1461,12 @@ function validatePrepareEvidence(value) {
       if (!isNonEmptyString(raw[field])) {
         return { ok: false, error: `evidence.authorization.${field} must be a non-empty string` };
       }
+    }
+    if (isWildcardValue(raw.approvedBy) || isWildcardValue(raw.quote)) {
+      return {
+        ok: false,
+        error: "evidence.authorization approvedBy and quote must contain real user authorization, not a wildcard",
+      };
     }
     const approvedAt = raw.approvedAt.trim();
     if (parseIsoTime(approvedAt) === null) {
@@ -1151,11 +1586,12 @@ function runPrepare(opts) {
     console.log(`FAIL VERDICT: missing verifier report ${evidence.verdictFile}`);
     return 1;
   }
-  const firstLineFailure = validateVerdictFirstLine(verdictSource);
-  if (firstLineFailure) {
-    console.log(`FAIL VERDICT: ${firstLineFailure}`);
+  const verdictOutcome = parseVerdictBuffer(verdictSource);
+  if (!verdictOutcome.ok) {
+    console.log(`FAIL VERDICT: ${verdictOutcome.error}`);
     return 1;
   }
+  const verdictNotices = verdictOutcome.notices ?? [];
 
   const outputs = [];
   outputs.push({
@@ -1239,6 +1675,7 @@ function runPrepare(opts) {
     console.log(`FAIL PREPARE: cannot write evidence: ${error.message}`);
     return 1;
   }
+  for (const notice of verdictNotices) console.log(`FORMAT (advisory): ${notice}`);
   const written = outputs.map((output) => output.path.slice(issueDir.length + 1));
   console.log(`PASS PREPARE: ${candidateSha} ${written.join(", ")}`);
   return 0;
@@ -1422,16 +1859,19 @@ function runPublish(opts) {
     return 1;
   }
   console.log(`PASS TAG: ${approvedTag} points to HEAD`);
-
-  const checkRun = spawnSync(config.config.check, { cwd: repo, shell: true, encoding: "utf8" });
-  if (checkRun.status !== 0) {
-    const output = `${checkRun.stdout ?? ""}${checkRun.stderr ?? ""}`.trim();
-    const tail = output.length > 800 ? output.slice(-800) : output;
-    const status = checkRun.status === null ? `signal ${checkRun.signal}` : `exit ${checkRun.status}`;
-    console.log(`FAIL CHECK: check command failed (${status})${tail ? `: ${tail}` : ""}`);
-    return 1;
+  if (!config.config.check.trim()) {
+    console.log("SKIP CHECK: 未配置项目检查 (config.check is empty; no project check configured)");
+  } else {
+    const checkRun = spawnSync(config.config.check, { cwd: repo, shell: true, encoding: "utf8" });
+    if (checkRun.status !== 0) {
+      const output = `${checkRun.stdout ?? ""}${checkRun.stderr ?? ""}`.trim();
+      const tail = output.length > 800 ? output.slice(-800) : output;
+      const status = checkRun.status === null ? `signal ${checkRun.signal}` : `exit ${checkRun.status}`;
+      console.log(`FAIL CHECK: check command failed (${status})${tail ? `: ${tail}` : ""}`);
+      return 1;
+    }
+    console.log("PASS CHECK: check command exited 0");
   }
-  console.log("PASS CHECK: check command exited 0");
 
   const publishRun = spawnSync(publishCommand, { cwd: repo, shell: true, encoding: "utf8" });
   if (publishRun.status !== 0) {
@@ -1467,4 +1907,17 @@ async function main() {
   }
 }
 
-process.exitCode = await main();
+function isMainModule() {
+  const arg = process.argv[1];
+  if (!arg) return false;
+  const own = fileURLToPath(import.meta.url);
+  try {
+    return resolve(arg) === resolve(own) || realpathSync(arg) === realpathSync(own);
+  } catch {
+    return resolve(arg) === resolve(own);
+  }
+}
+
+if (isMainModule()) {
+  process.exitCode = await main();
+}

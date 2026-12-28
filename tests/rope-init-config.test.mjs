@@ -57,6 +57,7 @@ test("valid config with passing check reports initialization complete", async ()
     const run = runInstaller(target);
     assert.equal(run.status, 0, run.output);
     assert.match(run.output, /初始化完成/);
+    assert.match(run.output, /not executed/);
     assert.doesNotMatch(run.output, /初始化未完成/);
     await assertRolesAndAgents(target);
     const executor = await readFile(join(target, ".rope", "roles", "executor.md"), "utf8");
@@ -220,11 +221,12 @@ test("rope-init docs point to single-source config and override references", asy
   assert.match(templates, /\[role-kit-config\.md\]\(role-kit-config\.md\)/);
   assert.doesNotMatch(templates, /## Role contract|## Task|Base: <sha>/);
   assert.doesNotMatch(templates, /"overrideFile":/);
-  assert.match(templates, /"command": "orca orchestration worker-start --environment local"/);
+  assert.match(templates, /"command": "<host preset dispatch command>"/);
   assert.match(templates, /"executorText": \{ "host": "<host>", "model": "<model>", "thinking": "<effort>" \}/);
   assert.match(templates, /"agent": "<selected executor\.host>"/);
-  assert.match(templates, /"closeCommand": "orca orchestration worker-release --dispatch <dispatch_id>"/);
-  assert.match(templates, /"resumeCommand": "orca orchestration send --to dispatch:<dispatch_id>/);
+  assert.match(templates, /"closeCommand": "<host preset close\/release command>"/);
+  assert.match(templates, /"resumeCommand": "<host preset resume\/follow-up command>"/);
+  assert.doesNotMatch(templates, /orca\s+orchestration|worker-start|worker-release|send\s+--to\s+dispatch:/i);
   assert.doesNotMatch(templates, /Ask the user for every value below/);
 
   const reference = await readFile(
@@ -370,15 +372,101 @@ test("invalid config fails the delivery-gate dry-run and reports incomplete init
   }
 });
 
-test("failing project check reports incomplete initialization and keeps written files", async () => {
+test("installer does not execute configured project check during init and keeps written files", async () => {
   const target = await mkdtemp(join(tmpdir(), "rope-init-check-"));
   try {
-    await writeConfig(target, { ...VALID_CONFIG, check: "false" });
+    const marker = join(target, "ran.txt");
+    const check = `node -e "require('fs').writeFileSync(${JSON.stringify(marker)}, 'ran')"`;
+    await writeConfig(target, { ...VALID_CONFIG, check });
     const run = runInstaller(target);
-    assert.equal(run.status, 1, run.output);
-    assert.match(run.output, /初始化未完成: check command failed/);
+    assert.equal(run.status, 0, run.output);
+    assert.match(run.output, /初始化完成/);
+    assert.match(run.output, /not executed/);
+    assert.ok(run.output.includes(check), run.output);
+    await assert.rejects(() => stat(marker));
     await assertRolesAndAgents(target);
-    assert.ok((await readFile(join(target, ".rope", "config.json"), "utf8")).includes("false"));
+    assert.equal(
+      JSON.parse(await readFile(join(target, ".rope", "config.json"), "utf8")).check,
+      check
+    );
+  } finally {
+    await rm(target, { recursive: true, force: true });
+  }
+});
+
+test("empty check fields initialize without executing any detected command", async () => {
+  const target = await mkdtemp(join(tmpdir(), "rope-init-empty-check-"));
+  try {
+    const emptyConfig = { ...VALID_CONFIG, check: "", checkScripts: [] };
+    await writeConfig(target, emptyConfig);
+    const run = runInstaller(target);
+    assert.equal(run.status, 0, run.output);
+    assert.match(run.output, /初始化完成/);
+    assert.match(run.output, /not executed/);
+    const config = JSON.parse(await readFile(join(target, ".rope", "config.json"), "utf8"));
+    assert.equal(config.check, "");
+    assert.deepEqual(config.checkScripts, []);
+    const gate = spawnSync(
+      process.execPath,
+      [join(ROOT, "skills", "rope-go", "scripts", "delivery-gate.mjs"), "dry-run", "--repo", target],
+      { encoding: "utf8" }
+    );
+    assert.equal(gate.status, 0, gate.stdout + gate.stderr);
+    assert.match(gate.stdout, /PASS config/);
+  } finally {
+    await rm(target, { recursive: true, force: true });
+  }
+});
+
+test("installer preserves existing custom config and manual routes without executing check", async () => {
+  const target = await mkdtemp(join(tmpdir(), "rope-init-custom-"));
+  try {
+    const marker = join(target, "custom-ran.txt");
+    const customConfig = {
+      ...VALID_CONFIG,
+      check: `node -e "require('fs').writeFileSync(${JSON.stringify(marker)}, 'ran')"`,
+      checkScripts: ["scripts/check.sh"],
+      worktreeSetup: "./scripts/worktree-setup.sh",
+      seats: { executor: 2, verifier: 3 },
+    };
+    await writeConfig(target, customConfig);
+    const configPath = join(target, ".rope", "config.json");
+    const configBefore = await readFile(configPath, "utf8");
+    const routesPath = join(target, ".rope", "routes.md");
+    const routesText = "# Routes\n\n- Manual acceptance exception: keep this reason\n";
+    await writeFile(routesPath, routesText);
+    const run = runInstaller(target);
+    assert.equal(run.status, 0, run.output);
+    assert.match(run.output, /初始化完成/);
+    assert.match(run.output, /not executed/);
+    assert.equal(await readFile(configPath, "utf8"), configBefore);
+    assert.equal(await readFile(routesPath, "utf8"), routesText);
+    await assert.rejects(() => stat(marker));
+  } finally {
+    await rm(target, { recursive: true, force: true });
+  }
+});
+
+test("installer and delivery gate share the same config validation contract", async () => {
+  const target = await mkdtemp(join(tmpdir(), "rope-init-shared-validator-"));
+  try {
+    await writeConfig(target, {
+      ...VALID_CONFIG,
+      agents: {
+        ...VALID_CONFIG.agents,
+        executor: { host: "", model: "provider/executor-model", thinking: "medium" },
+      },
+    });
+    const installer = runInstaller(target);
+    assert.equal(installer.status, 1, installer.output);
+    assert.match(installer.output, /config\.agents\.executor\.host must be a non-empty string/);
+    const gate = spawnSync(
+      process.execPath,
+      [join(ROOT, "skills", "rope-go", "scripts", "delivery-gate.mjs"), "dry-run", "--repo", target],
+      { encoding: "utf8" }
+    );
+    assert.equal(gate.status, 1, gate.stdout + gate.stderr);
+    assert.match(gate.stdout, /config\.agents\.executor\.host must be a non-empty string/);
   } finally {
     await rm(target, { recursive: true, force: true });
   }
@@ -411,4 +499,54 @@ test("repeated installs preserve custom roles and config", async () => {
   } finally {
     await rm(target, { recursive: true, force: true });
   }
+});
+
+test("init and shape docs tie acceptance to project checks with manual reasons", async () => {
+  const skill = await readFile(join(ROOT, "skills", "rope-init", "SKILL.md"), "utf8");
+  assert.match(skill, /detect-harness\.mjs`\s+with `--repo <repo-root>`|--repo <repo-root>/);
+  assert.match(skill, /not executed/);
+  assert.match(skill, /leave check fields empty/);
+  assert.match(skill, /explicit reason/);
+  assert.match(skill, /Preserve an existing file and its values/);
+
+  const reference = await readFile(
+    join(ROOT, "skills", "rope-init", "references", "role-kit-config.md"),
+    "utf8"
+  );
+  assert.match(reference, /## Init Detection Preview/);
+  assert.match(reference, /never\s+executes detected commands/);
+  assert.match(reference, /reports? (?:it|them) as not executed|`not executed`|`"not executed"`/);
+  assert.match(reference, /leave check fields empty|check fields stay empty/);
+  assert.match(reference, /manual acceptance exception only with an\s+explicit reason/);
+  assert.match(reference, /Existing `\.rope\/config\.json` values/);
+
+  const templates = await readFile(
+    join(ROOT, "skills", "rope-init", "references", "templates.md"),
+    "utf8"
+  );
+  assert.match(templates, /## Manual Acceptance Exceptions/);
+  assert.match(templates, /only genuinely manual judgment entries, each with an explicit reason/);
+  assert.match(templates, /leave check fields empty/);
+
+  const shapeSkill = await readFile(join(ROOT, "skills", "rope-shape", "SKILL.md"), "utf8");
+  assert.match(shapeSkill, /Acceptance entries default to the project's runnable checks/);
+  assert.match(shapeSkill, /manual: <reason>/);
+  assert.match(shapeSkill, /There is no extra sign-off point/);
+
+  const gates = await readFile(
+    join(ROOT, "skills", "rope-shape", "references", "gates-and-vocab.md"),
+    "utf8"
+  );
+  assert.match(gates, /Acceptance entries default to the project's runnable checks/);
+  assert.match(gates, /manual: <reason>/);
+  assert.match(gates, /runnable evidence/);
+  assert.match(gates, /no extra sign-off point/i);
+
+  const issuePackage = await readFile(
+    join(ROOT, "skills", "rope-shape", "references", "issue-package.md"),
+    "utf8"
+  );
+  assert.match(issuePackage, /Each `acceptance` entry defaults to a/);
+  assert.match(issuePackage, /manual: <reason>/);
+  assert.match(issuePackage, /there is no extra sign-off point/i);
 });

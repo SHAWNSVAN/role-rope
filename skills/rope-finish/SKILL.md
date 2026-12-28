@@ -13,6 +13,7 @@ happened in go's **end-of-issue review**; finish never re-judges code.
 Verify verdict rules and `verify.md` format: [references/verify-rules.md](references/verify-rules.md).
 Final status checks and reusable lesson routing: [references/finish-checklist.md](references/finish-checklist.md).
 Architecture continuity fields: [../rope-shape/references/architecture-continuity.md](../rope-shape/references/architecture-continuity.md).
+Shared evidence reuse, waiver lookup, repeated-failure disposition, and cleanup preview: [../rope-clear/references/closeout-and-pruning.md](../rope-clear/references/closeout-and-pruning.md).
 
 ## Preconditions
 
@@ -43,6 +44,11 @@ already carries a `Verdict: PASS` round and nothing changed after it):
    merges also carry candidate/target/reconciliation records. Check records
    per [architecture gates](../rope-go/references/architecture-gates.md), not code.
 5. Matrix rows point at recorded evidence (spot-check pointers, never re-run).
+   Check recorded waivers and repeated-failure outcomes per
+   [closeout and pruning](../rope-clear/references/closeout-and-pruning.md#repeated-failures): first,
+   second, and no-failure dispositions are reviewable from recorded
+   signatures/evidence, waivers remain applicable across prose/check changes,
+   and existing evidence is reused.
 
 Verified existing evidence may be linked into missing paperwork fields
 directly (recorded under Document Fixes Applied). Never manufacture a
@@ -59,7 +65,10 @@ round unless state changed after it.
 
 1. Read the issue package and referenced `.rope/` docs.
 2. Confirm no new development is needed.
-3. Check git status and recent commits.
+3. Check git status and recent commits. When cleanup or worktree decisions
+   are in scope, record the read-only preview from
+   [closeout and pruning](../rope-clear/references/closeout-and-pruning.md#cleanup-preview-read-only);
+   failures preserve raw diagnostics and `nextStep` without blocking closeout.
 4. Update issue docs only if they are missing final status, E2E outcome, commit summary,
    or Architecture Impact documentation outcome.
 5. If Architecture Impact contains a confirmed `pending-finish` outcome, route the
@@ -72,22 +81,24 @@ round unless state changed after it.
    shape or a later parent decision, pause for human/parent disposition before
    writing or closing. Do not invent an exception.
 7. Before durable updates, read
-   [current documents](../rope-clear/references/current-docs.md) and revise
-   the current owner in place. If reusable lessons were learned:
-   - update `.rope/specs/` for implementation contracts or gotchas
-   - update `.rope/research/` for external facts
-   - update `.rope/GLOSSARY.md` for stable project terms
-   - update `.rope/adr/` for hard-to-reverse decisions
-   - if `docs/HANDOFF.md` exists, refresh it per the handoff rule in
-     [current documents](../rope-clear/references/current-docs.md#handoff-documents-if-present)
+   [current documents](../rope-clear/references/current-docs.md) and route
+   reusable lessons to their current owner there; revise the owner in place.
+   Apply [prose superseded by checks](../rope-clear/references/closeout-and-pruning.md#prose-superseded-by-checks)
+   when replacing duplicate prose with a check or pointer. If
+   `docs/HANDOFF.md` exists, refresh it per the handoff rule in
+   [current documents](../rope-clear/references/current-docs.md#handoff-documents-if-present).
 8. Commit final doc updates if any were made.
-9. Report final status, terminal documentation outcome, and remaining blocked/user-only validation, if any.
+9. Report final status, terminal documentation outcome, reused evidence,
+   waiver applicability, repeated-failure disposition, cleanup preview, and
+   remaining blocked/user-only validation, if any, using
+   [finish-checklist.md](references/finish-checklist.md#final-report-shape).
 
 ## Guardrails
 
 - Do not read the diff to judge code quality — that was the reviewer's job.
 - Do not invent PASS; a missing verdict line is a finding, not a formality.
-- Do not re-run green E2E items; check recorded evidence instead.
-- Do not archive, delete, push, merge, rebase, or clean worktrees unless the user explicitly asks.
+- Reuse recorded evidence instead of re-running checks or E2E per
+  [closeout and pruning](../rope-clear/references/closeout-and-pruning.md#reuse-recorded-evidence).
+- Do not archive, delete, push, merge, rebase, or clean worktrees unless the user explicitly asks; the inventory preview never authorizes removal.
 - Do not invent successful E2E results.
 - Do not force user validation when all required E2E was agent-executable and passed.

@@ -9,6 +9,8 @@ Organize project knowledge into current, correctly owned documents, not another
 summary of the mess. Includes legacy `.rope/CONTEXT.md` → `.rope/GLOSSARY.md`
 migration. This skill changes documents, not product behavior or architecture
 decisions; init remains responsible for initial scaffolding.
+Shared evidence reuse, waiver lookup, repeated-failure disposition, and cleanup
+preview: [closeout and pruning](references/closeout-and-pruning.md).
 
 ## Workflow
 
@@ -20,8 +22,13 @@ decisions; init remains responsible for initial scaffolding.
    untracked, and external/installed files. Default scope is this repo's
    `.rope/` knowledge layer; list necessary inbound-reference repairs in the
    batch, including root agent-doc links. Other expansion needs user agreement.
-   Record the scope in the existing work record. Done when every candidate's
-   ownership and preservation needs are known; user edits remain intact.
+   When cleanup or worktree decisions are in scope, record the read-only
+   preview per
+   [closeout and pruning](references/closeout-and-pruning.md#cleanup-preview-read-only);
+   failures preserve raw diagnostics and `nextStep` without blocking cleanup,
+   and never authorize deletion. Record the scope in the existing work record.
+   Done when every candidate's ownership and preservation needs are known;
+   user edits remain intact.
 2. **Establish current truth.** Read
    [current documents](references/current-docs.md) before classifying hits.
    Use explore for unknown source/usage lookups per the
@@ -31,10 +38,17 @@ decisions; init remains responsible for initial scaffolding.
    against its status, scope, explicit replacements, relevant source/tests,
    and Git history. Detect legacy glossary migration below. Classify: keep,
    revise, relocate, deduplicate, retire reference, or unresolved. Age,
-   repetition, and filenames are clues, not proof. Done when each proposed
+   repetition, and filenames are clues, not proof. Look up recorded evidence,
+   prose/check changes, and waiver data per
+   [closeout and pruning](references/closeout-and-pruning.md#reuse-recorded-evidence);
+   reuse recorded evidence instead of re-checking it. Done when each proposed
    change cites evidence or an open question.
 3. **Approve a batch.** Present a compact table: path/section, problem,
-   evidence, proposed edit, preservation method, and reference checks.
+   evidence, proposed edit, preservation method, and reference checks. A row
+   removing prose superseded by a check or pointer also carries the removed
+   location, replacement check command/path or pointer target, and searches
+   proving no duplicate active re-check instruction remains per
+   [closeout and pruning](references/closeout-and-pruning.md#prose-superseded-by-checks).
    Ask for one approval of the listed edits; resolve semantic conflicts with
    concrete choices. A general cleanup request is not approval of unseen
    deletions. Untracked content and dirty sections need an explicit retention
@@ -53,17 +67,24 @@ decisions; init remains responsible for initial scaffolding.
    hits rather than demand zero historical matches. From current navigation,
    read the replacement and verify its scope; for ADR history hits, confirm
    the status/replacement identifies why the old rule is not current.
-   Read the diff for lost still-valid constraints. If `docs/HANDOFF.md`
+   Confirm each replaced prose rule cites its check/pointer proof and no
+   duplicate re-check instruction remains. Read the diff for lost still-valid
+   constraints, keeping structure and core constraints intact. If `docs/HANDOFF.md`
    exists, also enforce the handoff rule in
    [current documents](references/current-docs.md#handoff-documents-if-present):
    three sections, <=4096 bytes, links resolve, and no handoff archive files.
    Done when every approved
    row has evidence of the intended result or a reported blocker.
 6. **Close once.** Update the existing work record with changed paths,
-   verification, and unresolved rows. If no record exists, use one
-   `.rope/issues/<slug>/quick.md`; keep the inventory there, not a separate
-   report per finding. Report a concise diff summary. Commit only when
-   authorized by the user's task/workflow, including only approved changes.
+   verification, unresolved rows, reused evidence pointers, waiver
+   applicability across prose/check changes, repeated-failure outcome
+   (`first`, `second`, or `none recorded`) with recorded signatures and
+   disposition, and cleanup-preview status or failure diagnostics/nextStep per
+   [closeout and pruning](references/closeout-and-pruning.md#repeated-failures).
+   If no record exists, use one `.rope/issues/<slug>/quick.md`; keep the
+   inventory there, not a separate report per finding. Report a concise diff
+   summary. Commit only when authorized by the user's task/workflow, including
+   only approved changes.
 
 ## Legacy glossary migration
 

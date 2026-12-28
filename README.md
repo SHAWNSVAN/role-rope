@@ -144,17 +144,20 @@ Then, in the repo you want to manage, invoke the `rope-init` skill to scaffold
 `.rope/` (GLOSSARY, routes, adr, specs, …).
 
 `rope-init` detects installed host presets and agent/model/effort candidates,
-asks for the dispatch host preset plus coding/reasoning executor,
+previews existing project static checks, verification commands, and entrypoints
+(without executing them), asks for the dispatch host preset plus coding/reasoning executor,
 text/office executor, orchestrator, and ordered verifier seats (showing
 preset-filled dispatch values and deriving `dispatch.agent` from the selected
 coding/reasoning executor host; hy-family executors start verifier seats from
 the first heterogeneous seat; absent presets use explicit custom fields),
-preserves existing config values, writes `.rope/config.json`,
-installs `.rope/roles/<role>.md` and `.rope/scripts/` (`delivery-gate.mjs`,
-`prepare-worktree-brief.mjs`), and merges the `## Rope`
+preserves existing config values and manual customizations, prefills
+`.rope/routes.md` and `.rope/config.json` check fields (empty when the project
+has no runnable check), installs `.rope/roles/<role>.md` and `.rope/scripts/`
+(`delivery-gate.mjs`, `prepare-worktree-brief.mjs`), and merges the `## Rope`
 entry block into `AGENTS.md`, or into `CLAUDE.md` when `AGENTS.md` is absent and
 `CLAUDE.md` exists. Initialization finishes only after the installed
-`delivery-gate.mjs` dry-run and the configured `check` pass. Full contract:
+`delivery-gate.mjs` dry-run passes; the configured `check` is reported as not
+executed during init. Full contract:
 [role-kit-config.md](skills/rope-init/references/role-kit-config.md).
 
 

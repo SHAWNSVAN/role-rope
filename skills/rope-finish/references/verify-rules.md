@@ -31,8 +31,9 @@ Applied with file + change + reason. Never touch code.
 
 The failure mode verify exists to catch: an `agent_failed` or `pending` E2E
 item drifting into a completed slice with no re-verification. Hunt drift on
-every such item. `agent_passed` items are evidence-checked (recorded command), never
-re-run.
+every such item. Reuse recorded evidence for `agent_passed` items per
+[closeout and pruning](../../rope-clear/references/closeout-and-pruning.md#reuse-recorded-evidence)
+instead of re-running them.
 
 ## `verify.md` format
 
@@ -54,6 +55,7 @@ PASS | CHANGES_REQUESTED | BLOCKED
 - Architecture guards / exceptions: <coverage + command/output/commit; per-entry delta reasons + confirmations + reviewer outcome; or recorded absence/manual review>
 - Integration reconciliation (when applicable): <target/candidate commits + decisions + pre-landing guard/review records>
 - Architecture docs: <outcome routing>
+- Evidence, waivers, repeat failures: <reused evidence pointers + waiver applicability across changes + first/second/no-repeat dispositions>
 - Matrix evidence: <spot-check pointers>
 
 ### Findings

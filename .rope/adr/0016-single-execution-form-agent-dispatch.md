@@ -55,3 +55,9 @@ tests on arrival.
   checks pass. Its arrival includes green tests (`tests/delivery-gate.test.mjs`)
   and independent review (`.rope/issues/12-22-role-rope-gate/verify.md`).
   (Clarification added at 2026-12-26 finish closeout.)
+- Local gate evidence separates factual integrity, authentic user approval,
+  and independent Verifier acceptance (blocking when missing or mismatched)
+  from cosmetic report format (advisory only). Only a project-check PASS may be
+  reused for an identical fingerprinted input; approvals, acceptance, and
+  protected-path decisions are never cached. (Clarification added at
+  2026-12-28 S3 closeout.)
