@@ -179,11 +179,13 @@ function publishApproval(fixture, overrides = {}) {
 function makePrepareFixture(rawVerdict) {
   const fixture = makeFixture();
   unlinkSync(fixture.dispatchPath);
-  unlinkSync(join(fixture.issueDir, `verdict-${fixture.candidateSha}.md`));
+  const verdictPath = join(fixture.issueDir, `verdict-${fixture.candidateSha}.md`);
+  unlinkSync(verdictPath);
+  writeFileSync(verdictPath, rawVerdict);
   const verdictSourcePath = join(fixture.root, "verifier-report.md");
   writeFileSync(verdictSourcePath, rawVerdict);
   const evidencePath = join(fixture.root, "evidence.json");
-  return { ...fixture, verdictSourcePath, evidencePath };
+  return { ...fixture, verdictPath, verdictSourcePath, evidencePath };
 }
 
 function writePrepareEvidence(fixture, overrides = {}) {
@@ -193,7 +195,6 @@ function writePrepareEvidence(fixture, overrides = {}) {
     seats: { executor: 1, verifier: 1 },
     model: "test-model",
     segment: "slice-1",
-    verdictFile: fixture.verdictSourcePath,
     ...rest,
   };
   if (authorization !== undefined) evidence.authorization = authorization;
@@ -356,14 +357,11 @@ test("prepare and evaluate tolerate format-only heading/blank verdict variations
       const prepared = runGate(prepareArgs(fixture));
       assert.equal(prepared.status, 0, prepared.output);
       if (advisory) assert.match(prepared.output, /FORMAT \(advisory\)/);
-      const verdictPath = join(fixture.issueDir, `verdict-${fixture.candidateSha}.md`);
-      const bytes = readFileSync(verdictPath);
-      const header = Buffer.from(
-        `Candidate-SHA: ${fixture.candidateSha}\nManifest-SHA256: ${fixture.manifestSha}\nVerifier-Handle: ver-1\n`,
-        "utf8",
-      );
-      assert.ok(bytes.subarray(0, header.length).equals(header));
-      assert.ok(bytes.subarray(header.length).equals(Buffer.from(rawVerdict, "utf8")));
+      const verdictPath = fixture.verdictPath;
+      const rawBytes = Buffer.from(rawVerdict, "utf8");
+      assert.ok(readFileSync(verdictPath).equals(rawBytes));
+      const dispatch = JSON.parse(readFileSync(fixture.dispatchPath, "utf8"));
+      assert.equal(dispatch.verdictSha256, sha256(rawBytes));
 
       const checked = runGate(checkArgs(fixture));
       assert.equal(checked.status, 0, checked.output);
@@ -405,7 +403,7 @@ test("verdict format rejects empty, quoted, example, fake, and conflicting repor
       assert.equal(result.status, 1, `${JSON.stringify(rawVerdict)}\n${result.output}`);
       assert.match(result.output, /FAIL VERDICT/);
       assert.equal(existsSync(fixture.dispatchPath), false);
-      assert.equal(existsSync(join(fixture.issueDir, `verdict-${fixture.candidateSha}.md`)), false);
+      assert.equal(readFileSync(fixture.verdictPath, "utf8"), rawVerdict);
     } finally {
       fixture.cleanup();
     }
@@ -452,6 +450,7 @@ test("verdict format rejects empty, quoted, example, fake, and conflicting repor
     assert.equal(result.status, 1, result.output);
     assert.match(result.output, /FAIL EVIDENCE/);
     assert.equal(existsSync(noHandle.dispatchPath), false);
+    assert.equal(readFileSync(noHandle.verdictPath, "utf8"), "VERDICT: PASS\n");
   } finally {
     noHandle.cleanup();
   }

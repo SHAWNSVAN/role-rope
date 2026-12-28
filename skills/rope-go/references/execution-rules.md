@@ -199,12 +199,24 @@ partial verdict reuse remains unadopted.
   config/manifest, not branch behavior.
 - `prepare --coordinator <path> --issue <slug> --candidate-sha <sha>
   --evidence <json>` resolves the candidate commit, validates the frozen
-  manifest criteria blobs, and writes existing-format dispatch, verdict, and
-  per-action approval evidence without delivering. `dispatch.json` records
-  `verdictSha256` for the final stored verdict bytes; an identical headerless
-  verdict already at the issue verdict path is preserved and bound instead of
-  overwritten, while input metadata lines conflicting with the new candidate,
-  manifest, or verifier handle reject the run. Input/output contract and a
+  manifest criteria blobs, evidence, and optional explicit authorization, and
+  writes existing-format dispatch and per-action approval evidence without
+  delivering. The independent Verifier owns direct creation of the canonical
+  merge evidence file `.rope/issues/<slug>/verdict-<candidateSha>.md`; the path
+  is candidate-bound. `prepare` rejects `evidence.verdictFile` when present,
+  never accepts coordinator-supplied report paths, never creates, copies,
+  wraps, or rewrites the verdict file, and never synthesizes metadata headers.
+  It requires the canonical handoff to already exist, validates its conclusion
+  and any present metadata against candidate SHA, manifest hash, and verifier
+  handle (explicit conflicts fail), and preserves raw bytes verbatim.
+  `dispatch.json` records `verdictSha256` computed only from the existing
+  canonical file bytes. Inputs and existing output targets are validated before
+  any write: identical bytes are idempotent, while differing existing
+  `dispatch.json` or approval targets reject with no writes and never overwrite
+  a changed canonical verdict. Read-only dispatch where the Verifier cannot
+  write the coordinator-side handoff path cannot produce machine-bound local
+  merge evidence; Coordinator reports `blocked` instead of saving on the
+  Verifier's behalf or supplying a report file. Input/output contract and a
   compact example are in the role-kit config reference.
 - `merge` accepts `--candidate <path>` or `--candidate-sha <sha>` (at least
   one; both require the worktree HEAD to match), only the configured main branch
@@ -266,40 +278,55 @@ partial verdict reuse remains unadopted.
 - `manifest.json`, `dispatch.json`, `approval.json`, `verdict-<candidateSha>.md`
   and `waivers.json` live on the coordinator side under
   `.rope/issues/<slug>/`, never in the candidate branch. Coordinator writes
-  dispatch, approval, and verdict; the script checks handle consistency and
-  distinct seats, never captures session handles or claims to prevent
-  deliberate bypass.
+  dispatch and approval; the independent Verifier directly writes the
+  canonical handoff verdict file, and `prepare` only reads and binds its
+  existing bytes, never writing or wrapping it. Coordinator/prepare never
+  supplies, copies, or rewrites verifier evidence. The script checks handle
+  consistency and distinct seats, never captures session handles or claims
+  authorship authentication or prevention of deliberate bypass.
 - `dispatch.json` records `issue`, `candidateSha` (the SHA to merge),
   `manifestSha256` (sha256 of the coordinator-side `manifest.json`),
   `handles.{executor,orchestrator,verifier}`, plus `model`, `seats`,
-  `segment`, and `verdictSha256` (sha256 of the final stored verdict bytes).
+  `segment`, and `verdictSha256` (sha256 of the existing canonical verdict
+  bytes).
   The gate reads `manifestSha256` as its manifest-hash anchor and requires
   `handles.verifier` to differ from the executor and orchestrator handles.
-- `verdict-<candidateSha>.md` is named after the candidate SHA. Prepared files
-  open with `Candidate-SHA:`, `Manifest-SHA256:`, and `Verifier-Handle:` lines,
-  followed by the verifier's raw output verbatim. The report must contain one
-  unambiguous explicit conclusion line in controlled grammar: `VERDICT: PASS`
-  or `VERDICT: FAIL` (case, whitespace, full-width colon, markdown emphasis,
-  or optional heading variations allowed; optional `--` reason), standalone
-  `PASS` or `FAIL`, or standalone `验收通过`, `验收失败`, `验收不通过`, or
-  `验收未通过`; extra heading/title or blank lines before it are tolerated with
-  a `FORMAT (advisory)` notice, while empty reports, ambiguous body prose,
-  quoted or example text, transcriptions, fenced/quoted/bulleted/indented
-  blocks, inline body references, and duplicated or conflicting conclusions
-  fail G1. G1 parses the same conclusion grammar after any metadata header so
-  body references are not conclusions, and a recorded FAIL verdict never
-  passes. A headerless verdict passes H1 only when `dispatch.json` records a
-  `verdictSha256` digest matching its bytes and dispatch candidate, manifest,
-  and handle facts are valid; legacy headed evidence without a digest remains
-  readable through matching header lines. The gate compares the verdict's
-  `Candidate-SHA`, `Manifest-SHA256`, and `Verifier-Handle` header lines
-  against the candidate and dispatch anchor; conflicting present metadata
-  lines, headerless reports without a digest, replaced reports, and handle
-  conflicts fail H1. Body text is never metadata and a verdict-reported hash is
-  never trusted as authority. Cosmetic report-format issues that leave facts,
-  real approval, and independent acceptance intact print `FORMAT (advisory)`
-  and do not independently block; missing or mismatched approval fields,
-  binding metadata, or acceptance remain blocking failures.
+- `verdict-<candidateSha>.md` is named after the candidate SHA. When local
+  merge evidence is required, the independent Verifier writes this canonical
+  handoff report directly with its raw report bytes; `prepare` never creates
+  it or synthesizes metadata headers, and Coordinator never creates, copies,
+  wraps, or rewrites it. Historical headed files may still open with
+  `Candidate-SHA:`, `Manifest-SHA256:`, and `Verifier-Handle:` lines, followed
+  by the verifier's raw output verbatim, and remain readable. The report must
+  contain one unambiguous explicit conclusion line in controlled grammar:
+  `VERDICT: PASS` or `VERDICT: FAIL` (case, whitespace, full-width colon,
+  markdown emphasis, or optional heading variations allowed; optional `--`
+  reason), standalone `PASS` or `FAIL`, or standalone `验收通过`, `验收失败`,
+  `验收不通过`, or `验收未通过`; extra heading/title or blank lines before it
+  are tolerated with a `FORMAT (advisory)` notice, while empty reports,
+  ambiguous body prose, quoted or example text, transcriptions,
+  fenced/quoted/bulleted/indented blocks, inline body references, and
+  duplicated or conflicting conclusions fail G1. G1 parses the same conclusion
+  grammar after any metadata header so body references are not conclusions,
+  and a recorded FAIL verdict never passes. A headerless verdict passes H1
+  only when `dispatch.json` records a `verdictSha256` digest matching its bytes
+  and dispatch candidate, manifest, and handle facts are valid; legacy headed
+  evidence without a digest remains readable through matching header lines.
+  The gate compares the verdict's `Candidate-SHA`, `Manifest-SHA256`, and
+  `Verifier-Handle` header lines against the candidate and dispatch anchor;
+  conflicting present metadata lines, headerless reports without a digest,
+  replaced reports, old-candidate evidence, and handle conflicts fail H1. Body
+  text is never metadata and a verdict-reported hash is never trusted as
+  authority. Provenance limitation: these files are coordinator-side local
+  files; the gate verifies canonical handoff location, candidate/manifest/
+  handle facts, and digest integrity, but it cannot cryptographically
+  authenticate the file author or prevent a deliberate Coordinator from
+  writing that path, and it claims no host attestation. Stronger machine proof
+  requires a separately approved host-attestation or signed-artifact contract.
+  Cosmetic report-format issues that leave facts, real approval, and
+  independent acceptance intact print `FORMAT (advisory)` and do not
+  independently block; missing or mismatched approval fields, binding
+  metadata, or acceptance remain blocking failures.
 - `--waive <check-id> --reason <text>` records the waiver in `waivers.json`;
   the waived check still prints and counts as passed.
 

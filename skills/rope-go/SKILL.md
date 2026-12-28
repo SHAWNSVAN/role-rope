@@ -88,9 +88,19 @@ instead of inventing identifiers or signals.
   conclusion lines (`VERDICT: PASS`/`FAIL` formatting variants, standalone
   `PASS`/`FAIL`, or controlled Chinese pass/fail tokens such as `验收通过`) and
   rejects quoted, example, transcribed, indented, conflicting, ambiguous, or
-  empty reports. `prepare` binds headerless reports with `dispatch.json`
-  `verdictSha256`, preserves an identical existing headerless verdict, rejects
-  conflicting input metadata, and keeps legacy headed evidence readable. Independently evaluable failures
+  empty reports. When local merge evidence is required, the independent
+  Verifier writes the canonical handoff report directly to
+  `.rope/issues/<slug>/verdict-<candidateSha>.md`; `prepare` rejects
+  `evidence.verdictFile`, requires that existing file, validates it without
+  rewriting or synthesizing metadata headers, preserves raw bytes verbatim,
+  and binds them with `dispatch.json` `verdictSha256`. Read-only dispatch where
+  the Verifier cannot write that path cannot produce machine-bound local merge
+  evidence, so Coordinator reports `blocked` instead of saving on the Verifier's
+  behalf or supplying a report file. Legacy headed evidence without a digest
+  remains readable through matching metadata headers. Provenance is limited to
+  coordinator-side file location, candidate/manifest/handle facts, and digest
+  integrity; the gate does not authenticate authorship or prevent a deliberate
+  Coordinator from writing that path, and claims no host attestation. Independently evaluable failures
   are aggregated in one run with named `FAIL <id>` checks and actionable
   `HINT <id>` repair guidance; failures that cannot be evaluated remain named,
   and no ref moves while any blocking failure remains. Main advanced or dirty
@@ -105,11 +115,14 @@ instead of inventing identifiers or signals.
   reports `未配置项目检查` and continues without a check PASS.
 - Evidence (`manifest.json`, `dispatch.json`, `approval.json` or per-action
   `approval-<action>.json`, `verdict-<candidateSha>.md`, waivers) lives on the
-  coordinator side under `.rope/issues/<slug>/`; `prepare` can generate the
-  existing-format evidence from explicit coordinator JSON. File formats and
-  write ownership are in `references/execution-rules.md` Delivery gate and the
-  role-kit config reference; the script checks only consistency and distinct
-  seats, not handle authenticity.
+  coordinator side under `.rope/issues/<slug>/`. When local merge evidence is
+  required, the independent Verifier writes the canonical
+  `verdict-<candidateSha>.md` directly; `prepare` only validates and binds that
+  existing file and can generate existing-format dispatch and approval evidence
+  from explicit coordinator JSON, never creating or rewriting the verdict.
+  File formats and write ownership are in `references/execution-rules.md`
+  Delivery gate and the role-kit config reference; the script checks
+  consistency and distinct seats, not handle authenticity or file authorship.
 
 ## Read-only inventory
 

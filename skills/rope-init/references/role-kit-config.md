@@ -111,10 +111,15 @@ consumption contract.
   checks, aggregating independent config and manifest failures.
 - `prepare --coordinator <path> --issue <slug> --candidate-sha <sha>
   --evidence <json>`: validate config, issue manifest, candidate commit,
-  frozen criterion blobs, the Verifier report's formal conclusion, and
-  optional explicit authorization before writing anything; write
-  existing-format `dispatch.json`, `verdict-<candidateSha>.md`, and per-action
-  `approval-<action>.json`. The report must carry one unambiguous explicit
+  frozen criterion blobs, evidence, the canonical Verifier handoff conclusion,
+  and optional explicit authorization before writing anything. The independent
+  Verifier owns direct creation of the canonical merge evidence file
+  `.rope/issues/<slug>/verdict-<candidateSha>.md`; the path itself is
+  candidate-bound. `prepare` rejects `evidence.verdictFile` whenever present
+  (with a hint that the Verifier must write the canonical handoff directly),
+  never creates, copies, wraps, or rewrites that file, never synthesizes
+  metadata headers, and requires the canonical file to already exist. It
+  reads the existing bytes and the report must carry one unambiguous explicit
   conclusion line in controlled grammar: `VERDICT: PASS` or `VERDICT: FAIL`
   (case, whitespace, full-width colon, markdown emphasis, or optional heading
   variations allowed; optional `--` reason), standalone `PASS` or `FAIL`, or
@@ -123,22 +128,32 @@ consumption contract.
   (advisory)` notice. Empty reports, ambiguous body prose, missing or
   non-formal conclusions, quotes/examples/transcriptions, fenced, quoted,
   bulleted, or indented blocks, and duplicated or conflicting conclusions fail
-  before any write. Headerless raw bytes are copied verbatim after the
-  canonical metadata header; when an existing headerless verdict already sits
-  at the issue verdict path with bytes identical to the original report,
-  `prepare` preserves it and binds it by digest instead of overwriting.
-  Existing metadata lines in the input report that conflict with the new
-  candidate SHA, manifest hash, or verifier handle fail instead of being
-  stripped and rewrapped. `dispatch.json` records `verdictSha256`, the sha256
-  of the final stored verdict bytes; a FAIL verdict cannot pass G1, and binding
-  metadata plus independent seat identity remain required. G1 parses the same
-  conclusion grammar after any metadata header, so body references never count
-  as a conclusion. It never runs delivery, changes the main branch, or rewrites the
-  manifest/criteria. Validation aggregates independently evaluable failures
-  across config, evidence, candidate, manifest, verdict, authorization, and
-  existing-output conflicts; any failure writes no file and prints an
-  actionable `HINT <label>:` line. Existing identical evidence is left
-  unchanged; differing existing evidence is rejected without writing any file.
+  before any write. Any metadata lines already present in the canonical file
+  must agree with this candidate SHA, manifest hash, and verifier handle;
+  explicit conflicts reject instead of rewriting the file. `prepare`
+  preserves the canonical file's raw bytes verbatim, writes existing-format
+  `dispatch.json` with `verdictSha256` computed only from those existing bytes,
+  and writes per-action `approval-<action>.json` when authorized. A FAIL
+  verdict cannot pass G1, and binding metadata plus independent seat identity
+  remain required. G1 parses the same conclusion grammar after any metadata
+  header, so body references never count as a conclusion. `merge`/G1/H1 accept
+  headerless canonical evidence only when `dispatch.json` records a matching
+  `verdictSha256` and dispatch candidate, manifest, and handle facts are valid;
+  legacy headed evidence without a digest remains readable through matching
+  metadata header lines. Provenance limitation: these files are coordinator-
+  side local files; the gate verifies canonical handoff location,
+  candidate/manifest/handle facts, and digest integrity, but it cannot
+  cryptographically authenticate the file author or prevent a deliberate
+  Coordinator from writing that path, and it claims no host attestation.
+  Stronger machine proof requires a separately approved host-attestation or
+  signed-artifact contract. It never runs delivery, changes the main branch,
+  or rewrites the manifest/criteria. Validation aggregates independently
+  evaluable failures across config, evidence, candidate, manifest, verdict,
+  authorization, and existing-output conflicts; any failure writes no file
+  and prints an actionable `HINT <label>:` line. Existing identical evidence
+  is left unchanged; differing existing `dispatch.json` or approval targets
+  are rejected without writing any file and never overwrite a changed
+  canonical verdict.
 - `merge --coordinator <path> --issue <slug> (--candidate <path> |
   --candidate-sha <sha>) [--target-branch <branch>] [--approval <file>]
   [--waive <id> --reason <text>] [--check-only]`: target must equal the
@@ -234,20 +249,27 @@ Coordinator:
 - `seats`: object recorded in `dispatch.json` (for example
   `{ "executor": 1, "verifier": 1 }`).
 - `model`, `segment`: non-empty strings recorded in `dispatch.json`.
-- `verdictFile`: path to the Verifier's original report file. It must contain
-  one unambiguous explicit conclusion line in the same controlled grammar as
-  G1: `VERDICT: PASS`/`VERDICT: FAIL` (with formatting variants and optional
-  `--` reason), standalone `PASS`/`FAIL`, or standalone `验收通过`/`验收失败`/
-  `验收不通过`/`验收未通过`; optionally preceded only by format-only
-  heading/title or blank lines. Quoted text, examples, transcriptions, inline
-  body references, fenced/quoted/bulleted/indented blocks, empty files, and
-  multiple or conflicting conclusions are rejected. Headerless input bytes are
-  copied verbatim after the `Candidate-SHA:`, `Manifest-SHA256:`, and
-  `Verifier-Handle:` metadata lines, except an identical headerless verdict
-  already at the issue verdict path is preserved and bound by digest. If the
-  input report has metadata lines, values conflicting with this candidate SHA,
-  manifest hash, or verifier handle reject the run instead of being stripped
-  and rewrapped.
+- `verdictFile` is not accepted: when present, `prepare` fails with an
+  explicit hint. The independent Verifier writes the canonical handoff report
+  directly to `.rope/issues/<slug>/verdict-<candidateSha>.md` (candidate-bound
+  path); Coordinator/prepare never supplies, copies, wraps, or rewrites
+  verifier evidence. `prepare` requires that file to already exist and never
+  creates it. It validates the report's conclusion with the same controlled
+  grammar as G1: one unambiguous explicit conclusion line `VERDICT:
+  PASS`/`VERDICT: FAIL` (with formatting variants and optional `--` reason),
+  standalone `PASS`/`FAIL`, or standalone `验收通过`/`验收失败`/`验收不通过`/
+  `验收未通过`; optionally preceded only by format-only heading/title or blank
+  lines. Quoted text, examples, transcriptions, inline body references,
+  fenced/quoted/bulleted/indented blocks, empty files, and multiple or
+  conflicting conclusions are rejected. Any metadata lines already present
+  are validated against this candidate SHA, manifest hash, and verifier
+  handle; explicit conflicts reject the run. `prepare` preserves the canonical
+  file's raw bytes verbatim and computes `verdictSha256` only from those
+  existing bytes. Read-only dispatch where the Verifier cannot write that
+  coordinator-side path cannot produce machine-bound local merge evidence;
+  Coordinator reports `blocked` instead of saving on the Verifier's behalf or
+  supplying a report file. Historical headed evidence without a digest remains
+  readable through metadata header consistency rules.
 - `authorization` (optional): explicit user consent. When present it requires
   non-empty `actions` (unique subset of `merge`, `push`, `publish`),
   `approvedBy`, `quote`, and strict ISO `approvedAt`; optional `expiresAt`
@@ -258,7 +280,8 @@ Coordinator:
 
 All inputs and output bytes are validated before any write. Existing target
 files with identical bytes stay unchanged (idempotent rerun); a differing
-existing target rejects the run before writing any file.
+existing `dispatch.json` or approval target rejects the run before writing any
+file. `prepare` never overwrites a changed canonical verdict file.
 
 ```json
 {
@@ -266,7 +289,6 @@ existing target rejects the run before writing any file.
   "seats": { "executor": 1, "verifier": 1 },
   "model": "provider/model",
   "segment": "slice-1",
-  "verdictFile": "/abs/path/verifier-report.md",
   "authorization": {
     "actions": ["merge"],
     "approvedBy": "user:alice",

@@ -6,8 +6,9 @@ Canonical contract:
 That reference ships with the `rope-init` skill and defines `.rope/config.json`
 fields, init detection preview (including CI entrypoint provenance without
 execution), installed project scripts, main-branch delivery (including
-delivery-gate aggregated failures, repair hints, digest-bound prepared
-verdicts, precondition-safe skipped checks, and advisory-only report
+delivery-gate aggregated failures, repair hints, canonical Verifier handoff
+binding with digest integrity (not author authentication), precondition-safe
+skipped checks, and advisory-only report
 formatting), shared read-only dispatch, and the worktree `AGENTS.override.md`
 generation contract. Update the canonical file first; this spec stays a
 pointer.

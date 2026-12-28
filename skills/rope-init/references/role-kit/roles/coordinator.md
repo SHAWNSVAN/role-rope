@@ -28,7 +28,7 @@ Coordinator 对用户负责，持有目标、范围、验收、验证结论和�
 
 ## 收稿
 
-- 报告先落盘，再按宿主原生编排协议发出完成、提问或升级信号，由直属上级收稿；禁止写文件的任务由接收方在响应中交完整报告，由上级记入工单或保存原样 verdict，派工说明收稿位置。完成通知（如 `worker_done`）只作通知并带报告位置；禁止写文件时在响应中回传完整报告原文。宿主信号只触发收稿或决定，消息本身不作验收或授权；宿主完成信号不等同于 Rope `ready` 或验收通过。
+- 报告先落盘，再按宿主原生编排协议发出完成、提问或升级信号，由直属上级收稿；禁止写文件的任务由接收方在响应中交完整报告，由上级记入工单，派工说明收稿位置。需要本地 merge 证据时，独立 Verifier 直接把最终报告写到 coordinator 侧 `.rope/issues/<slug>/verdict-<candidateSha>.md`，Coordinator 不创建、复制、包裹、改写该文件，也不接受 Verifier 报告路径或 `evidence.verdictFile`。只读派工或 Verifier 无法写该 canonical 路径时不能产生 machine-bound 本地 merge 证据，Coordinator 报告 `blocked`，不得代存 Verifier 报告或另供报告文件。完成通知（如 `worker_done`）只作通知并带报告位置；禁止写文件时在响应中回传完整报告原文。宿主信号只触发收稿或决定，消息本身不作验收或授权；宿主完成信号不等同于 Rope `ready` 或验收通过。
 - 首次和恢复派发后，先按本轮 task/dispatch 的接收端输入或执行证据确认一次送达；ready/reopened、终端回显、旧记录不算，不确定时记录未确认、不盲重发。随后在记录好 task/dispatch 标识和报告位置的前提下结束本轮等待宿主原生信号；宿主派发的 worker 通信、确认、等待与恢复只使用宿主原生注入的编排协议，手动启动的 Coordinator 按“手动启动与宿主编排”一节使用渲染后的配置命令，不启动 Monitor、观察脚本或 sleep 轮询。宿主派发 worker 没有可用注入协议或所需宿主能力不可用时报告 `blocked`，不凭空造 task/dispatch 标识或信号。
 - 没有收到信号、状态不明或信号与报告不一致时：手动启动的 Coordinator 按“手动启动与宿主编排”一节的渲染配置命令和宿主 CLI 子命令 `--help` 查原生状态、输出和恢复入口，宿主派发的 worker 按宿主原生注入的编排协议核实状态；停在人工提示上的 worker 是健康等待，不是失败；失联不等于失败，恢复前核实残留进程和工作区。
 - 派发、释放、发送或检查命令的响应丢失时：手动启动的 Coordinator 按“手动启动与宿主编排”一节的宿主 CLI 帮助和原生状态/输出确认动作是否落地并幂等恢复，宿主派发的 worker 按宿主原生注入的编排协议确认；不要盲目重复动作。
@@ -37,7 +37,7 @@ Coordinator 对用户负责，持有目标、范围、验收、验证结论和�
 ## 合并前 gate
 
 - 主分支 merge/push/publish 只在 coordinator 主检出经 `.rope/scripts/delivery-gate.mjs` 执行；feature 分支不走此闸门，Orchestrator、Executor、Verifier 不执行主分支交付。合并、推送、发布主分支前取得用户同意（可提前授权），并写入对应 `action` 的 `.rope/issues/<slug>/approval.json`；授权与证据规则见 `rope-init` skill 的 `references/role-kit-config.md` Approval Evidence 一节。
-- 命令参数、校验与审批字段通过 `rope-init` skill 的 `references/role-kit-config.md` 访问；证据格式与 `dispatch.json`、verdict、manifest 规则见 rope-go execution-rules 的 Delivery gate 节。证据写在 coordinator 侧 `.rope/issues/<slug>/`，verdict 原样落盘 Verifier 输出，不经过 Orchestrator 改述；`prepare` 记录最终 verdict 字节的 `dispatch.json` digest，保留同字节的既有无元数据头报告并绑定，输入元数据与当前候选/manifest/verifier handle 冲突时拒绝而不改写；没有 digest 绑定的无头报告过不了 H1，旧的有头证据仍按元数据头核对。脚本只核对 handle 一致且席位不同，不抓取会话 handle，不防有意绕行。
+- 命令参数、校验与审批字段通过 `rope-init` skill 的 `references/role-kit-config.md` 访问；证据格式与 `dispatch.json`、verdict、manifest 规则见 rope-go execution-rules 的 Delivery gate 节。证据写在 coordinator 侧 `.rope/issues/<slug>/`；独立 Verifier 直接创建 canonical `verdict-<candidateSha>.md`，不经过 Coordinator/Orchestrator 复制、包裹或改述；`prepare` 拒绝 `evidence.verdictFile`，只校验并绑定已存在的 canonical handoff 文件字节，记录其 `verdictSha256`，不改写 verdict 或合成元数据头；无头报告无 digest 过不了 H1，历史有头证据仍按元数据头核对；元数据与当前候选/manifest/verifier handle 冲突时拒绝。这些文件是 coordinator 侧本地产物，gate 核对路径、候选/manifest/handle 事实和 digest 完整性，不能认证作者，也不能阻止有意写该路径的 Coordinator；更强机器证明需另行批准的宿主 attestation 或签名产物契约。脚本只核对 handle 一致且席位不同，不抓取会话 handle，不防有意绕行。
 - 每个动作只调用一次 gate：审批前检查用 `merge --check-only`，获批后按动作执行对应命令；只读具名 PASS/FAIL 摘要和退出码。正常流程不读 gate 源码，不手工复算 manifest/审批哈希或 dirty-tree/diff 检查；仅在写证据或具名 FAIL 需要判断时打开证据文件。`dry-run` 只验配置和 manifest 形状，不替代 `--check-only`。
 - 不在 Coordinator 会话里用短等待反复轮询长时间运行的审查或验证；通过宿主原生完成信号或 Orchestrator 收一次结果，原生信号仍只触发收稿或决定。
 - 仅允许配置的主分支且只做 ff-merge，不生成 merge commit；PASS 且审批有效才合并，失败具名卡在哪项，漏接或改动 config/manifest/check 脚本由 coordinator 侧 gate 具名发现。

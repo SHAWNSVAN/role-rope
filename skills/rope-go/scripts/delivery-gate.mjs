@@ -1018,7 +1018,7 @@ async function evaluate(opts, options = {}) {
         "G1",
         [`missing ${verdictName}`],
         [
-          "record the independent Verifier report for this exact candidate at the coordinator-side verdict path via prepare; never infer acceptance from prose",
+          "have the independent Verifier write the final report directly to .rope/issues/<slug>/verdict-<candidateSha>.md; never infer acceptance from prose",
         ],
       );
     } else {
@@ -1435,7 +1435,7 @@ async function evaluate(opts, options = {}) {
           if (!digestPresent) {
             reasons.push("verdict file is headerless and dispatch.json has no verdictSha256 digest binding its bytes");
             hints.push(
-              "bind a headerless report through prepare with dispatch.json verdictSha256, or record the canonical metadata header",
+              "have the independent Verifier write the canonical handoff report, then run prepare to bind its bytes via dispatch.json verdictSha256",
             );
           } else if (digestValid && reasons.length === 0) {
             successReason = `headerless verdict bytes match dispatch verdictSha256 for verifier handle ${verifier}`;
@@ -1777,16 +1777,6 @@ function parseVerdictHeader(text) {
   };
 }
 
-function verdictBodyText(text, header) {
-  let offset = 0;
-  for (let index = 0; index < header.bodyStartLine; index += 1) {
-    const newline = text.indexOf("\n", offset);
-    if (newline === -1) return "";
-    offset = newline + 1;
-  }
-  return text.slice(offset);
-}
-
 function parseVerdictDocument(text) {
   const header = parseVerdictHeader(text);
   const outcome = parseVerdictReport(header.bodyLines);
@@ -1824,8 +1814,13 @@ function validatePrepareEvidence(value) {
   if (!isObject(value.seats)) return { ok: false, error: "evidence.seats must be an object" };
   if (!isNonEmptyString(value.model)) return { ok: false, error: "evidence.model must be a non-empty string" };
   if (!isNonEmptyString(value.segment)) return { ok: false, error: "evidence.segment must be a non-empty string" };
-  if (!isNonEmptyString(value.verdictFile)) {
-    return { ok: false, error: "evidence.verdictFile must be a non-empty path string" };
+  if (value.verdictFile !== undefined) {
+    return {
+      ok: false,
+      error:
+        "evidence.verdictFile is not accepted: prepare does not accept coordinator-supplied report paths; the independent Verifier must write the canonical handoff file directly at .rope/issues/<slug>/verdict-<candidateSha>.md",
+      hint: "have the independent Verifier write .rope/issues/<slug>/verdict-<candidateSha>.md directly, then re-run prepare with evidence that omits verdictFile",
+    };
   }
 
   let authorization = null;
@@ -1904,7 +1899,6 @@ function validatePrepareEvidence(value) {
       seats: value.seats,
       model: value.model,
       segment: value.segment,
-      verdictFile: value.verdictFile,
       authorization,
     },
   };
@@ -1936,7 +1930,8 @@ function runPrepare(opts, getConfig) {
       addFailure(
         "EVIDENCE",
         validatedEvidence.error,
-        "fix evidence fields: distinct verifier handle, seats object, model, segment, verdictFile, and real authorization scope",
+        validatedEvidence.hint ??
+          "fix evidence fields: distinct verifier handle, seats object, model, segment, and real authorization scope (never verdictFile)",
       );
     } else {
       evidence = validatedEvidence.evidence;
@@ -2014,14 +2009,14 @@ function runPrepare(opts, getConfig) {
   let verdictNotices = [];
   let verdictOk = false;
   let verdictDoc = null;
-  let verdictBodyBytes = null;
-  if (evidence) {
-    verdictSource = readBuffer(resolve(evidence.verdictFile));
+  if (evidence && candidateSha) {
+    const canonicalVerdictPath = join(issueDir, `verdict-${candidateSha}.md`);
+    verdictSource = readBuffer(canonicalVerdictPath);
     if (verdictSource === null) {
       addFailure(
         "VERDICT",
-        `missing verifier report ${evidence.verdictFile}`,
-        "point evidence.verdictFile at the Verifier's original report file",
+        `missing canonical verifier handoff .rope/issues/${slug}/verdict-${candidateSha}.md`,
+        "have the independent Verifier write the final report directly to the canonical handoff path; prepare never creates, copies, or rewrites the verdict file",
       );
     } else {
       const verdictText = verdictSource.toString("utf8");
@@ -2055,7 +2050,7 @@ function runPrepare(opts, getConfig) {
         addFailure(
           "VERDICT",
           uniqueJoin(conflicts),
-          "use the original headerless verifier report or regenerate evidence for this exact candidate, manifest, and verifier handle",
+          "keep the independent Verifier handoff metadata consistent with this exact candidate, manifest, and verifier handle; prepare never rewrites the verdict file",
         );
       }
       if (!verdictDoc.outcome.ok) {
@@ -2066,11 +2061,6 @@ function runPrepare(opts, getConfig) {
         );
       } else if (conflicts.length === 0) {
         verdictOk = true;
-      }
-      if (verdictDoc.header.hasHeader) {
-        verdictBodyBytes = Buffer.from(verdictBodyText(verdictText, verdictDoc.header), "utf8");
-      } else {
-        verdictBodyBytes = verdictSource;
       }
     }
   }
@@ -2133,24 +2123,7 @@ function runPrepare(opts, getConfig) {
 
   const outputs = [];
   if (evidence && candidateSha && manifestSha !== null && validatedManifest && verdictOk && verdictSource) {
-    const verdictPath = join(issueDir, `verdict-${candidateSha}.md`);
-    const existingVerdict = existsSync(verdictPath) ? readBuffer(verdictPath) : null;
-    let verdictOutputBytes;
-    if (
-      verdictDoc &&
-      !verdictDoc.header.hasHeader &&
-      existingVerdict !== null &&
-      existingVerdict.equals(verdictSource)
-    ) {
-      verdictOutputBytes = verdictSource;
-    } else {
-      const verdictHeader = Buffer.from(
-        `Candidate-SHA: ${candidateSha}\nManifest-SHA256: ${manifestSha}\nVerifier-Handle: ${evidence.handles.verifier}\n`,
-        "utf8",
-      );
-      verdictOutputBytes = Buffer.concat([verdictHeader, verdictBodyBytes ?? verdictSource]);
-    }
-    const verdictDigest = sha256(verdictOutputBytes);
+    const verdictDigest = sha256(verdictSource);
     outputs.push({
       path: join(issueDir, "dispatch.json"),
       bytes: Buffer.from(
@@ -2170,10 +2143,6 @@ function runPrepare(opts, getConfig) {
         ) + "\n",
         "utf8",
       ),
-    });
-    outputs.push({
-      path: verdictPath,
-      bytes: verdictOutputBytes,
     });
     if (evidence.authorization && approvalsValid) {
       outputs.push(...approvalOutputs);

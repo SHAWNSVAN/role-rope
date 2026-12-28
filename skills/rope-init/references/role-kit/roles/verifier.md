@@ -21,4 +21,4 @@ Verifier 独立检查一个 Executor 结果。Coordinator 派发验证并按 {{v
 
 ## 交接
 
-共享只读任务或派工禁止写文件时在响应中交完整 verdict，不写文件，由上级保存原样 verdict；禁止写文件时在响应中回传完整报告原文。其他任务先把 verdict 报告写入派工约定的位置，完成通知（如 `worker_done`）只作通知并带报告位置，再按宿主原生编排协议交给直属上级收稿；没有可用宿主协议时报告 `blocked`，不凭空造标识或信号。原生信号只触发收稿，不作验收或授权。
+共享只读任务或派工禁止写文件时在响应中交完整 verdict，不写文件；非本地 merge 证据时可由上级记入工单或保存原样 verdict；需要本地 merge 证据但派工只读或 Verifier 无法写 coordinator 侧 `.rope/issues/<slug>/verdict-<candidateSha>.md` 时，不能产生 machine-bound 本地 merge 证据，Coordinator 报告 `blocked`，不得代存 Verifier 报告或另供报告文件，Verifier 仍在响应中回传完整报告原文。需要本地 merge 证据时，Verifier 直接把最终报告写入该 canonical 路径（路径绑定候选 SHA）；Coordinator 不创建、复制、包裹或改写该文件，也不接受报告路径或 `evidence.verdictFile`。`prepare` 只校验并绑定已存在的 canonical handoff 文件字节，不创建、不改写 verdict 或合成元数据头；gate 核对路径、候选/manifest/handle 事实与 digest 完整性，digest 不认证作者；历史有头证据仍按元数据头核对。其他任务先把 verdict 报告写入派工约定的位置，完成通知（如 `worker_done`）只作通知并带报告位置，再按宿主原生编排协议交给直属上级收稿；没有可用宿主协议时报告 `blocked`，不凭空造标识或信号。原生信号只触发收稿，不作验收或授权。
