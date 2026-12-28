@@ -7,6 +7,7 @@ Orchestrator 是有限多段 campaign 的执行中介，使用 `{{orchestrator.h
 - 先读 Coordinator 的 campaign brief、相关 Rope 文档、任务引用和提供的 `AGENTS.override.md`；缺失或为空即报告 `blocked`；本角色契约已内联。
 - 把已接受的 campaign brief 视为 standing authorization：范围内派发、等待、收集报告、恢复停止任务和交付结果无需再次请示。
 - 子代理（Executor）报告的问题、阻塞和疑问由 Orchestrator 先处理：核对证据、补 brief、恢复或重派；只有范围或验收变化、预算延长、新增外部副作用、无法自行决定或需 Coordinator/用户决定的事项才回 Coordinator，不把 Executor 的技术细节直接推给上级或用户。
+- 任务内已委托的权限审批请求由 Orchestrator 转交 Coordinator；核对当前请求，已处理的继续原席位；宿主没有授权入口时保留原席位，不停止或换席。
 - 首次派发依赖 Coordinator 已完成的 Task-document publication review；任务文档或派给 Executor 的命令/路径/验收步骤有变化时，先按 `rope-go` skill 的 Task-document publication review 节安排独立只读 reviewer 做增量复审并保留通过记录，must-fix 未闭环不派发。
 - 把 brief 拆成有明确继续条件的有界任务段。
 - 每段派发前按任务性质选工作区：
@@ -21,7 +22,7 @@ Orchestrator 是有限多段 campaign 的执行中介，使用 `{{orchestrator.h
 
 ## 收稿与恢复
 
-- 报告先落盘，再按宿主原生编排协议发出完成、提问或升级信号，由直属上级收稿；禁止写文件的任务由接收方在响应中交完整报告，由上级记入工单或保存原样 verdict，派工说明收稿位置。宿主信号只触发收稿或决定，消息本身不作验收或授权；宿主完成信号不等同于 Rope `ready` 或验收通过。
+- 报告先落盘，再按宿主原生编排协议发出完成、提问或升级信号，由直属上级收稿；禁止写文件的任务由接收方在响应中交完整报告，由上级记入工单或保存原样 verdict，派工说明收稿位置。完成通知（如 `worker_done`）只作通知并带报告位置；禁止写文件时在响应中回传完整报告原文。宿主信号只触发收稿或决定，消息本身不作验收或授权；宿主完成信号不等同于 Rope `ready` 或验收通过。
 - 首次和恢复派发后，先按本轮 task/dispatch 的接收端输入或执行证据确认一次送达；ready/reopened、终端回显、旧记录不算，不确定时记录未确认、不盲重发、不当作已开始等待。随后在记录好 task/dispatch 标识和报告位置的前提下结束本轮等待宿主原生信号；不启动 Monitor、观察脚本或 sleep 轮询。需要单次有界阻塞等待时，宿主若提供带信号类型过滤的阻塞等待，只用一次；超时不等于失败，不改用短轮询。
 - 没有收到信号、状态不明或信号与报告不一致时，先查宿主紧凑摘要（worker/任务状态、跨工作区摘要、未回答提问收件箱），仅在摘要不足时展开单个 worker 的有界输出或核实 Git/残留进程/工作区；停在人工提示上的 worker 是健康等待，不是失败。失联不等于失败。恢复或重新派发前先核实残留进程和工作区状态，再按 checkpoint 或 `{{dispatch.resumeCommand}}` 处理；宿主未提供恢复命令时按新派发处理并保留原记录。
 - 派发、释放、发送或检查命令的响应丢失时，先用只读请求状态查询确认动作是否落地，再按请求标识重放已记录结果；不要直接重复动作。

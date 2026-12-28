@@ -269,6 +269,7 @@ function parseArgs(argv) {
     "--candidate-sha",
     "--target-branch",
     "--approval",
+    "--evidence",
     "--reason",
     "--waive",
   ]);
@@ -302,6 +303,9 @@ function parseArgs(argv) {
         break;
       case "--approval":
         opts.approval = value;
+        break;
+      case "--evidence":
+        opts.evidence = value;
         break;
       case "--waive": {
         const id = value.trim().toUpperCase();
@@ -620,9 +624,11 @@ async function evaluate(opts, options = {}) {
     if (verdictText === null) {
       add("G1", false, `missing ${verdictName}`);
     } else {
-      const lines = verdictText.split(/\r?\n/);
-      if (!lines.some((line) => line.trim() === "VERDICT: PASS")) {
-        add("G1", false, `${verdictName} has no raw VERDICT: PASS line`);
+      const outcome = parseVerdictReport(extractVerdictReportLines(verdictText));
+      if (!outcome.ok) {
+        add("G1", false, `${verdictName}: ${outcome.error}`);
+      } else if (outcome.verdict !== "PASS") {
+        add("G1", false, `${verdictName} has VERDICT: ${outcome.verdict}`);
       } else {
         add("G1", true, `verdict ${verdictName} has VERDICT: PASS`);
       }
@@ -865,7 +871,10 @@ function validateApproval(opts, expected) {
   if (!opts.approval) return { ok: false, error: "missing required argument --approval <file>" };
   const loaded = loadJson(resolve(opts.approval), "approval file");
   if (!loaded.ok) return loaded;
-  const approval = loaded.value;
+  return validateApprovalValue(loaded.value, expected);
+}
+
+function validateApprovalValue(approval, expected) {
   if (!isObject(approval)) return { ok: false, error: "approval must be a JSON object" };
   for (const field of ["action", "sha", "approvedBy", "quote", "approvedAt"]) {
     if (!isNonEmptyString(approval[field])) {
@@ -923,6 +932,316 @@ function validateApproval(opts, expected) {
       approvedAt,
     },
   };
+}
+
+const VERDICT_METADATA_KEYS = new Set(["Candidate-SHA", "Manifest-SHA256", "Verifier-Handle"]);
+
+function verdictLineValue(line, exact) {
+  const value = exact ? line : line.trim();
+  if (value === "VERDICT: PASS") return "PASS";
+  if (value === "VERDICT: FAIL") return "FAIL";
+  return null;
+}
+
+function parseVerdictReport(lines, exactFirstLine = false) {
+  if (lines.length === 0) return { ok: false, error: "missing verdict line" };
+  const verdict = verdictLineValue(lines[0], exactFirstLine);
+  if (!verdict) {
+    return {
+      ok: false,
+      error: `first verdict line must be exactly "VERDICT: PASS" or "VERDICT: FAIL": ${JSON.stringify(lines[0])}`,
+    };
+  }
+  for (let index = 1; index < lines.length; index += 1) {
+    if (lines[index].trim() === "") break;
+    const additional = verdictLineValue(lines[index], false);
+    if (!additional) break;
+    if (additional !== verdict) {
+      return { ok: false, error: `conflicting verdict lines: VERDICT: ${verdict} and VERDICT: ${additional}` };
+    }
+    return { ok: false, error: `multiple verdict lines: VERDICT: ${additional}` };
+  }
+  return { ok: true, verdict };
+}
+
+function extractVerdictReportLines(text) {
+  const lines = text.split(/\r?\n/);
+  let index = 0;
+  while (index < lines.length) {
+    const match = /^([A-Za-z0-9-]+):/.exec(lines[index]);
+    if (!match || !VERDICT_METADATA_KEYS.has(match[1])) break;
+    index += 1;
+  }
+  return lines.slice(index);
+}
+
+function validateVerdictFirstLine(buffer) {
+  const outcome = parseVerdictReport(buffer.toString("utf8").split(/\r?\n/), true);
+  return outcome.ok ? null : outcome.error;
+}
+
+function validatePrepareEvidence(value) {
+  if (!isObject(value)) return { ok: false, error: "evidence must be a JSON object" };
+  if (!isObject(value.handles)) return { ok: false, error: "evidence.handles must be an object" };
+  const handles = {};
+  for (const role of ["executor", "verifier"]) {
+    if (!isNonEmptyString(value.handles[role])) {
+      return { ok: false, error: `evidence.handles.${role} must be a non-empty string` };
+    }
+    handles[role] = value.handles[role].trim();
+  }
+  if (value.handles.orchestrator !== undefined && value.handles.orchestrator !== null) {
+    if (!isNonEmptyString(value.handles.orchestrator)) {
+      return { ok: false, error: "evidence.handles.orchestrator must be a non-empty string when present" };
+    }
+    handles.orchestrator = value.handles.orchestrator.trim();
+  } else {
+    handles.orchestrator = null;
+  }
+  if (handles.verifier === handles.executor) {
+    return { ok: false, error: "evidence.handles.verifier must differ from evidence.handles.executor" };
+  }
+  if (handles.orchestrator !== null && handles.verifier === handles.orchestrator) {
+    return { ok: false, error: "evidence.handles.verifier must differ from evidence.handles.orchestrator" };
+  }
+  if (!isObject(value.seats)) return { ok: false, error: "evidence.seats must be an object" };
+  if (!isNonEmptyString(value.model)) return { ok: false, error: "evidence.model must be a non-empty string" };
+  if (!isNonEmptyString(value.segment)) return { ok: false, error: "evidence.segment must be a non-empty string" };
+  if (!isNonEmptyString(value.verdictFile)) {
+    return { ok: false, error: "evidence.verdictFile must be a non-empty path string" };
+  }
+
+  let authorization = null;
+  if (value.authorization !== undefined && value.authorization !== null) {
+    const raw = value.authorization;
+    if (!isObject(raw)) return { ok: false, error: "evidence.authorization must be an object" };
+    if (!Array.isArray(raw.actions) || raw.actions.length === 0) {
+      return { ok: false, error: "evidence.authorization.actions must be a non-empty array" };
+    }
+    const actions = [];
+    for (const action of raw.actions) {
+      if (typeof action !== "string" || !ACTIONS.includes(action)) {
+        return { ok: false, error: `unknown authorization action: ${String(action)}` };
+      }
+      if (actions.includes(action)) {
+        return { ok: false, error: `duplicate authorization action: ${action}` };
+      }
+      actions.push(action);
+    }
+    for (const field of ["approvedBy", "quote", "approvedAt"]) {
+      if (!isNonEmptyString(raw[field])) {
+        return { ok: false, error: `evidence.authorization.${field} must be a non-empty string` };
+      }
+    }
+    const approvedAt = raw.approvedAt.trim();
+    if (parseIsoTime(approvedAt) === null) {
+      return { ok: false, error: `evidence.authorization.approvedAt must be a valid ISO time: ${raw.approvedAt}` };
+    }
+    let expiresAt;
+    if (raw.expiresAt !== undefined) {
+      if (!isNonEmptyString(raw.expiresAt)) {
+        return { ok: false, error: "evidence.authorization.expiresAt must be a valid ISO time" };
+      }
+      expiresAt = raw.expiresAt.trim();
+      if (parseIsoTime(expiresAt) === null) {
+        return { ok: false, error: `evidence.authorization.expiresAt must be a valid ISO time: ${raw.expiresAt}` };
+      }
+    }
+    let version;
+    let tag;
+    if (raw.version !== undefined) {
+      if (!isNonEmptyString(raw.version)) {
+        return { ok: false, error: "evidence.authorization.version must be a non-empty string" };
+      }
+      version = raw.version.trim();
+    }
+    if (raw.tag !== undefined) {
+      if (!isNonEmptyString(raw.tag)) {
+        return { ok: false, error: "evidence.authorization.tag must be a non-empty string" };
+      }
+      tag = raw.tag.trim();
+    }
+    if (actions.includes("publish") && (!version || !tag)) {
+      return { ok: false, error: "evidence.authorization for publish requires non-empty version and tag" };
+    }
+    authorization = {
+      actions,
+      approvedBy: raw.approvedBy.trim(),
+      quote: raw.quote.trim(),
+      approvedAt,
+      ...(expiresAt !== undefined ? { expiresAt } : {}),
+      ...(version !== undefined ? { version } : {}),
+      ...(tag !== undefined ? { tag } : {}),
+    };
+  }
+  return {
+    ok: true,
+    evidence: {
+      handles,
+      seats: value.seats,
+      model: value.model,
+      segment: value.segment,
+      verdictFile: value.verdictFile,
+      authorization,
+    },
+  };
+}
+
+function runPrepare(opts) {
+  const coordinator = resolveRepo(opts);
+  const slug = requireOpt(opts, "issue");
+  const candidateArg = requireOpt(opts, "candidateSha");
+  const evidencePathArg = requireOpt(opts, "evidence");
+  const config = loadConfig(coordinator);
+  if (!config.ok) {
+    console.log(`FAIL CONFIG: ${config.error}`);
+    return 1;
+  }
+  const loadedEvidence = loadJson(resolve(evidencePathArg), "evidence file");
+  if (!loadedEvidence.ok) {
+    console.log(`FAIL EVIDENCE: ${loadedEvidence.error}`);
+    return 1;
+  }
+  const validatedEvidence = validatePrepareEvidence(loadedEvidence.value);
+  if (!validatedEvidence.ok) {
+    console.log(`FAIL EVIDENCE: ${validatedEvidence.error}`);
+    return 1;
+  }
+  const evidence = validatedEvidence.evidence;
+  const candidate = resolveCandidateContext({ candidateSha: candidateArg }, coordinator);
+  if (!candidate.ok) {
+    console.log(`FAIL CANDIDATE: ${candidate.error}`);
+    return 1;
+  }
+  const candidateSha = candidate.candidateSha;
+  const issueDir = join(coordinator, ".rope", "issues", slug);
+  const manifestPath = join(issueDir, "manifest.json");
+  const manifestBytes = readBuffer(manifestPath);
+  if (manifestBytes === null) {
+    console.log("FAIL MANIFEST: missing manifest.json");
+    return 1;
+  }
+  const loadedManifest = loadJson(manifestPath, "manifest.json");
+  if (!loadedManifest.ok) {
+    console.log(`FAIL MANIFEST: ${loadedManifest.error}`);
+    return 1;
+  }
+  const validatedManifest = validateManifest(loadedManifest.value, slug);
+  if (!validatedManifest.ok) {
+    console.log(`FAIL MANIFEST: ${validatedManifest.error}`);
+    return 1;
+  }
+  for (const criterion of validatedManifest.manifest.criteria) {
+    const blobResult = git(["rev-parse", `${candidateSha}:${criterion.path}`], coordinator);
+    if (blobResult.status !== 0 || !HEX_OBJECT.test(blobResult.stdout)) {
+      console.log(`FAIL MANIFEST: criteria path missing in candidate ${candidateSha}: ${criterion.path}`);
+      return 1;
+    }
+    const actual = blobResult.stdout.toLowerCase();
+    if (actual !== criterion.blob) {
+      console.log(
+        `FAIL MANIFEST: criteria blob mismatch for ${criterion.path}: expected ${criterion.blob} actual ${actual}`,
+      );
+      return 1;
+    }
+  }
+  const manifestSha = sha256(manifestBytes);
+  const verdictSource = readBuffer(resolve(evidence.verdictFile));
+  if (verdictSource === null) {
+    console.log(`FAIL VERDICT: missing verifier report ${evidence.verdictFile}`);
+    return 1;
+  }
+  const firstLineFailure = validateVerdictFirstLine(verdictSource);
+  if (firstLineFailure) {
+    console.log(`FAIL VERDICT: ${firstLineFailure}`);
+    return 1;
+  }
+
+  const outputs = [];
+  outputs.push({
+    path: join(issueDir, "dispatch.json"),
+    bytes: Buffer.from(
+      JSON.stringify(
+        {
+          issue: slug,
+          candidateSha,
+          manifestSha256: manifestSha,
+          handles: evidence.handles,
+          model: evidence.model,
+          seats: evidence.seats,
+          segment: evidence.segment,
+        },
+        null,
+        2,
+      ) + "\n",
+      "utf8",
+    ),
+  });
+  const verdictHeader = Buffer.from(
+    `Candidate-SHA: ${candidateSha}\nManifest-SHA256: ${manifestSha}\nVerifier-Handle: ${evidence.handles.verifier}\n`,
+    "utf8",
+  );
+  outputs.push({
+    path: join(issueDir, `verdict-${candidateSha}.md`),
+    bytes: Buffer.concat([verdictHeader, verdictSource]),
+  });
+  if (evidence.authorization) {
+    for (const action of evidence.authorization.actions) {
+      const approval = {
+        action,
+        sha: candidateSha,
+        approvedBy: evidence.authorization.approvedBy,
+        quote: evidence.authorization.quote,
+        approvedAt: evidence.authorization.approvedAt,
+        targetBranch: config.config.delivery.mainBranch,
+      };
+      if (evidence.authorization.expiresAt !== undefined) approval.expiresAt = evidence.authorization.expiresAt;
+      if (action === "publish") {
+        approval.version = evidence.authorization.version;
+        approval.tag = evidence.authorization.tag;
+      }
+      const validatedApproval = validateApprovalValue(approval, {
+        action,
+        sha: candidateSha,
+        mainBranch: config.config.delivery.mainBranch,
+      });
+      if (!validatedApproval.ok) {
+        console.log(`FAIL APPROVAL: ${validatedApproval.error}`);
+        return 1;
+      }
+      outputs.push({
+        path: join(issueDir, `approval-${action}.json`),
+        bytes: Buffer.from(JSON.stringify(approval, null, 2) + "\n", "utf8"),
+      });
+    }
+  }
+
+  const pending = [];
+  for (const output of outputs) {
+    if (!existsSync(output.path)) {
+      pending.push(output);
+      continue;
+    }
+    const existing = readBuffer(output.path);
+    if (existing === null) {
+      console.log(`FAIL PREPARE: cannot read existing evidence file ${output.path}`);
+      return 1;
+    }
+    if (!existing.equals(output.bytes)) {
+      console.log(`FAIL PREPARE: refusing to overwrite existing evidence with different content: ${output.path}`);
+      return 1;
+    }
+  }
+  try {
+    mkdirSync(issueDir, { recursive: true });
+    for (const output of pending) writeFileSync(output.path, output.bytes);
+  } catch (error) {
+    console.log(`FAIL PREPARE: cannot write evidence: ${error.message}`);
+    return 1;
+  }
+  const written = outputs.map((output) => output.path.slice(issueDir.length + 1));
+  console.log(`PASS PREPARE: ${candidateSha} ${written.join(", ")}`);
+  return 0;
 }
 
 function validateMainCheckout(repo, mainBranch) {
@@ -1136,6 +1455,7 @@ async function main() {
   }
   try {
     if (opts.command === "dry-run") return runDryRun(opts);
+    if (opts.command === "prepare") return runPrepare(opts);
     if (opts.command === "merge") return await runMerge(opts);
     if (opts.command === "push") return runPush(opts);
     if (opts.command === "publish") return runPublish(opts);

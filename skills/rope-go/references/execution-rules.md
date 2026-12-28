@@ -149,6 +149,11 @@ partial verdict reuse remains unadopted.
 - `dry-run --repo <path>` validates `.rope/config.json` (and the issue
   manifest when present) without git or checks. Failure means malformed
   config/manifest, not branch behavior.
+- `prepare --coordinator <path> --issue <slug> --candidate-sha <sha>
+  --evidence <json>` resolves the candidate commit, validates the frozen
+  manifest criteria blobs, and writes existing-format dispatch, verbatim
+  verdict, and per-action approval evidence without delivering. Input/output
+  contract and a compact example are in the role-kit config reference.
 - `merge` accepts `--candidate <path>` or `--candidate-sha <sha>` (at least
   one; both require the worktree HEAD to match), only the configured main branch
   (`delivery.mainBranch`, default `main`) as target, and `--approval <file>`
@@ -192,8 +197,12 @@ partial verdict reuse remains unadopted.
   orchestrator handles.
 - `verdict-<candidateSha>.md` is named after the candidate SHA and opens with
   `Candidate-SHA:`, `Manifest-SHA256:`, and `Verifier-Handle:` lines, followed
-  by the verifier's raw output verbatim, including its own `VERDICT: PASS` or
-  `VERDICT: FAIL` line (PASS must be a standalone line). The gate compares the
+  by the verifier's raw output verbatim. That raw output opens with an
+  exclusive first line `VERDICT: PASS` or `VERDICT: FAIL` and puts its reason
+  on the next line; G1 reads only that first raw line after the metadata
+  header, so body references are not conclusions and an invalid, duplicated,
+  or conflicting leading verdict line fails G1, and a recorded FAIL verdict
+  never passes. The gate compares the
   verdict's `Manifest-SHA256` and `Verifier-Handle` against the dispatch
   anchor; a verdict-reported manifest hash is never trusted as authority.
 - `--waive <check-id> --reason <text>` records the waiver in `waivers.json`;

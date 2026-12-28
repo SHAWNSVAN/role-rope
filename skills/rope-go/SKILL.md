@@ -72,11 +72,13 @@ an Orchestrator instead of polling from the Coordinator session.
   HEAD = approval `sha`, and matching approval action; `publish` also
   checks version/tag and config `check` against `delivery.versionCommand` and
   runs `delivery.publishCommand` only on all-pass.
-- Evidence (`manifest.json`, `dispatch.json`, `approval.json`,
-  `verdict-<candidateSha>.md`, waivers) lives on the coordinator side under
-  `.rope/issues/<slug>/`. File formats and write ownership are in
-  `references/execution-rules.md` Delivery gate; the script checks only
-  consistency and distinct seats, not handle authenticity.
+- Evidence (`manifest.json`, `dispatch.json`, `approval.json` or per-action
+  `approval-<action>.json`, `verdict-<candidateSha>.md`, waivers) lives on the
+  coordinator side under `.rope/issues/<slug>/`; `prepare` can generate the
+  existing-format evidence from explicit coordinator JSON. File formats and
+  write ownership are in `references/execution-rules.md` Delivery gate and the
+  role-kit config reference; the script checks only consistency and distinct
+  seats, not handle authenticity.
 
 ## Native worker collection
 

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -1361,5 +1361,447 @@ test("publish requires main branch, approval, version/tag binding, check, and pu
     } finally {
       fixture.cleanup();
     }
+  }
+});
+
+function makePrepareFixture({ rawVerdict = "VERDICT: PASS\nAll acceptance checks passed.\n" } = {}) {
+  const fixture = makeFixture();
+  unlinkSync(fixture.dispatchPath);
+  unlinkSync(join(fixture.issueDir, `verdict-${fixture.candidateSha}.md`));
+  const verdictSourcePath = join(fixture.root, "verifier-report.md");
+  writeFileSync(verdictSourcePath, rawVerdict);
+  const evidencePath = join(fixture.root, "evidence.json");
+  return { ...fixture, verdictSourcePath, evidencePath };
+}
+
+function prepareAuthorization(overrides = {}) {
+  return {
+    actions: ["merge"],
+    approvedBy: "user:gate-test",
+    quote: "I approve this delivery action.",
+    approvedAt: new Date().toISOString(),
+    ...overrides,
+  };
+}
+
+function writePrepareEvidence(fixture, overrides = {}) {
+  const { authorization, ...rest } = overrides;
+  const evidence = {
+    handles: { executor: "exec-1", orchestrator: "orch-1", verifier: "ver-1" },
+    seats: { executor: 1, verifier: 1 },
+    model: "test-model",
+    segment: "slice-1",
+    verdictFile: fixture.verdictSourcePath,
+    ...rest,
+  };
+  if (authorization !== undefined) evidence.authorization = authorization;
+  write(fixture.evidencePath, JSON.stringify(evidence, null, 2));
+  return fixture.evidencePath;
+}
+
+function prepareArgs(fixture, extra = []) {
+  return [
+    "prepare",
+    "--coordinator", fixture.coordinator,
+    "--issue", SLUG,
+    "--candidate-sha", fixture.candidateSha,
+    "--evidence", fixture.evidencePath,
+    ...extra,
+  ];
+}
+
+test("prepare writes matching dispatch, verbatim verdict, and scoped approvals without delivering", () => {
+  const fixture = makePrepareFixture();
+  try {
+    const before = git(fixture.coordinator, ["rev-parse", "main"]).toLowerCase();
+    const authorization = prepareAuthorization({
+      actions: ["merge", "push"],
+      expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    });
+    writePrepareEvidence(fixture, { authorization });
+
+    const prepared = runGate(prepareArgs(fixture));
+    assert.equal(prepared.status, 0, prepared.output);
+    assert.match(prepared.output, /PASS PREPARE/);
+    assert.equal(git(fixture.coordinator, ["rev-parse", "main"]).toLowerCase(), before);
+
+    const dispatch = JSON.parse(readFileSync(fixture.dispatchPath, "utf8"));
+    assert.equal(dispatch.issue, SLUG);
+    assert.equal(dispatch.candidateSha, fixture.candidateSha);
+    assert.equal(dispatch.manifestSha256, fixture.manifestSha);
+    assert.deepEqual(dispatch.handles, {
+      executor: "exec-1",
+      verifier: "ver-1",
+      orchestrator: "orch-1",
+    });
+    assert.deepEqual(dispatch.seats, { executor: 1, verifier: 1 });
+
+    const verdictPath = join(fixture.issueDir, `verdict-${fixture.candidateSha}.md`);
+    const verdictText = readFileSync(verdictPath, "utf8");
+    assert.match(verdictText, new RegExp(`^Candidate-SHA: ${fixture.candidateSha}\\n`));
+    assert.match(verdictText, new RegExp(`\\nManifest-SHA256: ${fixture.manifestSha}\\n`));
+    assert.match(verdictText, /\nVerifier-Handle: ver-1\nVERDICT: PASS\n/);
+
+    for (const action of ["merge", "push"]) {
+      const approval = JSON.parse(readFileSync(join(fixture.issueDir, `approval-${action}.json`), "utf8"));
+      assert.equal(approval.action, action);
+      assert.equal(approval.sha, fixture.candidateSha);
+      assert.equal(approval.approvedBy, authorization.approvedBy);
+      assert.equal(approval.quote, authorization.quote);
+      assert.equal(approval.approvedAt, authorization.approvedAt);
+      assert.equal(approval.expiresAt, authorization.expiresAt);
+      assert.equal(approval.targetBranch, "main");
+    }
+    assert.equal(existsSync(join(fixture.issueDir, "approval-publish.json")), false);
+    assert.equal(existsSync(join(fixture.issueDir, "approval.json")), false);
+
+    const checked = runGate([
+      "merge",
+      "--check-only",
+      "--coordinator", fixture.coordinator,
+      "--candidate", fixture.candidate,
+      "--issue", SLUG,
+    ]);
+    assert.equal(checked.status, 0, checked.output);
+    for (const id of ["G1", "G2", "G3", "G4", "G5", "H1", "F1"]) {
+      assert.match(checked.output, new RegExp(`PASS ${id}`));
+    }
+    assert.equal(git(fixture.coordinator, ["rev-parse", "main"]).toLowerCase(), before);
+
+    const merged = runGate([
+      "merge",
+      "--coordinator", fixture.coordinator,
+      "--candidate", fixture.candidate,
+      "--issue", SLUG,
+      "--approval", join(fixture.issueDir, "approval-merge.json"),
+    ]);
+    assert.equal(merged.status, 0, merged.output);
+    assert.match(merged.output, /PASS APPROVAL/);
+    assert.equal(git(fixture.coordinator, ["rev-parse", "--verify", "main"]).toLowerCase(), fixture.candidateSha);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test("prepare preserves raw verdict bytes and line endings exactly", () => {
+  const raw = Buffer.from("VERDICT: PASS\r\n原因：两项验收通过\r\n- bullet\r\nno trailing newline", "utf8");
+  const fixture = makePrepareFixture({ rawVerdict: raw });
+  try {
+    writePrepareEvidence(fixture);
+    const prepared = runGate(prepareArgs(fixture));
+    assert.equal(prepared.status, 0, prepared.output);
+    const verdictPath = join(fixture.issueDir, `verdict-${fixture.candidateSha}.md`);
+    const bytes = readFileSync(verdictPath);
+    const header = Buffer.from(
+      `Candidate-SHA: ${fixture.candidateSha}\nManifest-SHA256: ${fixture.manifestSha}\nVerifier-Handle: ver-1\n`,
+      "utf8",
+    );
+    assert.ok(bytes.subarray(0, header.length).equals(header));
+    assert.ok(bytes.subarray(header.length).equals(raw));
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test("prepare fails closed on bad verdict format, wrong SHA, unknown action, and expired authorization", () => {
+  {
+    const fixture = makePrepareFixture({ rawVerdict: "VERDICT: PASS -- shorthand reason\n" });
+    try {
+      writePrepareEvidence(fixture, { authorization: prepareAuthorization() });
+      const result = runGate(prepareArgs(fixture));
+      assert.equal(result.status, 1, result.output);
+      assert.match(result.output, /FAIL VERDICT/);
+      assert.equal(existsSync(fixture.dispatchPath), false);
+      assert.equal(existsSync(join(fixture.issueDir, `verdict-${fixture.candidateSha}.md`)), false);
+      assert.equal(existsSync(join(fixture.issueDir, "approval-merge.json")), false);
+    } finally {
+      fixture.cleanup();
+    }
+  }
+
+  {
+    const fixture = makePrepareFixture();
+    try {
+      writePrepareEvidence(fixture, { authorization: prepareAuthorization() });
+      const badFormat = runGate([
+        "prepare",
+        "--coordinator", fixture.coordinator,
+        "--issue", SLUG,
+        "--candidate-sha", "not-a-sha",
+        "--evidence", fixture.evidencePath,
+      ]);
+      assert.equal(badFormat.status, 1, badFormat.output);
+      assert.match(badFormat.output, /FAIL CANDIDATE/);
+      const missing = runGate([
+        "prepare",
+        "--coordinator", fixture.coordinator,
+        "--issue", SLUG,
+        "--candidate-sha", "a".repeat(40),
+        "--evidence", fixture.evidencePath,
+      ]);
+      assert.equal(missing.status, 1, missing.output);
+      assert.match(missing.output, /FAIL CANDIDATE/);
+      assert.equal(existsSync(fixture.dispatchPath), false);
+      assert.equal(existsSync(join(fixture.issueDir, `verdict-${fixture.candidateSha}.md`)), false);
+    } finally {
+      fixture.cleanup();
+    }
+  }
+
+  {
+    const fixture = makePrepareFixture();
+    try {
+      writePrepareEvidence(fixture, {
+        authorization: prepareAuthorization({ actions: ["merge", "force"] }),
+      });
+      const unknown = runGate(prepareArgs(fixture));
+      assert.equal(unknown.status, 1, unknown.output);
+      assert.match(unknown.output, /FAIL EVIDENCE/);
+      assert.match(unknown.output, /unknown authorization action/);
+      assert.equal(existsSync(fixture.dispatchPath), false);
+      assert.equal(existsSync(join(fixture.issueDir, `verdict-${fixture.candidateSha}.md`)), false);
+    } finally {
+      fixture.cleanup();
+    }
+  }
+
+  {
+    const fixture = makePrepareFixture();
+    try {
+      writePrepareEvidence(fixture, {
+        authorization: prepareAuthorization({ expiresAt: "2000-01-01T00:00:00Z" }),
+      });
+      const expired = runGate(prepareArgs(fixture));
+      assert.equal(expired.status, 1, expired.output);
+      assert.match(expired.output, /FAIL APPROVAL/);
+      assert.match(expired.output, /expired/);
+      assert.equal(existsSync(fixture.dispatchPath), false);
+      assert.equal(existsSync(join(fixture.issueDir, `verdict-${fixture.candidateSha}.md`)), false);
+      assert.equal(existsSync(join(fixture.issueDir, "approval-merge.json")), false);
+    } finally {
+      fixture.cleanup();
+    }
+  }
+});
+
+test("prepare rejects frozen manifest blob mismatch without rewriting manifest", () => {
+  const fixture = makePrepareFixture();
+  try {
+    const manifestBefore = readFileSync(fixture.manifestPath);
+    write(join(fixture.candidate, "docs", "criteria.md"), "# changed criteria\n");
+    git(fixture.candidate, ["add", "docs/criteria.md"]);
+    git(fixture.candidate, ["commit", "-m", "change candidate criteria"]);
+    const movedSha = git(fixture.candidate, ["rev-parse", "HEAD"]).toLowerCase();
+    writePrepareEvidence(fixture, { authorization: prepareAuthorization() });
+    const result = runGate([
+      "prepare",
+      "--coordinator", fixture.coordinator,
+      "--issue", SLUG,
+      "--candidate-sha", movedSha,
+      "--evidence", fixture.evidencePath,
+    ]);
+    assert.equal(result.status, 1, result.output);
+    assert.match(result.output, /FAIL MANIFEST/);
+    assert.match(result.output, /criteria blob mismatch/);
+    assert.ok(readFileSync(fixture.manifestPath).equals(manifestBefore));
+    assert.equal(existsSync(fixture.dispatchPath), false);
+    assert.equal(existsSync(join(fixture.issueDir, `verdict-${movedSha}.md`)), false);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test("prepare records FAIL verdict evidence without turning it into PASS", () => {
+  const fixture = makePrepareFixture({ rawVerdict: "VERDICT: FAIL\nAcceptance failed: criteria mismatch.\n" });
+  try {
+    const before = git(fixture.coordinator, ["rev-parse", "main"]).toLowerCase();
+    writePrepareEvidence(fixture);
+    const prepared = runGate(prepareArgs(fixture));
+    assert.equal(prepared.status, 0, prepared.output);
+    const verdictPath = join(fixture.issueDir, `verdict-${fixture.candidateSha}.md`);
+    const verdictText = readFileSync(verdictPath, "utf8");
+    assert.match(verdictText, /\nVERDICT: FAIL\n/);
+    assert.doesNotMatch(verdictText, /VERDICT: PASS/);
+    assert.equal(git(fixture.coordinator, ["rev-parse", "main"]).toLowerCase(), before);
+
+    const checked = runGate([
+      "merge",
+      "--check-only",
+      "--coordinator", fixture.coordinator,
+      "--candidate", fixture.candidate,
+      "--issue", SLUG,
+    ]);
+    assert.equal(checked.status, 1, checked.output);
+    assert.match(checked.output, /FAIL G1/);
+    assert.equal(git(fixture.coordinator, ["rev-parse", "main"]).toLowerCase(), before);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test("prepare writes no approvals without authorization and requires publish version/tag", () => {
+  {
+    const fixture = makePrepareFixture();
+    try {
+      writePrepareEvidence(fixture);
+      const prepared = runGate(prepareArgs(fixture));
+      assert.equal(prepared.status, 0, prepared.output);
+      const files = readdirSync(fixture.issueDir).sort();
+      assert.deepEqual(files, ["dispatch.json", "manifest.json", `verdict-${fixture.candidateSha}.md`]);
+      assert.equal(files.some((name) => name.startsWith("approval")), false);
+    } finally {
+      fixture.cleanup();
+    }
+  }
+
+  {
+    const fixture = makePrepareFixture();
+    try {
+      writePrepareEvidence(fixture, { authorization: prepareAuthorization({ actions: ["publish"] }) });
+      const missing = runGate(prepareArgs(fixture));
+      assert.equal(missing.status, 1, missing.output);
+      assert.match(missing.output, /FAIL EVIDENCE/);
+      assert.match(missing.output, /publish requires non-empty version and tag/);
+      assert.equal(existsSync(fixture.dispatchPath), false);
+      assert.equal(existsSync(join(fixture.issueDir, `verdict-${fixture.candidateSha}.md`)), false);
+
+      writePrepareEvidence(fixture, {
+        authorization: prepareAuthorization({ actions: ["publish"], version: "1.2.3", tag: "v1.2.3" }),
+      });
+      const prepared = runGate(prepareArgs(fixture));
+      assert.equal(prepared.status, 0, prepared.output);
+      const approval = JSON.parse(readFileSync(join(fixture.issueDir, "approval-publish.json"), "utf8"));
+      assert.equal(approval.action, "publish");
+      assert.equal(approval.version, "1.2.3");
+      assert.equal(approval.tag, "v1.2.3");
+      assert.equal(existsSync(join(fixture.issueDir, "approval-merge.json")), false);
+    } finally {
+      fixture.cleanup();
+    }
+  }
+});
+
+test("prepare rejects inconsistent existing evidence and reruns identically", () => {
+  const fixture = makePrepareFixture();
+  try {
+    writePrepareEvidence(fixture, { authorization: prepareAuthorization() });
+    write(fixture.dispatchPath, JSON.stringify({ stale: true }));
+    const conflict = runGate(prepareArgs(fixture));
+    assert.equal(conflict.status, 1, conflict.output);
+    assert.match(conflict.output, /refusing to overwrite existing evidence/);
+    assert.equal(readFileSync(fixture.dispatchPath, "utf8"), JSON.stringify({ stale: true }));
+    assert.equal(existsSync(join(fixture.issueDir, `verdict-${fixture.candidateSha}.md`)), false);
+    assert.equal(existsSync(join(fixture.issueDir, "approval-merge.json")), false);
+
+    unlinkSync(fixture.dispatchPath);
+    const first = runGate(prepareArgs(fixture));
+    assert.equal(first.status, 0, first.output);
+    const verdictPath = join(fixture.issueDir, `verdict-${fixture.candidateSha}.md`);
+    const approvalPath = join(fixture.issueDir, "approval-merge.json");
+    const snapshot = [
+      readFileSync(fixture.dispatchPath),
+      readFileSync(verdictPath),
+      readFileSync(approvalPath),
+    ];
+    const rerun = runGate(prepareArgs(fixture));
+    assert.equal(rerun.status, 0, rerun.output);
+    assert.ok(readFileSync(fixture.dispatchPath).equals(snapshot[0]));
+    assert.ok(readFileSync(verdictPath).equals(snapshot[1]));
+    assert.ok(readFileSync(approvalPath).equals(snapshot[2]));
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+function writeRawVerdict(fixture, raw) {
+  write(join(fixture.issueDir, `verdict-${fixture.candidateSha}.md`), [
+    `Candidate-SHA: ${fixture.candidateSha}`,
+    `Manifest-SHA256: ${fixture.manifestSha}`,
+    "Verifier-Handle: ver-1",
+    raw,
+  ].join("\n"));
+}
+
+test("G1 reads the actual raw verdict line and ignores body references", () => {
+  {
+    const fixture = makeFixture();
+    try {
+      const before = git(fixture.coordinator, ["rev-parse", "main"]).toLowerCase();
+      writeRawVerdict(fixture, ["VERDICT: FAIL", "Acceptance failed.", "Body quote:", "VERDICT: PASS"].join("\n"));
+      const result = runGate(checkArgs(fixture));
+      assert.equal(result.status, 1, result.output);
+      assert.match(result.output, /FAIL G1/);
+      assert.match(result.output, /VERDICT: FAIL/);
+      assert.equal(git(fixture.coordinator, ["rev-parse", "main"]).toLowerCase(), before);
+    } finally {
+      fixture.cleanup();
+    }
+  }
+
+  {
+    const fixture = makeFixture();
+    try {
+      writeRawVerdict(fixture, ["VERDICT: PASS", "All checks passed.", "Body quote:", "VERDICT: FAIL"].join("\n"));
+      const result = runGate(checkArgs(fixture));
+      assert.equal(result.status, 0, result.output);
+      assert.match(result.output, /PASS G1/);
+    } finally {
+      fixture.cleanup();
+    }
+  }
+
+  {
+    const fixture = makeFixture();
+    try {
+      writeRawVerdict(fixture, ["Preamble", "VERDICT: PASS", "All checks passed."].join("\n"));
+      const result = runGate(checkArgs(fixture));
+      assert.equal(result.status, 1, result.output);
+      assert.match(result.output, /FAIL G1/);
+      assert.match(result.output, /first verdict line/);
+    } finally {
+      fixture.cleanup();
+    }
+  }
+
+  {
+    const fixture = makeFixture();
+    try {
+      writeRawVerdict(fixture, ["VERDICT: PASS", "VERDICT: FAIL", "Body"].join("\n"));
+      const result = runGate(checkArgs(fixture));
+      assert.equal(result.status, 1, result.output);
+      assert.match(result.output, /FAIL G1/);
+      assert.match(result.output, /conflicting verdict lines/);
+    } finally {
+      fixture.cleanup();
+    }
+  }
+
+  {
+    const fixture = makeFixture();
+    try {
+      writeRawVerdict(fixture, ["VERDICT: PASS", "VERDICT: PASS", "Body"].join("\n"));
+      const result = runGate(checkArgs(fixture));
+      assert.equal(result.status, 1, result.output);
+      assert.match(result.output, /FAIL G1/);
+      assert.match(result.output, /multiple verdict lines/);
+    } finally {
+      fixture.cleanup();
+    }
+  }
+});
+
+test("prepare rejects leading conflicting raw verdict lines", () => {
+  const fixture = makePrepareFixture({ rawVerdict: "VERDICT: PASS\nVERDICT: FAIL\nBody\n" });
+  try {
+    writePrepareEvidence(fixture, { authorization: prepareAuthorization() });
+    const result = runGate(prepareArgs(fixture));
+    assert.equal(result.status, 1, result.output);
+    assert.match(result.output, /FAIL VERDICT/);
+    assert.match(result.output, /conflicting verdict lines/);
+    assert.equal(existsSync(fixture.dispatchPath), false);
+    assert.equal(existsSync(join(fixture.issueDir, `verdict-${fixture.candidateSha}.md`)), false);
+    assert.equal(existsSync(join(fixture.issueDir, "approval-merge.json")), false);
+  } finally {
+    fixture.cleanup();
   }
 });
