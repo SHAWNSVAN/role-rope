@@ -519,17 +519,6 @@ function waiverReasons(path, candidateSha) {
   return { ok: true, reasons };
 }
 
-function parseVerdictMetadata(text, key) {
-  const lines = text.split(/\r?\n/);
-  for (const line of lines) {
-    if (line.trim() === "") continue;
-    const match = /^([A-Za-z0-9-]+):[ \t]*(.*)$/.exec(line);
-    if (!match || !VERDICT_METADATA_KEYS.has(match[1])) break;
-    if (match[1] === key) return match[2].trim();
-  }
-  return null;
-}
-
 function untrackedPath(line) {
   if (!line.startsWith("?? ")) return null;
   let candidate = line.slice(3);
@@ -949,8 +938,10 @@ async function evaluate(opts, options = {}) {
   }
 
   let approval = null;
+  let approvalFailed = false;
   if (options.requireApproval) {
     if (!candidateSha) {
+      approvalFailed = true;
       addAggregate(
         "APPROVAL",
         ["cannot validate approval without a resolved candidate SHA"],
@@ -963,6 +954,7 @@ async function evaluate(opts, options = {}) {
         mainBranch: options.mainBranch,
       });
       if (!checked.ok) {
+        approvalFailed = true;
         addAggregate(
           "APPROVAL",
           [checked.error],
@@ -1007,7 +999,9 @@ async function evaluate(opts, options = {}) {
 
   const verdictName = candidateSha ? `verdict-${candidateSha}.md` : null;
   const verdictPath = verdictName ? join(issueDir, verdictName) : null;
-  const verdictText = verdictPath ? readText(verdictPath) : null;
+  const verdictBytes = verdictPath ? readBuffer(verdictPath) : null;
+  const verdictText = verdictBytes === null ? null : verdictBytes.toString("utf8");
+  const verdictDoc = verdictText === null ? null : parseVerdictDocument(verdictText);
   const manifestBytes = readBuffer(manifestPath);
   const manifestLoaded = loadJson(manifestPath, "manifest.json");
   const dispatchLoaded = loadJson(dispatchPath, "dispatch.json");
@@ -1028,10 +1022,8 @@ async function evaluate(opts, options = {}) {
         ],
       );
     } else {
-      const extracted = extractVerdictReportLines(verdictText);
-      for (const notice of extracted.notices) formatNotices.push(notice);
-      const outcome = parseVerdictReport(extracted.lines);
-      for (const notice of outcome.notices ?? []) formatNotices.push(notice);
+      for (const notice of verdictDoc.notices) formatNotices.push(notice);
+      const outcome = verdictDoc.outcome;
       if (!outcome.ok) {
         addAggregate(
           "G1",
@@ -1195,20 +1187,33 @@ async function evaluate(opts, options = {}) {
       add("G5", false, "未配置项目检查 (config.check is empty; no project check configured)", {
         skipped: true,
       });
-    } else if (!candidateSha) {
-      addAggregate(
-        "G5",
-        ["project check not run: candidate SHA unavailable"],
-        ["resolve the exact candidate commit, then re-run the gate"],
-      );
-    } else if (candidateCtx.checkBlockedReason) {
-      addAggregate(
-        "G5",
-        [`project check not run: ${candidateCtx.checkBlockedReason}`],
-        ["clean the candidate worktree and use the matching candidate SHA, then re-run the gate"],
-      );
     } else {
-      let tempDir = null;
+      const blocked = [];
+      const blockedHints = [];
+      if (!candidateSha) {
+        blocked.push("candidate SHA unavailable");
+        blockedHints.push("resolve the exact candidate commit, then re-run the gate");
+      } else if (!candidateCtx.ok) {
+        blocked.push(candidateCtx.checkBlockedReason ?? candidateCtx.error ?? "candidate safety precondition failed");
+        blockedHints.push("clean the candidate worktree and use the matching candidate SHA, then re-run the gate");
+      } else if (candidateCtx.checkBlockedReason) {
+        blocked.push(candidateCtx.checkBlockedReason);
+        blockedHints.push("clean the candidate worktree and use the matching candidate SHA, then re-run the gate");
+      }
+      if (options.branchFailure) {
+        blocked.push(`target branch precondition failed: ${options.branchFailure}`);
+        blockedHints.push(`pass --target-branch ${options.mainBranch} or target the configured main branch`);
+      }
+      if (options.requireApproval && approvalFailed) {
+        blocked.push("merge approval is missing or invalid");
+        blockedHints.push(
+          "record explicit valid merge approval bound to the exact candidate SHA and configured main branch, then re-run the gate",
+        );
+      }
+      if (blocked.length > 0) {
+        addAggregate("G5", [`project check not run: ${uniqueJoin(blocked)}`], [uniqueJoin(blockedHints)]);
+      } else {
+        let tempDir = null;
       try {
         let runDir = candidateDir;
         if (!runDir) {
@@ -1284,6 +1289,7 @@ async function evaluate(opts, options = {}) {
       } finally {
         if (tempDir) cleanupTempWorktree(coordinator, tempDir);
       }
+      }
     }
   }
 
@@ -1291,8 +1297,7 @@ async function evaluate(opts, options = {}) {
     const reasons = [];
     const hints = [];
     let verdictHandle = null;
-    let verdictCandidate = null;
-    let verdictManifest = null;
+    let successReason = null;
     if (!dispatchLoaded.ok) {
       reasons.push(dispatchLoaded.error);
       hints.push("restore coordinator-side dispatch.json or regenerate it with prepare");
@@ -1303,74 +1308,143 @@ async function evaluate(opts, options = {}) {
       reasons.push("dispatch.json handles must be an object");
       hints.push("record executor, verifier, and optional orchestrator handles in dispatch.json");
     } else {
-      const handles = dispatchLoaded.value.handles;
-      const verifier = handles.verifier;
-      const executor = handles.executor;
-      const orchestrator = handles.orchestrator;
-      if (typeof verifier !== "string" || !verifier.trim()) {
+      const dispatch = dispatchLoaded.value;
+      const handles = dispatch.handles;
+      const verifier = typeof handles.verifier === "string" ? handles.verifier.trim() : "";
+      const executor = typeof handles.executor === "string" ? handles.executor.trim() : "";
+      const orchestrator = typeof handles.orchestrator === "string" ? handles.orchestrator.trim() : "";
+      if (!verifier) {
         reasons.push("dispatch.json handles.verifier is missing");
         hints.push("record the independent Verifier handle in dispatch.json via prepare");
+      } else {
+        if (executor && verifier === executor) {
+          reasons.push(`verifier handle (${verifier}) equals executor handle`);
+          hints.push("use an independent Verifier seat/handle distinct from the executor");
+        }
+        if (orchestrator && verifier === orchestrator) {
+          reasons.push(`verifier handle (${verifier}) equals orchestrator handle`);
+          hints.push("use an independent Verifier seat/handle distinct from the orchestrator");
+        }
+      }
+      if (!candidateSha) {
+        reasons.push("cannot evaluate dispatch candidate binding without candidate SHA");
+        hints.push("resolve the exact candidate commit, then re-run the gate");
+      } else {
+        const dispatchCandidate = dispatch.candidateSha;
+        if (typeof dispatchCandidate !== "string" || !dispatchCandidate.trim()) {
+          reasons.push("dispatch.json candidateSha is missing or empty");
+          hints.push("bind dispatch.json candidateSha to the exact candidate commit SHA via prepare");
+        } else if (dispatchCandidate.trim().toLowerCase() !== candidateSha.toLowerCase()) {
+          reasons.push(`dispatch.json candidateSha ${dispatchCandidate.trim()} does not match candidate ${candidateSha}`);
+          hints.push("regenerate dispatch.json for this exact candidate with prepare");
+        }
+      }
+      const dispatchManifest = dispatch.manifestSha256;
+      if (typeof dispatchManifest !== "string" || !HEX64.test(dispatchManifest)) {
+        reasons.push("dispatch.json manifestSha256 is missing or not 64 hex characters");
+        hints.push("bind dispatch.json manifestSha256 to coordinator-side manifest.json");
+      } else if (manifestBytes === null) {
+        reasons.push("cannot verify dispatch manifestSha256 without coordinator-side manifest.json");
+        hints.push("restore coordinator-side .rope/issues/<slug>/manifest.json");
+      } else {
+        const actualManifest = sha256(manifestBytes);
+        if (actualManifest !== dispatchManifest.toLowerCase()) {
+          reasons.push(
+            `dispatch manifestSha256 (${dispatchManifest.toLowerCase()}) does not match manifest.json (${actualManifest})`,
+          );
+          hints.push("restore manifest.json to the manifest bound in dispatch.json; do not rewrite existing evidence");
+        }
       }
       if (verdictText === null) {
         reasons.push(verdictPath ? `missing ${verdictName}` : "verdict file unavailable without candidate SHA");
         hints.push("record the independent Verifier report for this exact candidate at the coordinator-side verdict path");
       } else {
-        verdictCandidate = parseVerdictMetadata(verdictText, "Candidate-SHA");
-        verdictHandle = parseVerdictMetadata(verdictText, "Verifier-Handle");
-        verdictManifest = parseVerdictMetadata(verdictText, "Manifest-SHA256");
-        if (!verdictHandle) {
-          reasons.push("verdict file has no Verifier-Handle: line");
-          hints.push("record the Verifier-Handle metadata line binding the independent Verifier report");
-        } else {
-          if (typeof verifier === "string" && verifier.trim() && verdictHandle !== verifier.trim()) {
+        const header = verdictDoc.header;
+        verdictHandle = header.entries.get("Verifier-Handle") ?? null;
+        const verdictCandidate = header.entries.get("Candidate-SHA") ?? null;
+        const verdictManifest = header.entries.get("Manifest-SHA256") ?? null;
+        if (header.conflicts.length > 0) {
+          reasons.push(`verdict metadata header has conflicting lines for ${header.conflicts.join(", ")}`);
+          hints.push("keep one unambiguous metadata value per key in the verdict header");
+        }
+        const digest = dispatch.verdictSha256;
+        const digestPresent = digest !== undefined && digest !== null;
+        let digestValid = false;
+        if (digestPresent) {
+          if (typeof digest !== "string" || !HEX64.test(digest)) {
+            reasons.push(`dispatch.json verdictSha256 must be 64 hex characters: ${String(digest)}`);
+            hints.push("bind dispatch.json verdictSha256 to the sha256 of the final stored verdict bytes via prepare");
+          } else if (verdictBytes !== null) {
+            const actualDigest = sha256(verdictBytes);
+            if (actualDigest !== digest.toLowerCase()) {
+              reasons.push(`verdict sha256 (${actualDigest}) does not match dispatch verdictSha256 (${digest.toLowerCase()})`);
+              hints.push("keep the prepared verdict bytes or regenerate dispatch.json and verdict evidence together with prepare");
+            } else {
+              digestValid = true;
+            }
+          }
+        }
+        if (header.hasHeader) {
+          if (!verdictHandle) {
+            reasons.push("verdict file has no Verifier-Handle: line");
+            hints.push("record the Verifier-Handle metadata line binding the independent Verifier report");
+          } else {
+            if (verifier && verdictHandle !== verifier) {
+              reasons.push(`verdict Verifier-Handle (${verdictHandle}) does not match dispatch verifier (${verifier})`);
+              hints.push("regenerate matching dispatch and verdict metadata for the same independent Verifier handle");
+            }
+            if (executor && verdictHandle === executor) {
+              reasons.push(`verifier handle (${verdictHandle}) equals executor handle`);
+              hints.push("use an independent Verifier seat/handle distinct from the executor");
+            }
+            if (orchestrator && verdictHandle === orchestrator) {
+              reasons.push(`verifier handle (${verdictHandle}) equals orchestrator handle`);
+              hints.push("use an independent Verifier seat/handle distinct from the orchestrator");
+            }
+          }
+          if (verdictCandidate === null) {
+            reasons.push("verdict file has no Candidate-SHA: line");
+            hints.push("record the Candidate-SHA metadata line matching the exact candidate commit");
+          } else if (!candidateSha) {
+            reasons.push("cannot compare verdict Candidate-SHA without candidate SHA");
+            hints.push("resolve the exact candidate commit, then re-run the gate");
+          } else if (verdictCandidate.toLowerCase() !== candidateSha.toLowerCase()) {
+            reasons.push(`verdict Candidate-SHA (${verdictCandidate}) does not match candidate ${candidateSha}`);
+            hints.push("record a verdict for the exact candidate SHA; candidate drift requires re-verification");
+          }
+          if (verdictManifest === null) {
+            reasons.push("verdict file has no Manifest-SHA256: line");
+            hints.push("record the Manifest-SHA256 metadata line bound to dispatch.json manifestSha256");
+          } else if (!HEX64.test(verdictManifest)) {
+            reasons.push(`verdict Manifest-SHA256 is not 64 hex characters: ${verdictManifest}`);
+            hints.push("record the full 64 hex sha256 of coordinator-side manifest.json");
+          } else if (
+            typeof dispatchManifest === "string" &&
+            HEX64.test(dispatchManifest) &&
+            verdictManifest.toLowerCase() !== dispatchManifest.toLowerCase()
+          ) {
             reasons.push(
-              `verdict Verifier-Handle (${verdictHandle}) does not match dispatch verifier (${verifier.trim()})`,
+              `verdict Manifest-SHA256 (${verdictManifest.toLowerCase()}) does not match dispatch manifestSha256 (${dispatchManifest.toLowerCase()})`,
             );
-            hints.push("regenerate matching dispatch and verdict metadata for the same independent Verifier handle");
+            hints.push("regenerate verdict and dispatch metadata against the same coordinator-side manifest.json");
           }
-          if (typeof executor === "string" && executor.trim() && verdictHandle === executor.trim()) {
-            reasons.push(`verifier handle (${verdictHandle}) equals executor handle`);
-            hints.push("use an independent Verifier seat/handle distinct from the executor");
+          if (reasons.length === 0) {
+            successReason = `verifier handle ${verdictHandle} is distinct and matches dispatch`;
           }
-          if (typeof orchestrator === "string" && orchestrator.trim() && verdictHandle === orchestrator.trim()) {
-            reasons.push(`verifier handle (${verdictHandle}) equals orchestrator handle`);
-            hints.push("use an independent Verifier seat/handle distinct from the orchestrator");
+        } else {
+          if (!digestPresent) {
+            reasons.push("verdict file is headerless and dispatch.json has no verdictSha256 digest binding its bytes");
+            hints.push(
+              "bind a headerless report through prepare with dispatch.json verdictSha256, or record the canonical metadata header",
+            );
+          } else if (digestValid && reasons.length === 0) {
+            successReason = `headerless verdict bytes match dispatch verdictSha256 for verifier handle ${verifier}`;
           }
-        }
-        if (verdictCandidate === null) {
-          reasons.push("verdict file has no Candidate-SHA: line");
-          hints.push("record the Candidate-SHA metadata line matching the exact candidate commit");
-        } else if (!candidateSha) {
-          reasons.push("cannot compare verdict Candidate-SHA without candidate SHA");
-          hints.push("resolve the exact candidate commit, then re-run the gate");
-        } else if (verdictCandidate.toLowerCase() !== candidateSha.toLowerCase()) {
-          reasons.push(`verdict Candidate-SHA (${verdictCandidate}) does not match candidate ${candidateSha}`);
-          hints.push("record a verdict for the exact candidate SHA; candidate drift requires re-verification");
-        }
-        if (verdictManifest === null) {
-          reasons.push("verdict file has no Manifest-SHA256: line");
-          hints.push("record the Manifest-SHA256 metadata line bound to dispatch.json manifestSha256");
-        } else if (!HEX64.test(verdictManifest)) {
-          reasons.push(`verdict Manifest-SHA256 is not 64 hex characters: ${verdictManifest}`);
-          hints.push("record the full 64 hex sha256 of coordinator-side manifest.json");
-        }
-        const anchor = dispatchLoaded.value.manifestSha256;
-        if (typeof anchor !== "string" || !HEX64.test(anchor)) {
-          reasons.push("dispatch.json manifestSha256 is missing or not 64 hex characters");
-          hints.push("bind dispatch.json manifestSha256 to coordinator-side manifest.json");
-        } else if (
-          verdictManifest !== null &&
-          verdictManifest.toLowerCase() !== anchor.toLowerCase()
-        ) {
-          reasons.push(
-            `verdict Manifest-SHA256 (${verdictManifest.toLowerCase()}) does not match dispatch manifestSha256 (${anchor.toLowerCase()})`,
-          );
-          hints.push("regenerate verdict and dispatch metadata against the same coordinator-side manifest.json");
         }
       }
     }
     if (reasons.length > 0) addAggregate("H1", reasons, hints);
-    else add("H1", true, `verifier handle ${verdictHandle} is distinct and matches dispatch`);
+    else add("H1", true, successReason);
   }
 
   {
@@ -1527,7 +1601,9 @@ function validateApprovalValue(approval, expected) {
 }
 
 const VERDICT_METADATA_KEYS = new Set(["Candidate-SHA", "Manifest-SHA256", "Verifier-Handle"]);
-const VERDICT_CONCLUSION = /^VERDICT:\s*(PASS|FAIL)(?:\s+--\s+\S.*)?$/;
+const VERDICT_KEYWORD_LINE = /^VERDICT\s*[:：]\s*(.+)$/i;
+const VERDICT_TOKEN_LINE = /^(PASS|FAIL)$/i;
+const VERDICT_CN_LINE = /^(验收通过|验收失败|验收不通过|验收未通过)$/;
 
 function isFenceLine(line) {
   return /^\s{0,3}(?:```|~~~)/.test(line);
@@ -1537,10 +1613,47 @@ function isQuotedOrCodeLine(line) {
   return /^\s{0,3}>/.test(line) || /^\s{0,3}(?:[-*+]|\d+\.)\s+/.test(line) || /^(?:\t| {4})/.test(line);
 }
 
+function stripMarkdownWrapping(value) {
+  let text = value.trim();
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const marker of ["**", "__", "*", "_"]) {
+      if (text.length > marker.length * 2 && text.startsWith(marker) && text.endsWith(marker)) {
+        text = text.slice(marker.length, text.length - marker.length).trim();
+        changed = true;
+        break;
+      }
+    }
+  }
+  return text;
+}
+
+function normalizeConclusionLine(line) {
+  let value = line.trim().replace(/^#{1,6}\s+/, "");
+  value = stripMarkdownWrapping(value);
+  const separator = /\s+--\s+/.exec(value);
+  let head = value;
+  if (separator) {
+    head = value.slice(0, separator.index);
+    if (!value.slice(separator.index + separator[0].length).trim()) return null;
+  }
+  head = stripMarkdownWrapping(head.trim());
+  const keyword = VERDICT_KEYWORD_LINE.exec(head);
+  if (keyword) {
+    const token = stripMarkdownWrapping(keyword[1].trim());
+    if (VERDICT_TOKEN_LINE.test(token)) return token.toUpperCase();
+    return null;
+  }
+  const token = VERDICT_TOKEN_LINE.exec(head);
+  if (token) return token[1].toUpperCase();
+  if (VERDICT_CN_LINE.test(head)) return head === "验收通过" ? "PASS" : "FAIL";
+  return null;
+}
+
 function formalVerdictLine(line) {
   if (isQuotedOrCodeLine(line)) return null;
-  const match = VERDICT_CONCLUSION.exec(line.trim());
-  return match ? match[1] : null;
+  return normalizeConclusionLine(line);
 }
 
 function allowedLeadingTitle(line) {
@@ -1625,29 +1738,63 @@ function parseVerdictReport(lines) {
   return { ok: true, verdict: firstVerdict, notices };
 }
 
-function extractVerdictReportLines(text) {
+function parseVerdictHeader(text) {
   const lines = text.split(/\r?\n/);
   let index = 0;
   let skippedBlank = false;
-  const notices = [];
+  const entries = new Map();
+  const conflicts = [];
   while (index < lines.length) {
-    if (lines[index].trim() === "") {
+    const line = lines[index];
+    if (line.trim() === "") {
       skippedBlank = true;
       index += 1;
       continue;
     }
-    const match = /^([A-Za-z0-9-]+):/.exec(lines[index]);
+    const match = /^([A-Za-z0-9-]+):[ \t]*(.*)$/.exec(line);
     if (!match || !VERDICT_METADATA_KEYS.has(match[1])) break;
+    const key = match[1];
+    const value = match[2].trim();
+    if (entries.has(key)) {
+      if (entries.get(key) !== value && !conflicts.includes(key)) conflicts.push(key);
+    } else {
+      entries.set(key, value);
+    }
     index += 1;
   }
+  const notices = [];
   if (skippedBlank && index < lines.length) {
     notices.push("verdict has blank line(s) in or after its metadata header");
   }
-  return { lines: lines.slice(index), notices };
+  return {
+    lines,
+    bodyLines: lines.slice(index),
+    bodyStartLine: index,
+    entries,
+    conflicts,
+    hasHeader: entries.size > 0,
+    notices,
+  };
 }
 
-function parseVerdictBuffer(buffer) {
-  return parseVerdictReport(buffer.toString("utf8").split(/\r?\n/));
+function verdictBodyText(text, header) {
+  let offset = 0;
+  for (let index = 0; index < header.bodyStartLine; index += 1) {
+    const newline = text.indexOf("\n", offset);
+    if (newline === -1) return "";
+    offset = newline + 1;
+  }
+  return text.slice(offset);
+}
+
+function parseVerdictDocument(text) {
+  const header = parseVerdictHeader(text);
+  const outcome = parseVerdictReport(header.bodyLines);
+  return {
+    header,
+    outcome,
+    notices: [...header.notices, ...(outcome.notices ?? [])],
+  };
 }
 
 function validatePrepareEvidence(value) {
@@ -1866,6 +2013,8 @@ function runPrepare(opts, getConfig) {
   let verdictSource = null;
   let verdictNotices = [];
   let verdictOk = false;
+  let verdictDoc = null;
+  let verdictBodyBytes = null;
   if (evidence) {
     verdictSource = readBuffer(resolve(evidence.verdictFile));
     if (verdictSource === null) {
@@ -1875,16 +2024,53 @@ function runPrepare(opts, getConfig) {
         "point evidence.verdictFile at the Verifier's original report file",
       );
     } else {
-      const verdictOutcome = parseVerdictBuffer(verdictSource);
-      if (!verdictOutcome.ok) {
+      const verdictText = verdictSource.toString("utf8");
+      verdictDoc = parseVerdictDocument(verdictText);
+      verdictNotices = verdictDoc.notices;
+      const conflicts = [];
+      const expectedMetadata = [
+        ["Candidate-SHA", candidateSha ? candidateSha.toLowerCase() : null, (value) => value.toLowerCase()],
+        [
+          "Manifest-SHA256",
+          manifestSha !== null ? manifestSha.toLowerCase() : null,
+          (value) => value.toLowerCase(),
+        ],
+        ["Verifier-Handle", evidence.handles.verifier, (value) => value.trim()],
+      ];
+      for (const [key, expected, normalize] of expectedMetadata) {
+        if (!verdictDoc.header.entries.has(key)) continue;
+        const actual = verdictDoc.header.entries.get(key);
+        if (expected === null) {
+          conflicts.push(`${key} present without a resolved expected value`);
+          continue;
+        }
+        if (normalize(actual) !== normalize(expected)) {
+          conflicts.push(`${key} (${actual}) conflicts with expected ${expected}`);
+        }
+      }
+      if (verdictDoc.header.conflicts.length > 0) {
+        conflicts.push(`duplicate conflicting header keys: ${verdictDoc.header.conflicts.join(", ")}`);
+      }
+      if (conflicts.length > 0) {
         addFailure(
           "VERDICT",
-          verdictOutcome.error,
+          uniqueJoin(conflicts),
+          "use the original headerless verifier report or regenerate evidence for this exact candidate, manifest, and verifier handle",
+        );
+      }
+      if (!verdictDoc.outcome.ok) {
+        addFailure(
+          "VERDICT",
+          verdictDoc.outcome.error,
           "record one unambiguous formal VERDICT: PASS or VERDICT: FAIL conclusion in the Verifier report",
         );
-      } else {
+      } else if (conflicts.length === 0) {
         verdictOk = true;
-        verdictNotices = verdictOutcome.notices ?? [];
+      }
+      if (verdictDoc.header.hasHeader) {
+        verdictBodyBytes = Buffer.from(verdictBodyText(verdictText, verdictDoc.header), "utf8");
+      } else {
+        verdictBodyBytes = verdictSource;
       }
     }
   }
@@ -1947,6 +2133,24 @@ function runPrepare(opts, getConfig) {
 
   const outputs = [];
   if (evidence && candidateSha && manifestSha !== null && validatedManifest && verdictOk && verdictSource) {
+    const verdictPath = join(issueDir, `verdict-${candidateSha}.md`);
+    const existingVerdict = existsSync(verdictPath) ? readBuffer(verdictPath) : null;
+    let verdictOutputBytes;
+    if (
+      verdictDoc &&
+      !verdictDoc.header.hasHeader &&
+      existingVerdict !== null &&
+      existingVerdict.equals(verdictSource)
+    ) {
+      verdictOutputBytes = verdictSource;
+    } else {
+      const verdictHeader = Buffer.from(
+        `Candidate-SHA: ${candidateSha}\nManifest-SHA256: ${manifestSha}\nVerifier-Handle: ${evidence.handles.verifier}\n`,
+        "utf8",
+      );
+      verdictOutputBytes = Buffer.concat([verdictHeader, verdictBodyBytes ?? verdictSource]);
+    }
+    const verdictDigest = sha256(verdictOutputBytes);
     outputs.push({
       path: join(issueDir, "dispatch.json"),
       bytes: Buffer.from(
@@ -1959,6 +2163,7 @@ function runPrepare(opts, getConfig) {
             model: evidence.model,
             seats: evidence.seats,
             segment: evidence.segment,
+            verdictSha256: verdictDigest,
           },
           null,
           2,
@@ -1966,13 +2171,9 @@ function runPrepare(opts, getConfig) {
         "utf8",
       ),
     });
-    const verdictHeader = Buffer.from(
-      `Candidate-SHA: ${candidateSha}\nManifest-SHA256: ${manifestSha}\nVerifier-Handle: ${evidence.handles.verifier}\n`,
-      "utf8",
-    );
     outputs.push({
-      path: join(issueDir, `verdict-${candidateSha}.md`),
-      bytes: Buffer.concat([verdictHeader, verdictSource]),
+      path: verdictPath,
+      bytes: verdictOutputBytes,
     });
     if (evidence.authorization && approvalsValid) {
       outputs.push(...approvalOutputs);

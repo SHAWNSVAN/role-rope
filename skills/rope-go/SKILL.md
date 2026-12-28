@@ -75,11 +75,22 @@ instead of inventing identifiers or signals.
   only fast-forward merge is allowed, never a merge commit. An empty
   `config.check` reports `未配置项目检查` and continues without a G5 PASS or
   cache reuse; missing/non-string or failing configured checks still fail.
+  When merge approval is missing/invalid, the target branch precondition
+  fails, or the candidate is unsafe (dirty, HEAD mismatch, unreadable, main
+  worktree, unresolved SHA), G5 reports `FAIL G5: project check not run:
+  <reason>` with a hint and neither executes the configured check nor reads or
+  writes its cache; other independently evaluable checks still aggregate.
   Reusing a G5
   project-check PASS requires identical candidate, command, execution
   directory, config/check-script, worktree, environment, and toolchain
   fingerprints; approvals, acceptance, and protected-path checks are always
-  recomputed, and unprovable inputs re-run. Independently evaluable failures
+  recomputed, and unprovable inputs re-run. G1 accepts controlled explicit
+  conclusion lines (`VERDICT: PASS`/`FAIL` formatting variants, standalone
+  `PASS`/`FAIL`, or controlled Chinese pass/fail tokens such as `验收通过`) and
+  rejects quoted, example, transcribed, indented, conflicting, ambiguous, or
+  empty reports. `prepare` binds headerless reports with `dispatch.json`
+  `verdictSha256`, preserves an identical existing headerless verdict, rejects
+  conflicting input metadata, and keeps legacy headed evidence readable. Independently evaluable failures
   are aggregated in one run with named `FAIL <id>` checks and actionable
   `HINT <id>` repair guidance; failures that cannot be evaluated remain named,
   and no ref moves while any blocking failure remains. Main advanced or dirty

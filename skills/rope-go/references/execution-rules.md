@@ -199,9 +199,13 @@ partial verdict reuse remains unadopted.
   config/manifest, not branch behavior.
 - `prepare --coordinator <path> --issue <slug> --candidate-sha <sha>
   --evidence <json>` resolves the candidate commit, validates the frozen
-  manifest criteria blobs, and writes existing-format dispatch, verbatim
-  verdict, and per-action approval evidence without delivering. Input/output
-  contract and a compact example are in the role-kit config reference.
+  manifest criteria blobs, and writes existing-format dispatch, verdict, and
+  per-action approval evidence without delivering. `dispatch.json` records
+  `verdictSha256` for the final stored verdict bytes; an identical headerless
+  verdict already at the issue verdict path is preserved and bound instead of
+  overwritten, while input metadata lines conflicting with the new candidate,
+  manifest, or verifier handle reject the run. Input/output contract and a
+  compact example are in the role-kit config reference.
 - `merge` accepts `--candidate <path>` or `--candidate-sha <sha>` (at least
   one; both require the worktree HEAD to match), only the configured main branch
   (`delivery.mainBranch`, default `main`) as target, and `--approval <file>`
@@ -231,7 +235,13 @@ partial verdict reuse remains unadopted.
   config plus `checkScripts` content, worktree input state (untracked/ignored
   files included), environment variables, and toolchain fingerprint all match.
   Any mismatch or unprovable input re-runs and prints the miss reason; approval,
-  acceptance, and protected-path decisions are never cached. G3 compares
+  acceptance, and protected-path decisions are never cached. When merge
+  approval is missing/invalid, the target branch precondition fails, or the
+  candidate is unsafe (dirty, HEAD-mismatched, unreadable, main worktree, or
+  unresolved SHA), G5 does not execute the configured check and neither reads
+  nor writes the check cache; it reports `FAIL G5: project check not run:
+  <reason>` with a hint while other independently evaluable failures still
+  aggregate. Authorized valid merge runs and caches the check as before. G3 compares
   manifest criterion `blob` values against `<candidateSha>:<path>` git blobs,
   not workspace bytes or a diff against main. Candidate branches that omit
   wiring or change config/manifest/check scripts are named by this
@@ -261,26 +271,35 @@ partial verdict reuse remains unadopted.
   deliberate bypass.
 - `dispatch.json` records `issue`, `candidateSha` (the SHA to merge),
   `manifestSha256` (sha256 of the coordinator-side `manifest.json`),
-  `handles.{executor,orchestrator,verifier}`, plus `model`, `seats`, and
-  `segment`. The gate reads `manifestSha256` as its only manifest-hash
-  anchor and requires `handles.verifier` to differ from the executor and
-  orchestrator handles.
-- `verdict-<candidateSha>.md` is named after the candidate SHA and opens with
-  `Candidate-SHA:`, `Manifest-SHA256:`, and `Verifier-Handle:` lines, followed
-  by the verifier's raw output verbatim. The raw report must contain an
-  unambiguous formal `VERDICT: PASS` or `VERDICT: FAIL` conclusion (standalone
-  or with a `--` reason); extra heading/title or blank lines before it are
-  tolerated with a `FORMAT (advisory)` notice, while empty reports, quoted or
-  example text, inline body references, and duplicated or conflicting
-  conclusions fail G1. G1 parses the formal conclusion after the metadata
-  header so body references are not conclusions, and a recorded FAIL verdict
-  never passes. The gate compares the verdict's `Candidate-SHA`,
-  `Manifest-SHA256`, and `Verifier-Handle` header lines against the candidate
-  and dispatch anchor; body text is never metadata and a verdict-reported
-  hash is never trusted as authority. Cosmetic report-format issues that leave
-  facts, real approval, and independent acceptance intact print
-  `FORMAT (advisory)` and do not independently block; missing or mismatched
-  approval fields, binding metadata, or acceptance remain blocking failures.
+  `handles.{executor,orchestrator,verifier}`, plus `model`, `seats`,
+  `segment`, and `verdictSha256` (sha256 of the final stored verdict bytes).
+  The gate reads `manifestSha256` as its manifest-hash anchor and requires
+  `handles.verifier` to differ from the executor and orchestrator handles.
+- `verdict-<candidateSha>.md` is named after the candidate SHA. Prepared files
+  open with `Candidate-SHA:`, `Manifest-SHA256:`, and `Verifier-Handle:` lines,
+  followed by the verifier's raw output verbatim. The report must contain one
+  unambiguous explicit conclusion line in controlled grammar: `VERDICT: PASS`
+  or `VERDICT: FAIL` (case, whitespace, full-width colon, markdown emphasis,
+  or optional heading variations allowed; optional `--` reason), standalone
+  `PASS` or `FAIL`, or standalone `验收通过`, `验收失败`, `验收不通过`, or
+  `验收未通过`; extra heading/title or blank lines before it are tolerated with
+  a `FORMAT (advisory)` notice, while empty reports, ambiguous body prose,
+  quoted or example text, transcriptions, fenced/quoted/bulleted/indented
+  blocks, inline body references, and duplicated or conflicting conclusions
+  fail G1. G1 parses the same conclusion grammar after any metadata header so
+  body references are not conclusions, and a recorded FAIL verdict never
+  passes. A headerless verdict passes H1 only when `dispatch.json` records a
+  `verdictSha256` digest matching its bytes and dispatch candidate, manifest,
+  and handle facts are valid; legacy headed evidence without a digest remains
+  readable through matching header lines. The gate compares the verdict's
+  `Candidate-SHA`, `Manifest-SHA256`, and `Verifier-Handle` header lines
+  against the candidate and dispatch anchor; conflicting present metadata
+  lines, headerless reports without a digest, replaced reports, and handle
+  conflicts fail H1. Body text is never metadata and a verdict-reported hash is
+  never trusted as authority. Cosmetic report-format issues that leave facts,
+  real approval, and independent acceptance intact print `FORMAT (advisory)`
+  and do not independently block; missing or mismatched approval fields,
+  binding metadata, or acceptance remain blocking failures.
 - `--waive <check-id> --reason <text>` records the waiver in `waivers.json`;
   the waived check still prints and counts as passed.
 

@@ -114,16 +114,26 @@ consumption contract.
   frozen criterion blobs, the Verifier report's formal conclusion, and
   optional explicit authorization before writing anything; write
   existing-format `dispatch.json`, `verdict-<candidateSha>.md`, and per-action
-  `approval-<action>.json`. The report must carry an unambiguous formal
-  `VERDICT: PASS` or `VERDICT: FAIL` conclusion (standalone or with a `--`
-  reason); extra heading/title or blank lines before it are tolerated with a
-  `FORMAT (advisory)` notice. Empty reports, missing or non-formal conclusions,
-  quotes/examples/transcriptions, fenced or indented blocks, and duplicated or
-  conflicting conclusions fail before any write. Raw bytes are copied verbatim
-  after the metadata header; a FAIL verdict cannot pass G1, and binding metadata
-  plus independent seat identity remain required. G1 parses the same formal
-  conclusion after the metadata header, so body references never count as a
-  conclusion. It never runs delivery, changes the main branch, or rewrites the
+  `approval-<action>.json`. The report must carry one unambiguous explicit
+  conclusion line in controlled grammar: `VERDICT: PASS` or `VERDICT: FAIL`
+  (case, whitespace, full-width colon, markdown emphasis, or optional heading
+  variations allowed; optional `--` reason), standalone `PASS` or `FAIL`, or
+  standalone `验收通过`, `验收失败`, `验收不通过`, or `验收未通过`; extra
+  heading/title or blank lines before it are tolerated with a `FORMAT
+  (advisory)` notice. Empty reports, ambiguous body prose, missing or
+  non-formal conclusions, quotes/examples/transcriptions, fenced, quoted,
+  bulleted, or indented blocks, and duplicated or conflicting conclusions fail
+  before any write. Headerless raw bytes are copied verbatim after the
+  canonical metadata header; when an existing headerless verdict already sits
+  at the issue verdict path with bytes identical to the original report,
+  `prepare` preserves it and binds it by digest instead of overwriting.
+  Existing metadata lines in the input report that conflict with the new
+  candidate SHA, manifest hash, or verifier handle fail instead of being
+  stripped and rewrapped. `dispatch.json` records `verdictSha256`, the sha256
+  of the final stored verdict bytes; a FAIL verdict cannot pass G1, and binding
+  metadata plus independent seat identity remain required. G1 parses the same
+  conclusion grammar after any metadata header, so body references never count
+  as a conclusion. It never runs delivery, changes the main branch, or rewrites the
   manifest/criteria. Validation aggregates independently evaluable failures
   across config, evidence, candidate, manifest, verdict, authorization, and
   existing-output conflicts; any failure writes no file and prints an
@@ -148,7 +158,13 @@ consumption contract.
   reports `SKIP G5: 未配置项目检查`, never PASS, and any stale check cache is
   cleared rather than reused; merge and publish still require real approval,
   independent acceptance, candidate binding, protected paths, and other safety
-  boundaries. The gate aggregates independently evaluable failures in one run:
+  boundaries. When merge approval is missing or invalid, the target branch
+  precondition fails, or the candidate is unsafe (dirty, HEAD-mismatched,
+  unreadable, main worktree, or unresolved SHA), G5 reports `FAIL G5: project
+  check not run: <blocking reason>` with a hint and neither executes the
+  configured check nor reads or writes the check cache; other independently
+  evaluable checks still aggregate in the same run. Authorized valid merge keeps
+  running and caching the check as before. The gate aggregates independently evaluable failures in one run:
   missing or contradictory evidence facts, real authorization, independent
   Verifier seat, exact candidate, manifest binding, clean tree,
   fast-forwardability, and protected paths all remain blocking and print
@@ -219,12 +235,19 @@ Coordinator:
   `{ "executor": 1, "verifier": 1 }`).
 - `model`, `segment`: non-empty strings recorded in `dispatch.json`.
 - `verdictFile`: path to the Verifier's original report file. It must contain
-  an unambiguous formal `VERDICT: PASS` or `VERDICT: FAIL` conclusion (standalone
-  or with a `--` reason), optionally preceded only by format-only heading/title
-  or blank lines; quoted text, examples, inline body references, empty files,
-  and multiple or conflicting conclusions are rejected. All bytes are copied
-  verbatim after the `Candidate-SHA:`, `Manifest-SHA256:`, and
-  `Verifier-Handle:` metadata lines.
+  one unambiguous explicit conclusion line in the same controlled grammar as
+  G1: `VERDICT: PASS`/`VERDICT: FAIL` (with formatting variants and optional
+  `--` reason), standalone `PASS`/`FAIL`, or standalone `验收通过`/`验收失败`/
+  `验收不通过`/`验收未通过`; optionally preceded only by format-only
+  heading/title or blank lines. Quoted text, examples, transcriptions, inline
+  body references, fenced/quoted/bulleted/indented blocks, empty files, and
+  multiple or conflicting conclusions are rejected. Headerless input bytes are
+  copied verbatim after the `Candidate-SHA:`, `Manifest-SHA256:`, and
+  `Verifier-Handle:` metadata lines, except an identical headerless verdict
+  already at the issue verdict path is preserved and bound by digest. If the
+  input report has metadata lines, values conflicting with this candidate SHA,
+  manifest hash, or verifier handle reject the run instead of being stripped
+  and rewrapped.
 - `authorization` (optional): explicit user consent. When present it requires
   non-empty `actions` (unique subset of `merge`, `push`, `publish`),
   `approvedBy`, `quote`, and strict ISO `approvedAt`; optional `expiresAt`

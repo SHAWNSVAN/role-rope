@@ -37,7 +37,7 @@ Coordinator 对用户负责，持有目标、范围、验收、验证结论和�
 ## 合并前 gate
 
 - 主分支 merge/push/publish 只在 coordinator 主检出经 `.rope/scripts/delivery-gate.mjs` 执行；feature 分支不走此闸门，Orchestrator、Executor、Verifier 不执行主分支交付。合并、推送、发布主分支前取得用户同意（可提前授权），并写入对应 `action` 的 `.rope/issues/<slug>/approval.json`；授权与证据规则见 `rope-init` skill 的 `references/role-kit-config.md` Approval Evidence 一节。
-- 命令参数、校验与审批字段通过 `rope-init` skill 的 `references/role-kit-config.md` 访问；证据格式与 `dispatch.json`、verdict、manifest 规则见 rope-go execution-rules 的 Delivery gate 节。证据写在 coordinator 侧 `.rope/issues/<slug>/`，verdict 原样落盘 Verifier 输出，不经过 Orchestrator 改述；脚本只核对 handle 一致且席位不同，不抓取会话 handle，不防有意绕行。
+- 命令参数、校验与审批字段通过 `rope-init` skill 的 `references/role-kit-config.md` 访问；证据格式与 `dispatch.json`、verdict、manifest 规则见 rope-go execution-rules 的 Delivery gate 节。证据写在 coordinator 侧 `.rope/issues/<slug>/`，verdict 原样落盘 Verifier 输出，不经过 Orchestrator 改述；`prepare` 记录最终 verdict 字节的 `dispatch.json` digest，保留同字节的既有无元数据头报告并绑定，输入元数据与当前候选/manifest/verifier handle 冲突时拒绝而不改写；没有 digest 绑定的无头报告过不了 H1，旧的有头证据仍按元数据头核对。脚本只核对 handle 一致且席位不同，不抓取会话 handle，不防有意绕行。
 - 每个动作只调用一次 gate：审批前检查用 `merge --check-only`，获批后按动作执行对应命令；只读具名 PASS/FAIL 摘要和退出码。正常流程不读 gate 源码，不手工复算 manifest/审批哈希或 dirty-tree/diff 检查；仅在写证据或具名 FAIL 需要判断时打开证据文件。`dry-run` 只验配置和 manifest 形状，不替代 `--check-only`。
 - 不在 Coordinator 会话里用短等待反复轮询长时间运行的审查或验证；通过宿主原生完成信号或 Orchestrator 收一次结果，原生信号仍只触发收稿或决定。
 - 仅允许配置的主分支且只做 ff-merge，不生成 merge commit；PASS 且审批有效才合并，失败具名卡在哪项，漏接或改动 config/manifest/check 脚本由 coordinator 侧 gate 具名发现。

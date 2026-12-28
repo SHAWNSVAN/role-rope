@@ -343,6 +343,12 @@ test("prepare and evaluate tolerate format-only heading/blank verdict variations
     { rawVerdict: "# Verifier Report\n\nVERDICT: PASS\nAll acceptance checks passed.\n", advisory: true },
     { rawVerdict: "VERDICT: PASS -- all acceptance checks passed\n", advisory: false },
     { rawVerdict: "\r\n## 验证结论\r\n\r\nVERDICT: PASS\r\nreason\r\n", advisory: true },
+    { rawVerdict: "# 验收结论\n\n验收通过\n全部验收项通过\n", advisory: true },
+    { rawVerdict: "**verdict：pass**\nreason\n", advisory: false },
+    { rawVerdict: "VERDICT : pass -- reason\n", advisory: false },
+    { rawVerdict: "验收通过 -- 全部验收项通过\n", advisory: false },
+    { rawVerdict: "VERDICT: **PASS**\nreason\n", advisory: false },
+    { rawVerdict: "## VERDICT: PASS\nreason\n", advisory: false },
   ]) {
     const fixture = makePrepareFixture(rawVerdict);
     try {
@@ -381,6 +387,15 @@ test("verdict format rejects empty, quoted, example, fake, and conflicting repor
     "    VERDICT: PASS\n",
     "`VERDICT: PASS`\n",
     "Body quote:\nVERDICT: PASS\n",
+    "验收通过\n验收不通过\n",
+    "> 验收通过\n",
+    "- 验收通过\n",
+    "    验收通过\n",
+    "`验收通过`\n",
+    "Example:\n验收通过\n",
+    "验收通过 (transcribed)\n",
+    "报告结论：验收通过\n",
+    "The report looks acceptable and should pass all acceptance checks.\n",
   ];
   for (const rawVerdict of invalidReports) {
     const fixture = makePrepareFixture(rawVerdict);
