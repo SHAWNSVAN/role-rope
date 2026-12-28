@@ -1,9 +1,137 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
-import { existsSync, realpathSync, statSync } from "node:fs";
-import { resolve } from "node:path";
+import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
+import { isAbsolute, join, resolve } from "node:path";
 
 const SCHEMA_VERSION = 1;
+const MANUAL_JUDGMENT_SCOPE = [
+  "same-class comparison between recorded failure signatures and evidence",
+  "waiver applicability after prose, check, command, candidate, or input changes",
+  "prose-to-check replacement sufficiency and duplicate active-instruction search",
+  "whether a cleanup candidate is approved for removal",
+];
+
+function isObject(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function nonEmptyString(value) {
+  return typeof value === "string" && value.trim().length > 0;
+}
+
+function nonEmptyValue(value) {
+  if (typeof value === "string") return value.trim().length > 0;
+  if (Array.isArray(value)) return value.length > 0;
+  return isObject(value) && Object.keys(value).length > 0;
+}
+
+function matchesCandidate(recordSha, candidateSha) {
+  if (!candidateSha || !nonEmptyString(recordSha)) return null;
+  return recordSha.trim().toLowerCase() === candidateSha;
+}
+
+function closeoutSkeleton(issue) {
+  const prefix = `.rope/issues/${issue}`;
+  return {
+    issue,
+    mode: "read-only",
+    readOnly: true,
+    deletes: false,
+    status: "ok",
+    statusReason: null,
+    nextStep: null,
+    candidateSha: null,
+    diagnostics: [],
+    manualJudgment: [...MANUAL_JUDGMENT_SCOPE],
+    evidence: { issueDir: prefix, pointers: [] },
+    waivers: { source: `${prefix}/waivers.json`, present: false, status: "absent", records: [] },
+    checkCache: {
+      source: `${prefix}/check-cache.json`,
+      present: false,
+      status: "absent",
+      checkId: null,
+      result: null,
+      candidateSha: null,
+      candidateMatches: null,
+      fingerprint: null,
+    },
+    verdicts: [],
+    repeatedFailures: { source: `${prefix}/repeated-failures.json`, present: false, status: "absent", records: [] },
+  };
+}
+
+function finishCloseout(closeout, diagnostics, nextSteps) {
+  closeout.diagnostics = diagnostics;
+  closeout.status = diagnostics.length > 0 ? "indeterminate" : "ok";
+  closeout.statusReason = diagnostics.length > 0 ? "some-closeout-input-could-not-be-determined" : null;
+  closeout.nextStep =
+    diagnostics.length > 0
+      ? [...new Set(nextSteps)].filter(Boolean).join(" ") || "Review closeout diagnostics; no files, refs, or worktrees were changed."
+      : null;
+  return closeout;
+}
+
+function listIssueFiles(dir, prefix = "") {
+  const files = [];
+  const entries = readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
+  for (const entry of entries) {
+    if (entry.isSymbolicLink()) continue;
+    const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
+    const abs = join(dir, entry.name);
+    if (entry.isDirectory()) files.push(...listIssueFiles(abs, rel));
+    else if (entry.isFile()) files.push(rel);
+  }
+  return files;
+}
+
+function artifactKind(rel) {
+  if (rel === "manifest.json") return "manifest";
+  if (["prd.md", "tasks.md", "e2e.md", "map.md"].includes(rel)) return "issue-doc";
+  if (rel === "verify.md" || rel === "task-review.md") return "report";
+  if (rel === "dispatch.json") return "dispatch";
+  if (/^approval(?:-[a-z]+)?\.json$/.test(rel)) return "approval";
+  if (rel === "waivers.json") return "waivers";
+  if (rel === "check-cache.json") return "check-cache";
+  if (rel === "repeated-failures.json") return "repeated-failures";
+  if (/^verdict-[0-9a-f]+\.md$/i.test(rel)) return "verdict";
+  if (/report/i.test(rel) && rel.endsWith(".md")) return "report";
+  return "artifact";
+}
+
+function resolveInsideRepo(repoPath, target) {
+  const cleaned = target.trim().replace(/\\/g, "/").replace(/^\.\//, "");
+  if (!cleaned || isAbsolute(cleaned) || cleaned.split("/").includes("..")) return null;
+  const abs = resolve(repoPath, cleaned);
+  const rootWithSep = repoPath.endsWith("/") ? repoPath : `${repoPath}/`;
+  return abs.startsWith(rootWithSep) ? abs : null;
+}
+
+function looksLikePathTarget(target) {
+  return !/\s/.test(target) && (target.includes("/") || /\.[A-Za-z0-9]+$/.test(target) || target.startsWith("."));
+}
+
+function parseOccurrence(value) {
+  if (value === 1 || value === "1") return "1";
+  if (value === 2 || value === "2") return "2";
+  if (value === "no-repeat") return "no-repeat";
+  return null;
+}
+
+function parseVerdictText(text) {
+  const fields = { candidateSha: null, manifestSha256: null, verifierHandle: null, verdict: null };
+  for (const line of text.split(/\r?\n/)) {
+    const header = /^(Candidate-SHA|Manifest-SHA256|Verifier-Handle):\s*(\S+)\s*$/.exec(line);
+    if (header) {
+      if (header[1] === "Candidate-SHA") fields.candidateSha = header[2].toLowerCase();
+      else if (header[1] === "Manifest-SHA256") fields.manifestSha256 = header[2].toLowerCase();
+      else fields.verifierHandle = header[2];
+      continue;
+    }
+    const verdict = /^\s*VERDICT:\s*(PASS|FAIL)(?:\s+--\s+\S.*)?\s*$/.exec(line);
+    if (verdict) fields.verdict = verdict[1];
+  }
+  return fields;
+}
 
 function git(cwd, args) {
   const result = spawnSync("git", ["--no-optional-locks", ...args], {
@@ -304,8 +432,8 @@ function classifyBranch(branch, facts, checkedOutWorktrees, base) {
   };
 }
 
-function emptyResult(repo, diagnostics, nextStep) {
-  return {
+function emptyResult(repo, diagnostics, nextStep, issue = null) {
+  const result = {
     schemaVersion: SCHEMA_VERSION,
     command: "inventory",
     readOnly: true,
@@ -332,16 +460,440 @@ function emptyResult(repo, diagnostics, nextStep) {
         unknown: 0,
       },
     },
+    closeout: null,
   };
+  if (issue) {
+    const closeout = closeoutSkeleton(issue);
+    closeout.status = "indeterminate";
+    closeout.statusReason = "repository-not-inspectable";
+    closeout.nextStep = nextStep;
+    closeout.diagnostics = diagnostics.map((item) => ({ ...item }));
+    result.closeout = closeout;
+  }
+  return result;
 }
 
-function inventory(repo) {
+function summarizeCloseout(repoPath, issue, candidateShaArg) {
+  const closeout = closeoutSkeleton(issue);
+  closeout.candidateSha = nonEmptyString(candidateShaArg) ? candidateShaArg.trim().toLowerCase() : null;
+  const diagnostics = [];
+  const nextSteps = [];
+  const diag = (code, scope, message, nextStep) => {
+    diagnostics.push({ code, scope, message });
+    if (nextStep) nextSteps.push(nextStep);
+  };
+  if (!/^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(issue) || issue.includes("..")) {
+    diag(
+      "issue-slug-invalid",
+      issue,
+      "issue slug contains invalid path characters",
+      "Pass --issue with a single .rope/issues/<slug> directory name; no files, refs, or worktrees were changed.",
+    );
+    return finishCloseout(closeout, diagnostics, nextSteps);
+  }
+  const issueDirRel = `.rope/issues/${issue}`;
+  const issueDir = join(repoPath, ".rope", "issues", issue);
+  let issueDirOk = false;
+  try {
+    issueDirOk = existsSync(issueDir) && statSync(issueDir).isDirectory();
+  } catch {
+    issueDirOk = false;
+  }
+  if (!issueDirOk) {
+    diag(
+      "issue-dir-missing",
+      issueDirRel,
+      "issue directory does not exist or is not a directory",
+      "Pass --issue with an existing .rope/issues/<slug> directory; no files, refs, or worktrees were changed.",
+    );
+    return finishCloseout(closeout, diagnostics, nextSteps);
+  }
+  let relFiles;
+  try {
+    relFiles = listIssueFiles(issueDir);
+  } catch (error) {
+    diag(
+      "issue-dir-unreadable",
+      issueDirRel,
+      `cannot list issue artifacts: ${error.message}`,
+      "Make the issue directory readable and rerun inventory; no files, refs, or worktrees were changed.",
+    );
+    return finishCloseout(closeout, diagnostics, nextSteps);
+  }
+  closeout.evidence.pointers = relFiles.map((rel) => ({
+    kind: artifactKind(rel),
+    path: `${issueDirRel}/${rel}`,
+    exists: true,
+  }));
+
+  const waiversPath = join(issueDir, "waivers.json");
+  const waiversSource = `${issueDirRel}/waivers.json`;
+  closeout.waivers.source = waiversSource;
+  if (existsSync(waiversPath)) {
+    closeout.waivers.present = true;
+    let parsed = null;
+    try {
+      parsed = JSON.parse(readFileSync(waiversPath, "utf8"));
+    } catch (error) {
+      closeout.waivers.status = "invalid";
+      diag(
+        "waivers-invalid",
+        waiversSource,
+        `cannot parse waivers.json: ${error.message}`,
+        "Fix waivers.json JSON/shape and rerun inventory; delivery authorization remains governed by delivery-gate, not this summary.",
+      );
+    }
+    if (closeout.waivers.status !== "invalid") {
+      const records = Array.isArray(parsed)
+        ? parsed
+        : isObject(parsed) && Array.isArray(parsed.waivers)
+          ? parsed.waivers
+          : null;
+      if (!records) {
+        closeout.waivers.status = "invalid";
+        diag(
+          "waivers-invalid",
+          waiversSource,
+          "waivers.json must be an array or { waivers: [] }",
+          "Fix waivers.json shape and rerun inventory; delivery authorization remains governed by delivery-gate, not this summary.",
+        );
+      } else {
+        let incomplete = false;
+        closeout.waivers.records = records.map((record, index) => {
+          if (!isObject(record)) {
+            incomplete = true;
+            diag(
+              "waiver-invalid-record",
+              `${waiversSource}[${index}]`,
+              "waiver record must be an object",
+              "Replace the invalid waiver record; no files were changed.",
+            );
+            return { checkId: null, reason: null, candidateSha: null, waivedAt: null, candidateMatches: null, valid: false };
+          }
+          const rawId = record.checkId ?? record.check;
+          const checkId = nonEmptyString(rawId) ? rawId.trim().toUpperCase() : null;
+          const reason = nonEmptyString(record.reason) ? record.reason : null;
+          const recordSha = nonEmptyString(record.candidateSha) ? record.candidateSha.trim().toLowerCase() : null;
+          if (!checkId) {
+            incomplete = true;
+            diag(
+              "waiver-missing-check",
+              `${waiversSource}[${index}]`,
+              "waiver record has no checkId",
+              "Record checkId and reason on every waiver entry; no files were changed.",
+            );
+          }
+          if (!reason) {
+            incomplete = true;
+            diag(
+              "waiver-missing-reason",
+              `${waiversSource}[${index}]`,
+              "waiver record has no reason",
+              "Record why each check was waived; waiver applicability remains manual judgment.",
+            );
+          }
+          if (!recordSha) {
+            incomplete = true;
+            diag(
+              "waiver-missing-candidate",
+              `${waiversSource}[${index}]`,
+              "waiver record has no candidateSha",
+              "Record the waived candidate SHA and recheck applicability after candidate or input changes.",
+            );
+          }
+          return {
+            checkId,
+            reason,
+            candidateSha: recordSha,
+            waivedAt: nonEmptyString(record.waivedAt) ? record.waivedAt : null,
+            candidateMatches: matchesCandidate(recordSha, closeout.candidateSha),
+            valid: Boolean(checkId && reason && recordSha),
+          };
+        });
+        closeout.waivers.status = incomplete ? "incomplete" : "ok";
+      }
+    }
+  }
+
+  const checkCachePath = join(issueDir, "check-cache.json");
+  const checkCacheSource = `${issueDirRel}/check-cache.json`;
+  closeout.checkCache.source = checkCacheSource;
+  if (existsSync(checkCachePath)) {
+    closeout.checkCache.present = true;
+    let parsed = null;
+    let parseError = null;
+    try {
+      parsed = JSON.parse(readFileSync(checkCachePath, "utf8"));
+    } catch (error) {
+      parseError = error.message;
+    }
+    const fingerprint = isObject(parsed) && isObject(parsed.fingerprint) ? parsed.fingerprint : null;
+    const shapeOk =
+      parseError === null &&
+      isObject(parsed) &&
+      parsed.schemaVersion === 1 &&
+      parsed.checkId === "G5" &&
+      parsed.result === "PASS" &&
+      fingerprint !== null;
+    if (!shapeOk) {
+      closeout.checkCache.status = "invalid";
+      diag(
+        "check-cache-invalid",
+        checkCacheSource,
+        parseError
+          ? `cannot parse check-cache.json: ${parseError}`
+          : "check-cache.json must have schemaVersion 1, checkId G5, result PASS, and a fingerprint object",
+        "Regenerate check-cache.json through delivery-gate or leave it out; delivery authorization remains governed by delivery-gate.",
+      );
+    } else {
+      const recordSha = nonEmptyString(parsed.candidateSha)
+        ? parsed.candidateSha.trim().toLowerCase()
+        : nonEmptyString(fingerprint.candidateSha)
+          ? fingerprint.candidateSha.trim().toLowerCase()
+          : null;
+      closeout.checkCache.status = "ok";
+      closeout.checkCache.checkId = parsed.checkId;
+      closeout.checkCache.result = parsed.result;
+      closeout.checkCache.candidateSha = recordSha;
+      closeout.checkCache.candidateMatches = matchesCandidate(recordSha, closeout.candidateSha);
+      closeout.checkCache.fingerprint = {
+        candidateSha: nonEmptyString(fingerprint.candidateSha) ? fingerprint.candidateSha.trim().toLowerCase() : null,
+        checkCommand: nonEmptyString(fingerprint.checkCommand) ? fingerprint.checkCommand : null,
+        executionMode:
+          isObject(fingerprint.execution) && nonEmptyString(fingerprint.execution.mode)
+            ? fingerprint.execution.mode
+            : null,
+        environment: nonEmptyString(fingerprint.environment) ? fingerprint.environment : null,
+      };
+    }
+  }
+
+  for (const rel of relFiles.filter((file) => /^verdict-[0-9a-f]+\.md$/i.test(file))) {
+    const source = `${issueDirRel}/${rel}`;
+    const abs = join(issueDir, rel);
+    let text = null;
+    try {
+      text = readFileSync(abs, "utf8");
+    } catch (error) {
+      diag(
+        "verdict-unreadable",
+        source,
+        `cannot read verdict report: ${error.message}`,
+        "Keep verifier report files readable; no files, refs, or worktrees were changed.",
+      );
+    }
+    if (text === null) continue;
+    const fields = parseVerdictText(text);
+    const parseable = Boolean(fields.candidateSha && fields.verdict);
+    if (!parseable) {
+      diag(
+        "verdict-unparseable",
+        source,
+        "verdict report is missing Candidate-SHA or VERDICT metadata",
+        "Preserve verifier report header metadata and the VERDICT line in verdict-<sha>.md.",
+      );
+    }
+    closeout.verdicts.push({
+      source,
+      candidateSha: fields.candidateSha,
+      manifestSha256: fields.manifestSha256,
+      verifierHandle: fields.verifierHandle,
+      verdict: fields.verdict,
+      candidateMatches: matchesCandidate(fields.candidateSha, closeout.candidateSha),
+      valid: parseable,
+    });
+  }
+
+  const repeatedPath = join(issueDir, "repeated-failures.json");
+  const repeatedSource = `${issueDirRel}/repeated-failures.json`;
+  closeout.repeatedFailures.source = repeatedSource;
+  if (existsSync(repeatedPath)) {
+    closeout.repeatedFailures.present = true;
+    let parsed = null;
+    let parseError = null;
+    try {
+      parsed = JSON.parse(readFileSync(repeatedPath, "utf8"));
+    } catch (error) {
+      parseError = error.message;
+    }
+    if (parseError !== null) {
+      closeout.repeatedFailures.status = "invalid";
+      diag(
+        "repeated-failures-invalid",
+        repeatedSource,
+        `cannot parse repeated-failures.json: ${parseError}`,
+        "Fix repeated-failures.json JSON/shape; same-class decisions and runnable checks remain manual judgment.",
+      );
+    } else {
+      const records = Array.isArray(parsed)
+        ? parsed
+        : isObject(parsed) && Array.isArray(parsed.failures)
+          ? parsed.failures
+          : isObject(parsed) && Array.isArray(parsed.repeatedFailures)
+            ? parsed.repeatedFailures
+            : null;
+      if (!records) {
+        closeout.repeatedFailures.status = "invalid";
+        diag(
+          "repeated-failures-invalid",
+          repeatedSource,
+          "repeated-failures.json must be an array or { failures: [] }",
+          "Fix repeated-failures.json shape; same-class decisions and runnable checks remain manual judgment.",
+        );
+      } else {
+        let incomplete = false;
+        closeout.repeatedFailures.records = records.map((record, index) => {
+          const scope = `${repeatedSource}[${index}]`;
+          const issues = [];
+          const flag = (code, message, nextStep) => {
+            incomplete = true;
+            issues.push(code);
+            diag(code, scope, message, nextStep);
+          };
+          if (!isObject(record)) {
+            flag(
+              "repeated-failure-invalid-record",
+              "repeated-failure record must be an object",
+              "Replace the invalid repeated-failure record; no files were changed.",
+            );
+            return {
+              index,
+              signature: null,
+              occurrence: null,
+              evidence: null,
+              same_class_basis: null,
+              disposition: null,
+              validation: null,
+              valid: false,
+            };
+          }
+          const occurrence = parseOccurrence(record.occurrence);
+          if (!occurrence) {
+            flag(
+              "repeated-failure-invalid-occurrence",
+              "repeated-failure occurrence must be 1, 2, or no-repeat",
+              "Record occurrence as 1, 2, or no-repeat; no files were changed.",
+            );
+          }
+          if (!nonEmptyString(record.signature)) {
+            flag(
+              "repeated-failure-missing-field",
+              "repeated-failure record is missing signature",
+              "Record the normalized failure signature; the script does not infer semantic sameness.",
+            );
+          }
+          if (!nonEmptyValue(record.evidence)) {
+            flag(
+              "repeated-failure-missing-field",
+              "repeated-failure record is missing evidence",
+              "Record an evidence pointer or artifact path; no files were changed.",
+            );
+          }
+          const disposition = nonEmptyString(record.disposition) ? record.disposition.trim() : null;
+          if (!disposition) {
+            flag(
+              "repeated-failure-missing-field",
+              "repeated-failure record is missing disposition",
+              "Record disposition as recorded, check-ticket:<path>, check:<path or command>, or unchanged:<reason>.",
+            );
+          }
+          if (occurrence === "2") {
+            if (!nonEmptyValue(record.same_class_basis)) {
+              flag(
+                "repeated-failure-missing-field",
+                "second occurrence is missing same_class_basis",
+                "Record the comparison facts that make the two failures the same class; the script does not decide sameness.",
+              );
+            }
+            if (!nonEmptyValue(record.validation)) {
+              flag(
+                "repeated-failure-missing-field",
+                "second occurrence is missing validation",
+                "Record how the check ticket/check proves recurrence or why it remains unchanged.",
+              );
+            }
+            if (disposition) {
+              if (disposition.startsWith("check-ticket:")) {
+                const target = disposition.slice("check-ticket:".length).trim();
+                if (!target) {
+                  flag(
+                    "repeated-failure-second-not-runnable",
+                    "second occurrence check-ticket: requires a ticket path",
+                    "Reference a runnable check ticket with path and validation command, or record unchanged:<reason>.",
+                  );
+                } else {
+                  const abs = resolveInsideRepo(repoPath, target);
+                  if (!abs || !existsSync(abs)) {
+                    flag(
+                      "repeated-failure-check-ticket-missing",
+                      `second occurrence check ticket path does not exist: ${target}`,
+                      "Create or correct the runnable check ticket path, or record unchanged:<reason>.",
+                    );
+                  }
+                }
+              } else if (disposition.startsWith("check:")) {
+                const target = disposition.slice("check:".length).trim();
+                if (!target) {
+                  flag(
+                    "repeated-failure-second-not-runnable",
+                    "second occurrence check: requires a path or command",
+                    "Reference a runnable test, guard, script, or check command with validation.",
+                  );
+                } else if (looksLikePathTarget(target)) {
+                  const abs = resolveInsideRepo(repoPath, target);
+                  if (!abs || !existsSync(abs)) {
+                    flag(
+                      "repeated-failure-check-missing",
+                      `second occurrence runnable check path does not exist: ${target}`,
+                      "Correct the runnable check path or record unchanged:<reason>.",
+                    );
+                  }
+                }
+              } else if (disposition.startsWith("unchanged:")) {
+                const reason = disposition.slice("unchanged:".length).trim();
+                if (!reason) {
+                  flag(
+                    "repeated-failure-second-not-runnable",
+                    "second occurrence unchanged: requires a reason",
+                    "Record why the failure remains unchanged, or land it on a runnable check.",
+                  );
+                }
+              } else {
+                flag(
+                  "repeated-failure-second-not-runnable",
+                  `second occurrence disposition must land on a runnable check or unchanged reason: ${disposition}`,
+                  "Use check-ticket:<path>, check:<path or command>, or unchanged:<reason> for a same-class second occurrence.",
+                );
+              }
+            }
+          }
+          return {
+            index,
+            signature: nonEmptyString(record.signature) ? record.signature : null,
+            occurrence,
+            evidence: record.evidence ?? null,
+            same_class_basis: record.same_class_basis ?? null,
+            disposition,
+            validation: record.validation ?? null,
+            valid: issues.length === 0,
+          };
+        });
+        closeout.repeatedFailures.status = incomplete ? "incomplete" : "ok";
+      }
+    }
+  }
+
+  return finishCloseout(closeout, diagnostics, nextSteps);
+}
+
+function inventory(repo, options = {}) {
   const diagnostics = [];
   if (!existsSync(repo) || !statSync(repo).isDirectory()) {
     return emptyResult(
       repo,
       [{ code: "repo-path-invalid", scope: repo, message: "repo path does not exist or is not a directory" }],
       "Pass --repo with an absolute path to a readable git repository; no refs or worktrees were changed.",
+      options.issue ?? null,
     );
   }
   const repoPath = realpathSync(repo);
@@ -351,6 +903,7 @@ function inventory(repo) {
       repoPath,
       [{ code: "not-a-git-repository", scope: repoPath, message: diagnosticText(repoCheck) }],
       "Run the command against a git repository worktree or bare repository; no refs or worktrees were changed.",
+      options.issue ?? null,
     );
   }
 
@@ -360,6 +913,7 @@ function inventory(repo) {
       repoPath,
       [{ code: "git-worktree-list-failed", scope: repoPath, message: diagnosticText(worktreeList) }],
       "Check git repository integrity with `git worktree list --porcelain`; no refs or worktrees were changed.",
+      options.issue ?? null,
     );
   }
   const branchList = git(repoPath, [
@@ -373,6 +927,7 @@ function inventory(repo) {
       repoPath,
       [{ code: "git-for-each-ref-failed", scope: repoPath, message: diagnosticText(branchList) }],
       "Check git refs with `git for-each-ref refs/heads`; no refs or worktrees were changed.",
+      options.issue ?? null,
     );
   }
 
@@ -542,7 +1097,7 @@ function inventory(repo) {
     }
   }
 
-  return {
+  const result = {
     schemaVersion: SCHEMA_VERSION,
     command: "inventory",
     readOnly: true,
@@ -571,21 +1126,35 @@ function inventory(repo) {
         unknown: unknown.length,
       },
     },
+    closeout: null,
   };
+  if (options.issue) {
+    const closeout = summarizeCloseout(repoPath, options.issue, options.candidateSha);
+    result.closeout = closeout;
+    if (closeout.diagnostics.length > 0) {
+      result.diagnostics.push(...closeout.diagnostics);
+      if (result.status === "ok") {
+        result.status = "indeterminate";
+        result.statusReason = "some-closeout-input-could-not-be-determined";
+      }
+      result.nextStep = result.nextStep ? `${result.nextStep} ${closeout.nextStep}` : closeout.nextStep;
+    }
+  }
+  return result;
 }
 
 function usage() {
   return [
-    "Usage: node skills/rope-go/scripts/inventory.mjs --repo <path> [--json]",
+    "Usage: node skills/rope-go/scripts/inventory.mjs --repo <path> [--issue <slug>] [--candidate-sha <sha>] [--json]",
     "",
-    "Read-only branch and worktree inventory with a cleanup preview.",
-    "Never deletes or mutates refs, worktrees, or working trees.",
+    "Read-only branch, worktree, cleanup preview, and optional issue closeout summary.",
+    "Never deletes or mutates refs, worktrees, working trees, waivers, or approvals.",
     "Absent or unresolvable upstreams are never treated as cleanup candidates.",
   ].join("\n");
 }
 
 function parseArgs(argv) {
-  const opts = { repo: null, json: false, help: false };
+  const opts = { repo: null, json: false, help: false, issue: null, candidateSha: null };
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     if (arg === "--json") {
@@ -599,6 +1168,16 @@ function parseArgs(argv) {
     if (arg === "--repo") {
       if (index + 1 >= argv.length) throw new Error("missing value for --repo");
       opts.repo = argv[++index];
+      continue;
+    }
+    if (arg === "--issue") {
+      if (index + 1 >= argv.length) throw new Error("missing value for --issue");
+      opts.issue = argv[++index];
+      continue;
+    }
+    if (arg === "--candidate-sha") {
+      if (index + 1 >= argv.length) throw new Error("missing value for --candidate-sha");
+      opts.candidateSha = argv[++index];
       continue;
     }
     throw new Error(`unknown argument: ${arg}`);
@@ -620,6 +1199,15 @@ function renderText(result) {
   }
   for (const entry of result.branches) {
     lines.push(`branch ${entry.name}: ${entry.disposition} [${entry.reasons.join(", ")}]`);
+  }
+  if (result.closeout) {
+    const closeout = result.closeout;
+    lines.push(`closeout summary ${closeout.issue} (read-only): ${closeout.status}`);
+    lines.push(`  evidence pointers: ${closeout.evidence.pointers.length}`);
+    lines.push(`  waivers: ${closeout.waivers.status} (${closeout.waivers.records.length})`);
+    lines.push(`  check cache: ${closeout.checkCache.status}`);
+    lines.push(`  verdicts: ${closeout.verdicts.length}`);
+    lines.push(`  repeated failures: ${closeout.repeatedFailures.status} (${closeout.repeatedFailures.records.length})`);
   }
   lines.push("cleanup preview (no changes made):");
   if (result.cleanupPreview.actions.length === 0) {
@@ -651,7 +1239,7 @@ async function main() {
     return 0;
   }
   const repo = resolve(process.cwd(), opts.repo);
-  const result = inventory(repo);
+  const result = inventory(repo, { issue: opts.issue, candidateSha: opts.candidateSha });
   if (opts.json) console.log(JSON.stringify(result, null, 2));
   else console.log(renderText(result));
   return 0;

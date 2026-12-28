@@ -35,8 +35,9 @@ Rules:
 - Correction = rewrite brief + re-spawn implementer. Record the first
   failure signature and evidence in the issue record; a same-class repeat
   (reviewable from recorded signatures/evidence rather than a script guess)
-  from a fresh leaf → Human Escalation Stop, with a check ticket/check or a
-  recorded reason it remains unchanged per
+  from a fresh leaf → Human Escalation Stop, with a runnable check ticket/check
+  (test, guard, script, or ticket with path/command) or a recorded reason it
+  remains unchanged per
   [closeout and pruning](../../rope-clear/references/closeout-and-pruning.md#repeated-failures).
   Design/contract defect → immediate stop. A fix round never pauses dispatch
   of other ready slices.
@@ -142,15 +143,21 @@ never merges while a leaf is running that could touch the same paths.
 
 Use `rope-go/scripts/inventory.mjs --repo <path> [--json]` for a read-only
 branch/worktree inventory and cleanup preview; Git structured facts suffice,
-so Orca is not queried. Output separates clean/dirty, merged/unique/diverged
+so Orca is not queried. Add `--issue <slug>` (optionally with
+`--candidate-sha <sha>`) for the same read-only `closeout` summary of existing
+issue evidence pointers, `waivers.json` applicability facts, `check-cache.json`,
+verdict metadata, and `repeated-failures.json` records; it lists fields and
+flags missing runnable-check/unchanged reasons without inferring semantic
+sameness. Output separates clean/dirty, merged/unique/diverged
 commits, cleanup candidates, kept entries, and unknown state; a missing or
 unresolvable upstream is never a cleanup candidate. It prints a preview only
-and never deletes or mutates refs or worktrees. `--json` emits one deterministic
-record (`schemaVersion`, `worktrees`, `branches`, `cleanupPreview`,
+and never deletes or mutates refs, worktrees, waivers, or approvals. `--json` emits one deterministic
+record (`schemaVersion`, `worktrees`, `branches`, `cleanupPreview`, `closeout`,
 `diagnostics`, `nextStep`) for scripts to store; exit code 2 means an argument
 error. Invalid paths, non-git repositories, indeterminate state, or Git failures
 preserve raw diagnostics and `nextStep`, continue the normal flow, and state the
-next action. Unknown entries need resolution before any separate, explicitly
+next action; invalid closeout inputs stay in diagnostics and never block
+delivery authorization or closeout. Unknown entries need resolution before any separate, explicitly
 approved cleanup; finish and clear use the same preview per
 [closeout and pruning](../../rope-clear/references/closeout-and-pruning.md#cleanup-preview-read-only).
 

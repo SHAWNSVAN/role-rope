@@ -40,6 +40,10 @@ test("closeout reference exposes first, second, ordinary, evidence, waiver, and 
     /evidence/i,
     /same class/i,
     /scripts?[\s\S]{0,140}never[\s\S]{0,100}(infer|guess)/i,
+    /never infer semantic sameness/i,
+    /runnable check/i,
+    /manual judgment/i,
+    /repeated-failures\.json/,
     /check ticket\/check/i,
     /remains unchanged/i,
     /Reuse recorded evidence/i,
@@ -50,6 +54,7 @@ test("closeout reference exposes first, second, ordinary, evidence, waiver, and 
     /replacement check/i,
     /duplicate active re-check instruction/i,
     /node skills\/rope-go\/scripts\/inventory\.mjs --repo <path> --json/,
+    /inventory\.mjs --repo <path> --issue <slug>/i,
     /never deletes/i,
     /Missing or unresolvable upstream is never a cleanup\s+candidate/i,
     /raw diagnostics/i,
@@ -89,6 +94,11 @@ test("finish, clear, and go docs wire the shared closeout contract and report al
   assert.match(verify, /Evidence, waivers, repeat failures/);
   assert.match(rules, /closeout-and-pruning\.md#repeated-failures/);
   assert.match(rules, /nextStep/);
+  assert.match(rules, /--issue/);
+  assert.match(finish, /closeout summary/i);
+  assert.match(checklist, /closeout summary/i);
+  assert.match(clear, /closeout summary/i);
+  assert.match(checklist, /manual judgment/i);
 });
 
 test("pruned duplicate prose is replaced by canonical pointers while smoke keeps core structure checks", () => {

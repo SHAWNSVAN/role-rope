@@ -22,8 +22,8 @@ preview: [closeout and pruning](references/closeout-and-pruning.md).
    untracked, and external/installed files. Default scope is this repo's
    `.rope/` knowledge layer; list necessary inbound-reference repairs in the
    batch, including root agent-doc links. Other expansion needs user agreement.
-   When cleanup or worktree decisions are in scope, record the read-only
-   preview per
+   When cleanup or worktree decisions are in scope, pass `--issue <slug>` to
+   record the read-only closeout summary per
    [closeout and pruning](references/closeout-and-pruning.md#cleanup-preview-read-only);
    failures preserve raw diagnostics and `nextStep` without blocking cleanup,
    and never authorize deletion. Record the scope in the existing work record.
@@ -41,7 +41,8 @@ preview: [closeout and pruning](references/closeout-and-pruning.md).
    repetition, and filenames are clues, not proof. Look up recorded evidence,
    prose/check changes, and waiver data per
    [closeout and pruning](references/closeout-and-pruning.md#reuse-recorded-evidence);
-   reuse recorded evidence instead of re-checking it. Done when each proposed
+   reuse recorded evidence instead of re-checking it, and prefer the closeout
+   summary fields/evidence pointers over resident prose. Done when each proposed
    change cites evidence or an open question.
 3. **Approve a batch.** Present a compact table: path/section, problem,
    evidence, proposed edit, preservation method, and reference checks. A row
@@ -81,6 +82,8 @@ preview: [closeout and pruning](references/closeout-and-pruning.md).
    (`first`, `second`, or `none recorded`) with recorded signatures and
    disposition, and cleanup-preview status or failure diagnostics/nextStep per
    [closeout and pruning](references/closeout-and-pruning.md#repeated-failures).
+   Keep waiver audit and rule cleanup read-only; script output lists facts,
+   fields, and evidence pointers, while manual judgment stays explicit.
    If no record exists, use one `.rope/issues/<slug>/quick.md`; keep the
    inventory there, not a separate report per finding. Report a concise diff
    summary. Commit only when authorized by the user's task/workflow, including

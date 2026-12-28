@@ -45,10 +45,11 @@ already carries a `Verdict: PASS` round and nothing changed after it):
    per [architecture gates](../rope-go/references/architecture-gates.md), not code.
 5. Matrix rows point at recorded evidence (spot-check pointers, never re-run).
    Check recorded waivers and repeated-failure outcomes per
-   [closeout and pruning](../rope-clear/references/closeout-and-pruning.md#repeated-failures): first,
-   second, and no-failure dispositions are reviewable from recorded
-   signatures/evidence, waivers remain applicable across prose/check changes,
-   and existing evidence is reused.
+   [closeout and pruning](../rope-clear/references/closeout-and-pruning.md#repeated-failures):
+   run the read-only closeout summary when present
+   (`inventory.mjs --repo <path> --issue <slug> --json`), reuse its evidence
+   pointers, and keep manual judgment for waiver applicability, same-class
+   comparison, and first/second/no-repeat dispositions.
 
 Verified existing evidence may be linked into missing paperwork fields
 directly (recorded under Document Fixes Applied). Never manufacture a
@@ -68,7 +69,8 @@ round unless state changed after it.
 3. Check git status and recent commits. When cleanup or worktree decisions
    are in scope, record the read-only preview from
    [closeout and pruning](../rope-clear/references/closeout-and-pruning.md#cleanup-preview-read-only);
-   failures preserve raw diagnostics and `nextStep` without blocking closeout.
+   pass `--issue <slug>` to include the closeout summary, and preserve raw
+   diagnostics and `nextStep` on failure without blocking closeout.
 4. Update issue docs only if they are missing final status, E2E outcome, commit summary,
    or Architecture Impact documentation outcome.
 5. If Architecture Impact contains a confirmed `pending-finish` outcome, route the
@@ -99,6 +101,6 @@ round unless state changed after it.
 - Do not invent PASS; a missing verdict line is a finding, not a formality.
 - Reuse recorded evidence instead of re-running checks or E2E per
   [closeout and pruning](../rope-clear/references/closeout-and-pruning.md#reuse-recorded-evidence).
-- Do not archive, delete, push, merge, rebase, or clean worktrees unless the user explicitly asks; the inventory preview never authorizes removal.
+- Do not archive, delete, push, merge, rebase, or clean worktrees unless the user explicitly asks; the inventory preview never authorizes removal. Waiver audit and rule cleanup stay read-only; script output lists fields and evidence pointers, while manual judgment stays explicit.
 - Do not invent successful E2E results.
 - Do not force user validation when all required E2E was agent-executable and passed.
