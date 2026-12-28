@@ -50,6 +50,8 @@ test("closeout reference exposes first, second, ordinary, evidence, waiver, and 
     /waivers\.json/,
     /check-cache\.json/,
     /do not re-run/i,
+    /verdictSha256/,
+    /headerless/i,
     /Prose superseded by checks/i,
     /replacement check/i,
     /duplicate active re-check instruction/i,

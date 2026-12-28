@@ -34,10 +34,15 @@ node skills/rope-go/scripts/inventory.mjs --repo <path> --issue <slug> [--candid
 It lists existing issue artifact pointers (`manifest.json`, `prd.md`,
 `tasks.md`, `e2e.md`, reports, dispatch/approval records, `waivers.json`,
 `check-cache.json`, `verdict-<sha>.md`) with applicability facts for the given
-candidate SHA, plus `repeated-failures.json` records when present. Missing or
-invalid inputs stay in `diagnostics` and `nextStep`; they never block delivery
-authorization or closeout, and the summary never mutates files, waivers,
-approvals, refs, or worktrees.
+candidate SHA, plus `repeated-failures.json` records when present. Verdict facts
+report the parsed conclusion (`VERDICT: PASS`/`FAIL` or a controlled standalone
+pass/fail conclusion such as `验收通过`, ignoring quoted, code, example, or
+conflicting lines), header metadata, candidate matching, and whether a headerless
+report is bound by `dispatch.json` `verdictSha256`. Missing, conflicting, or
+digest-mismatched binding facts stay in `diagnostics` and `nextStep`;
+delivery-gate remains the delivery authority. Missing or invalid inputs never
+block delivery authorization or closeout, and the summary never mutates files,
+waivers, approvals, refs, or worktrees.
 
 Reuse recorded commands, results, and pointers; do not re-run project checks,
 E2E items, or verify stages already recorded as passed or terminal. If a

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -32,6 +33,10 @@ function commitFile(cwd, name, content, message) {
   write(cwd, name, content);
   git(cwd, ["add", name]);
   git(cwd, ["commit", "-qm", message]);
+}
+
+function sha256(value) {
+  return createHash("sha256").update(value).digest("hex");
 }
 
 function runInventory(repo, extraArgs = []) {
@@ -492,6 +497,10 @@ test("inventory closeout summary reports reusable evidence, waivers, repeat fail
   assert.equal(closeout.verdicts[0].verdict, "PASS");
   assert.equal(closeout.verdicts[0].verifierHandle, "verifier-a");
   assert.equal(closeout.verdicts[0].candidateMatches, true);
+  assert.equal(closeout.verdicts[0].headerPresent, true);
+  assert.equal(closeout.verdicts[0].bindingSource, "header");
+  assert.equal(closeout.verdicts[0].valid, true);
+  assert.equal(closeout.verdicts[0].digestMatches, null);
 
   const failures = closeout.repeatedFailures.records;
   assert.equal(closeout.repeatedFailures.source, ".rope/issues/demo/repeated-failures.json");
@@ -506,6 +515,128 @@ test("inventory closeout summary reports reusable evidence, waivers, repeat fail
   assert.ok(closeout.manualJudgment.some((item) => /same-class/i.test(item)));
   assert.ok(closeout.manualJudgment.some((item) => /waiver/i.test(item)));
   assert.ok(closeout.manualJudgment.some((item) => /cleanup/i.test(item)));
+});
+
+test("inventory closeout summary reports headerless digest-bound controlled verdicts as valid", () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "rope-closeout-headerless-")));
+  const repo = join(root, "repo");
+  git(root, ["init", "-q", "-b", "main", repo]);
+  commitFile(repo, "base.txt", "base\n", "base");
+  const currentSha = git(repo, ["rev-parse", "HEAD"]);
+  writeNested(repo, ".rope/issues/demo/prd.md", "# PRD\n");
+
+  const raw = Buffer.from("# 验收结论\n\n验收通过\n全部验收项通过\n", "utf8");
+  const verdictPath = `.rope/issues/demo/verdict-${currentSha}.md`;
+  const writeDispatch = (digest) =>
+    writeNested(
+      repo,
+      ".rope/issues/demo/dispatch.json",
+      JSON.stringify(
+        {
+          issue: "demo",
+          candidateSha: currentSha,
+          manifestSha256: "c".repeat(64),
+          handles: { executor: "exec-a", verifier: "verifier-a", orchestrator: "orch-a" },
+          verdictSha256: digest,
+        },
+        null,
+        2,
+      ) + "\n",
+    );
+  writeNested(repo, verdictPath, raw);
+  writeDispatch(sha256(raw));
+
+  const result = runInventoryJson(repo, ["--issue", "demo", "--candidate-sha", currentSha]);
+  assert.equal(result.readOnly, true);
+  assert.equal(result.closeout.status, "ok");
+  assert.deepEqual(result.closeout.diagnostics, []);
+  const verdict = result.closeout.verdicts[0];
+  assert.equal(verdict.headerPresent, false);
+  assert.equal(verdict.bindingSource, "dispatch-verdictSha256");
+  assert.equal(verdict.digestMatches, true);
+  assert.equal(verdict.candidateSha, currentSha);
+  assert.equal(verdict.candidateMatches, true);
+  assert.equal(verdict.verifierHandle, "verifier-a");
+  assert.equal(verdict.verdict, "PASS");
+  assert.equal(verdict.valid, true);
+  assert.ok(!result.closeout.diagnostics.some((item) => item.code === "verdict-unparseable"));
+
+  const quoted = Buffer.from("```\n验收通过\n```\n", "utf8");
+  writeNested(repo, verdictPath, quoted);
+  writeDispatch(sha256(quoted));
+  const rejected = runInventoryJson(repo, ["--issue", "demo", "--candidate-sha", currentSha]);
+  assert.equal(rejected.closeout.diagnostics.some((item) => item.code === "verdict-unparseable"), true);
+  assert.equal(rejected.closeout.verdicts[0].valid, false);
+  assert.equal(rejected.closeout.verdicts[0].verdict, null);
+
+  rmSync(root, { recursive: true, force: true });
+});
+
+test("inventory closeout summary diagnoses digest mismatch and conflicting headers without blocking authorization", () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "rope-closeout-verdict-diag-")));
+  const repo = join(root, "repo");
+  git(root, ["init", "-q", "-b", "main", repo]);
+  commitFile(repo, "base.txt", "base\n", "base");
+  const currentSha = git(repo, ["rev-parse", "HEAD"]);
+  writeNested(repo, ".rope/issues/demo/prd.md", "# PRD\n");
+  writeNested(repo, ".rope/issues/demo/approval-merge.json", "{\n  \"action\": \"merge\"\n}\n");
+  const approvalBefore = readFileSync(join(repo, ".rope/issues/demo/approval-merge.json"), "utf8");
+  const before = snapshotRepo(repo);
+
+  writeNested(repo, `.rope/issues/demo/verdict-${currentSha}.md`, "验收通过\n");
+  writeNested(
+    repo,
+    ".rope/issues/demo/dispatch.json",
+    JSON.stringify(
+      {
+        issue: "demo",
+        candidateSha: currentSha,
+        manifestSha256: "c".repeat(64),
+        handles: { executor: "exec-a", verifier: "verifier-a" },
+        verdictSha256: "f".repeat(64),
+      },
+      null,
+      2,
+    ) + "\n",
+  );
+  const mismatch = runInventoryJson(repo, ["--issue", "demo", "--candidate-sha", currentSha]);
+  assert.equal(mismatch.status, "indeterminate");
+  assert.ok(mismatch.closeout.diagnostics.some((item) => item.code === "verdict-digest-mismatch"));
+  assert.equal(mismatch.closeout.verdicts[0].digestMatches, false);
+  assert.equal(mismatch.closeout.verdicts[0].bindingSource, null);
+  assert.equal(mismatch.closeout.verdicts[0].valid, false);
+  assert.ok(!mismatch.closeout.diagnostics.some((item) => item.code === "verdict-unparseable"));
+
+  writeNested(
+    repo,
+    ".rope/issues/demo/dispatch.json",
+    JSON.stringify({ issue: "demo" }, null, 2) + "\n",
+  );
+  writeNested(
+    repo,
+    `.rope/issues/demo/verdict-${currentSha}.md`,
+    [
+      `Candidate-SHA: ${currentSha}`,
+      `Candidate-SHA: ${"b".repeat(40)}`,
+      `Manifest-SHA256: ${"c".repeat(64)}`,
+      "Verifier-Handle: verifier-a",
+      "",
+      "VERDICT: PASS",
+      "",
+    ].join("\n"),
+  );
+  const conflict = runInventoryJson(repo, ["--issue", "demo", "--candidate-sha", currentSha]);
+  assert.ok(conflict.closeout.diagnostics.some((item) => item.code === "verdict-header-conflict"));
+  const conflicted = conflict.closeout.verdicts[0];
+  assert.deepEqual(conflicted.headerConflicts, ["Candidate-SHA"]);
+  assert.equal(conflicted.bindingSource, null);
+  assert.equal(conflicted.valid, false);
+  assert.equal(conflict.status, "indeterminate");
+  assert.equal(conflict.readOnly, true);
+  assert.deepEqual(snapshotRepo(repo), before);
+  assert.equal(readFileSync(join(repo, ".rope/issues/demo/approval-merge.json"), "utf8"), approvalBefore);
+
+  rmSync(root, { recursive: true, force: true });
 });
 
 test("inventory closeout summary preserves invalid-input diagnostics and nextStep without blocking authorization", () => {

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 
@@ -19,10 +20,8 @@ function nonEmptyString(value) {
   return typeof value === "string" && value.trim().length > 0;
 }
 
-function nonEmptyValue(value) {
-  if (typeof value === "string") return value.trim().length > 0;
-  if (Array.isArray(value)) return value.length > 0;
-  return isObject(value) && Object.keys(value).length > 0;
+function sha256(bytes) {
+  return createHash("sha256").update(bytes).digest("hex");
 }
 
 function matchesCandidate(recordSha, candidateSha) {
@@ -117,20 +116,151 @@ function parseOccurrence(value) {
   return null;
 }
 
-function parseVerdictText(text) {
-  const fields = { candidateSha: null, manifestSha256: null, verifierHandle: null, verdict: null };
-  for (const line of text.split(/\r?\n/)) {
-    const header = /^(Candidate-SHA|Manifest-SHA256|Verifier-Handle):\s*(\S+)\s*$/.exec(line);
-    if (header) {
-      if (header[1] === "Candidate-SHA") fields.candidateSha = header[2].toLowerCase();
-      else if (header[1] === "Manifest-SHA256") fields.manifestSha256 = header[2].toLowerCase();
-      else fields.verifierHandle = header[2];
+const VERDICT_METADATA_KEYS = new Set(["Candidate-SHA", "Manifest-SHA256", "Verifier-Handle"]);
+const VERDICT_KEYWORD_LINE = /^VERDICT\s*[:：]\s*(.+)$/i;
+const VERDICT_TOKEN_LINE = /^(PASS|FAIL)$/i;
+const VERDICT_CN_LINE = /^(验收通过|验收失败|验收不通过|验收未通过)$/;
+
+function isFenceLine(line) {
+  return /^\s{0,3}(?:```|~~~)/.test(line);
+}
+
+function isQuotedOrCodeLine(line) {
+  return /^\s{0,3}>/.test(line) || /^\s{0,3}(?:[-*+]|\d+\.)\s+/.test(line) || /^(?:\t| {4})/.test(line);
+}
+
+function stripMarkdownWrapping(value) {
+  let text = value.trim();
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const marker of ["**", "__", "*", "_"]) {
+      if (text.length > marker.length * 2 && text.startsWith(marker) && text.endsWith(marker)) {
+        text = text.slice(marker.length, text.length - marker.length).trim();
+        changed = true;
+        break;
+      }
+    }
+  }
+  return text;
+}
+
+function normalizeConclusionLine(line) {
+  let value = line.trim().replace(/^#{1,6}\s+/, "");
+  value = stripMarkdownWrapping(value);
+  const separator = /\s+--\s+/.exec(value);
+  let head = value;
+  if (separator) {
+    head = value.slice(0, separator.index);
+    if (!value.slice(separator.index + separator[0].length).trim()) return null;
+  }
+  head = stripMarkdownWrapping(head.trim());
+  const keyword = VERDICT_KEYWORD_LINE.exec(head);
+  if (keyword) {
+    const token = stripMarkdownWrapping(keyword[1].trim());
+    return VERDICT_TOKEN_LINE.test(token) ? token.toUpperCase() : null;
+  }
+  const token = VERDICT_TOKEN_LINE.exec(head);
+  if (token) return token[1].toUpperCase();
+  if (VERDICT_CN_LINE.test(head)) return head === "验收通过" ? "PASS" : "FAIL";
+  return null;
+}
+
+function formalVerdictLine(line) {
+  return isQuotedOrCodeLine(line) ? null : normalizeConclusionLine(line);
+}
+
+function allowedLeadingTitle(line) {
+  if (isQuotedOrCodeLine(line)) return false;
+  const trimmed = line.trim();
+  if (!trimmed) return true;
+  if (/^#{1,6}\s+/.test(trimmed)) return true;
+  if (/^(?:[-*_]\s*){3,}$/.test(trimmed)) return true;
+  if (trimmed.length > 160) return false;
+  if (/[:：;；。.!?！？]$/.test(trimmed)) return false;
+  if (/\b(?:example|sample|quote|quoted|transcrib\w*|excerpt)\b|示例|引用|转述|摘录|举例/i.test(trimmed)) return false;
+  return true;
+}
+
+function parseVerdictReport(lines) {
+  const content = [];
+  let inFence = false;
+  for (const line of lines) {
+    if (isFenceLine(line)) {
+      inFence = !inFence;
       continue;
     }
-    const verdict = /^\s*VERDICT:\s*(PASS|FAIL)(?:\s+--\s+\S.*)?\s*$/.exec(line);
-    if (verdict) fields.verdict = verdict[1];
+    if (!inFence) content.push(line);
   }
-  return fields;
+  let firstIndex = -1;
+  let firstVerdict = null;
+  let leadingTitles = 0;
+  for (let index = 0; index < content.length; index += 1) {
+    const line = content[index];
+    const trimmed = line.trim();
+    if (trimmed === "") continue;
+    const verdict = formalVerdictLine(line);
+    if (verdict) {
+      firstIndex = index;
+      firstVerdict = verdict;
+      break;
+    }
+    if (/VERDICT\s*:/i.test(trimmed)) {
+      return { ok: false, error: `non-formal verdict line before conclusion: ${JSON.stringify(trimmed)}` };
+    }
+    if (!allowedLeadingTitle(line)) {
+      return { ok: false, error: `text before formal verdict conclusion is not a heading/title: ${JSON.stringify(trimmed)}` };
+    }
+    leadingTitles += 1;
+    if (leadingTitles > 3) return { ok: false, error: "too many non-conclusion lines before formal verdict conclusion" };
+  }
+  if (firstIndex === -1) {
+    const hasContent = content.some((line) => line.trim() !== "");
+    return {
+      ok: false,
+      error: hasContent ? "missing formal verdict conclusion line" : "missing verdict line in empty report",
+    };
+  }
+  for (let index = firstIndex + 1; index < content.length; index += 1) {
+    if (content[index].trim() === "") continue;
+    const additional = formalVerdictLine(content[index]);
+    if (!additional) break;
+    if (additional !== firstVerdict) {
+      return { ok: false, error: `conflicting verdict lines: ${firstVerdict} and ${additional}` };
+    }
+    return { ok: false, error: `multiple verdict lines: ${additional}` };
+  }
+  return { ok: true, verdict: firstVerdict };
+}
+
+function parseVerdictHeader(text) {
+  const lines = text.split(/\r?\n/);
+  const entries = new Map();
+  const conflicts = [];
+  let index = 0;
+  while (index < lines.length) {
+    const line = lines[index];
+    if (line.trim() === "") {
+      index += 1;
+      continue;
+    }
+    const match = /^([A-Za-z0-9-]+):[ \t]*(.*)$/.exec(line);
+    if (!match || !VERDICT_METADATA_KEYS.has(match[1])) break;
+    const key = match[1];
+    const value = match[2].trim();
+    if (entries.has(key)) {
+      if (entries.get(key) !== value && !conflicts.includes(key)) conflicts.push(key);
+    } else {
+      entries.set(key, value);
+    }
+    index += 1;
+  }
+  return { entries, conflicts, hasHeader: entries.size > 0, bodyLines: lines.slice(index) };
+}
+
+function parseVerdictDocument(text) {
+  const header = parseVerdictHeader(text);
+  return { header, outcome: parseVerdictReport(header.bodyLines) };
 }
 
 function git(cwd, args) {
@@ -668,12 +798,34 @@ function summarizeCloseout(repoPath, issue, candidateShaArg) {
     }
   }
 
+  let dispatch = null;
+  const dispatchPath = join(issueDir, "dispatch.json");
+  if (existsSync(dispatchPath)) {
+    try {
+      const parsed = JSON.parse(readFileSync(dispatchPath, "utf8"));
+      if (isObject(parsed)) dispatch = parsed;
+    } catch {
+      dispatch = null;
+    }
+  }
+  const dispatchCandidate =
+    isObject(dispatch) && nonEmptyString(dispatch.candidateSha) ? dispatch.candidateSha.trim().toLowerCase() : null;
+  const dispatchManifest =
+    isObject(dispatch) && nonEmptyString(dispatch.manifestSha256) ? dispatch.manifestSha256.trim().toLowerCase() : null;
+  const dispatchVerifier =
+    isObject(dispatch) && isObject(dispatch.handles) && nonEmptyString(dispatch.handles.verifier)
+      ? dispatch.handles.verifier.trim()
+      : null;
+  const dispatchDigest =
+    isObject(dispatch) && typeof dispatch.verdictSha256 === "string" ? dispatch.verdictSha256.trim().toLowerCase() : null;
+  const dispatchDigestValid = dispatchDigest !== null && /^[0-9a-f]{64}$/.test(dispatchDigest);
+
   for (const rel of relFiles.filter((file) => /^verdict-[0-9a-f]+\.md$/i.test(file))) {
     const source = `${issueDirRel}/${rel}`;
     const abs = join(issueDir, rel);
-    let text = null;
+    let bytes = null;
     try {
-      text = readFileSync(abs, "utf8");
+      bytes = readFileSync(abs);
     } catch (error) {
       diag(
         "verdict-unreadable",
@@ -682,25 +834,90 @@ function summarizeCloseout(repoPath, issue, candidateShaArg) {
         "Keep verifier report files readable; no files, refs, or worktrees were changed.",
       );
     }
-    if (text === null) continue;
-    const fields = parseVerdictText(text);
-    const parseable = Boolean(fields.candidateSha && fields.verdict);
-    if (!parseable) {
+    if (bytes === null) continue;
+    const doc = parseVerdictDocument(bytes.toString("utf8"));
+    const header = doc.header;
+    const headerValue = (key, normalize) => {
+      const value = header.entries.get(key);
+      return nonEmptyString(value) ? normalize(value.trim()) : null;
+    };
+    const headerCandidate = headerValue("Candidate-SHA", (value) => value.toLowerCase());
+    const headerManifest = headerValue("Manifest-SHA256", (value) => value.toLowerCase());
+    const headerVerifier = headerValue("Verifier-Handle", (value) => value);
+    const candidateSha = header.hasHeader ? headerCandidate : dispatchCandidate;
+    const manifestSha256 = header.hasHeader ? headerManifest : dispatchManifest;
+    const verifierHandle = header.hasHeader ? headerVerifier : dispatchVerifier;
+    const actualDigest = sha256(bytes);
+    const digestMatches = dispatchDigest === null ? null : dispatchDigestValid && actualDigest === dispatchDigest;
+    const headerConflictFree = header.conflicts.length === 0;
+    const bindingSource = header.hasHeader
+      ? headerConflictFree
+        ? "header"
+        : null
+      : digestMatches === true
+        ? "dispatch-verdictSha256"
+        : null;
+    const missingHeaderFields = header.hasHeader
+      ? ["Candidate-SHA", "Manifest-SHA256", "Verifier-Handle"].filter((key) => !nonEmptyString(header.entries.get(key)))
+      : [];
+    const bindingOk = header.hasHeader
+      ? headerConflictFree && missingHeaderFields.length === 0
+      : digestMatches === true;
+    const valid = doc.outcome.ok && bindingOk && (dispatchDigest === null || digestMatches === true);
+    if (!doc.outcome.ok) {
       diag(
         "verdict-unparseable",
         source,
-        "verdict report is missing Candidate-SHA or VERDICT metadata",
-        "Preserve verifier report header metadata and the VERDICT line in verdict-<sha>.md.",
+        `verdict conclusion is not parseable: ${doc.outcome.error}`,
+        "Record one unambiguous formal verdict conclusion; quoted, code, example, and conflicting lines are not conclusions.",
+      );
+    }
+    if (header.conflicts.length > 0) {
+      diag(
+        "verdict-header-conflict",
+        source,
+        `verdict metadata header has conflicting values for ${header.conflicts.join(", ")}`,
+        "Keep one unambiguous value per metadata key; delivery authorization remains governed by delivery-gate.",
+      );
+    }
+    if (header.hasHeader && missingHeaderFields.length > 0) {
+      diag(
+        "verdict-binding-incomplete",
+        source,
+        `verdict metadata header is missing ${missingHeaderFields.join(", ")}`,
+        "Record complete verdict header metadata or bind a headerless report by dispatch verdictSha256 via prepare.",
+      );
+    }
+    if (!header.hasHeader && dispatchDigest === null) {
+      diag(
+        "verdict-binding-missing",
+        source,
+        "headerless verdict has no dispatch.json verdictSha256 digest binding",
+        "Bind a headerless report through prepare with dispatch.json verdictSha256, or record the metadata header.",
+      );
+    }
+    if (dispatchDigest !== null && digestMatches === false) {
+      diag(
+        "verdict-digest-mismatch",
+        source,
+        dispatchDigestValid
+          ? `verdict sha256 (${actualDigest}) does not match dispatch.json verdictSha256 (${dispatchDigest})`
+          : `dispatch.json verdictSha256 is not 64 hex characters: ${dispatchDigest}`,
+        "Keep the prepared verdict bytes or regenerate dispatch.json and verdict evidence together with prepare; delivery authorization remains governed by delivery-gate.",
       );
     }
     closeout.verdicts.push({
       source,
-      candidateSha: fields.candidateSha,
-      manifestSha256: fields.manifestSha256,
-      verifierHandle: fields.verifierHandle,
-      verdict: fields.verdict,
-      candidateMatches: matchesCandidate(fields.candidateSha, closeout.candidateSha),
-      valid: parseable,
+      headerPresent: header.hasHeader,
+      candidateSha,
+      manifestSha256,
+      verifierHandle,
+      verdict: doc.outcome.ok ? doc.outcome.verdict : null,
+      candidateMatches: matchesCandidate(candidateSha, closeout.candidateSha),
+      bindingSource,
+      digestMatches,
+      headerConflicts: header.conflicts,
+      valid,
     });
   }
 
@@ -744,30 +961,40 @@ function summarizeCloseout(repoPath, issue, candidateShaArg) {
         let incomplete = false;
         closeout.repeatedFailures.records = records.map((record, index) => {
           const scope = `${repeatedSource}[${index}]`;
-          const issues = [];
+          let valid = true;
           const flag = (code, message, nextStep) => {
             incomplete = true;
-            issues.push(code);
+            valid = false;
             diag(code, scope, message, nextStep);
           };
+          const facts = isObject(record)
+            ? {
+                index,
+                signature: nonEmptyString(record.signature) ? record.signature : null,
+                occurrence: parseOccurrence(record.occurrence),
+                evidence: record.evidence ?? null,
+                same_class_basis: record.same_class_basis ?? null,
+                disposition: nonEmptyString(record.disposition) ? record.disposition.trim() : null,
+                validation: record.validation ?? null,
+              }
+            : {
+                index,
+                signature: null,
+                occurrence: null,
+                evidence: null,
+                same_class_basis: null,
+                disposition: null,
+                validation: null,
+              };
           if (!isObject(record)) {
             flag(
               "repeated-failure-invalid-record",
               "repeated-failure record must be an object",
               "Replace the invalid repeated-failure record; no files were changed.",
             );
-            return {
-              index,
-              signature: null,
-              occurrence: null,
-              evidence: null,
-              same_class_basis: null,
-              disposition: null,
-              validation: null,
-              valid: false,
-            };
+            return { ...facts, valid: false };
           }
-          const occurrence = parseOccurrence(record.occurrence);
+          const { occurrence, disposition } = facts;
           if (!occurrence) {
             flag(
               "repeated-failure-invalid-occurrence",
@@ -775,21 +1002,20 @@ function summarizeCloseout(repoPath, issue, candidateShaArg) {
               "Record occurrence as 1, 2, or no-repeat; no files were changed.",
             );
           }
-          if (!nonEmptyString(record.signature)) {
+          if (!facts.signature) {
             flag(
               "repeated-failure-missing-field",
               "repeated-failure record is missing signature",
               "Record the normalized failure signature; the script does not infer semantic sameness.",
             );
           }
-          if (!nonEmptyValue(record.evidence)) {
+          if (!nonEmptyString(record.evidence)) {
             flag(
               "repeated-failure-missing-field",
               "repeated-failure record is missing evidence",
               "Record an evidence pointer or artifact path; no files were changed.",
             );
           }
-          const disposition = nonEmptyString(record.disposition) ? record.disposition.trim() : null;
           if (!disposition) {
             flag(
               "repeated-failure-missing-field",
@@ -798,20 +1024,24 @@ function summarizeCloseout(repoPath, issue, candidateShaArg) {
             );
           }
           if (occurrence === "2") {
-            if (!nonEmptyValue(record.same_class_basis)) {
+            if (!nonEmptyString(record.same_class_basis)) {
               flag(
                 "repeated-failure-missing-field",
                 "second occurrence is missing same_class_basis",
                 "Record the comparison facts that make the two failures the same class; the script does not decide sameness.",
               );
             }
-            if (!nonEmptyValue(record.validation)) {
+            if (!nonEmptyString(record.validation)) {
               flag(
                 "repeated-failure-missing-field",
                 "second occurrence is missing validation",
                 "Record how the check ticket/check proves recurrence or why it remains unchanged.",
               );
             }
+            const pathMissing = (target) => {
+              const abs = resolveInsideRepo(repoPath, target);
+              return !abs || !existsSync(abs);
+            };
             if (disposition) {
               if (disposition.startsWith("check-ticket:")) {
                 const target = disposition.slice("check-ticket:".length).trim();
@@ -821,15 +1051,12 @@ function summarizeCloseout(repoPath, issue, candidateShaArg) {
                     "second occurrence check-ticket: requires a ticket path",
                     "Reference a runnable check ticket with path and validation command, or record unchanged:<reason>.",
                   );
-                } else {
-                  const abs = resolveInsideRepo(repoPath, target);
-                  if (!abs || !existsSync(abs)) {
-                    flag(
-                      "repeated-failure-check-ticket-missing",
-                      `second occurrence check ticket path does not exist: ${target}`,
-                      "Create or correct the runnable check ticket path, or record unchanged:<reason>.",
-                    );
-                  }
+                } else if (pathMissing(target)) {
+                  flag(
+                    "repeated-failure-check-ticket-missing",
+                    `second occurrence check ticket path does not exist: ${target}`,
+                    "Create or correct the runnable check ticket path, or record unchanged:<reason>.",
+                  );
                 }
               } else if (disposition.startsWith("check:")) {
                 const target = disposition.slice("check:".length).trim();
@@ -839,15 +1066,12 @@ function summarizeCloseout(repoPath, issue, candidateShaArg) {
                     "second occurrence check: requires a path or command",
                     "Reference a runnable test, guard, script, or check command with validation.",
                   );
-                } else if (looksLikePathTarget(target)) {
-                  const abs = resolveInsideRepo(repoPath, target);
-                  if (!abs || !existsSync(abs)) {
-                    flag(
-                      "repeated-failure-check-missing",
-                      `second occurrence runnable check path does not exist: ${target}`,
-                      "Correct the runnable check path or record unchanged:<reason>.",
-                    );
-                  }
+                } else if (looksLikePathTarget(target) && pathMissing(target)) {
+                  flag(
+                    "repeated-failure-check-missing",
+                    `second occurrence runnable check path does not exist: ${target}`,
+                    "Correct the runnable check path or record unchanged:<reason>.",
+                  );
                 }
               } else if (disposition.startsWith("unchanged:")) {
                 const reason = disposition.slice("unchanged:".length).trim();
@@ -867,16 +1091,7 @@ function summarizeCloseout(repoPath, issue, candidateShaArg) {
               }
             }
           }
-          return {
-            index,
-            signature: nonEmptyString(record.signature) ? record.signature : null,
-            occurrence,
-            evidence: record.evidence ?? null,
-            same_class_basis: record.same_class_basis ?? null,
-            disposition,
-            validation: record.validation ?? null,
-            valid: issues.length === 0,
-          };
+          return { ...facts, valid };
         });
         closeout.repeatedFailures.status = incomplete ? "incomplete" : "ok";
       }
