@@ -389,11 +389,21 @@ test("task-document publication review and parent-first escalation are wired int
   assert.match(verifier, /报告派发验证的上级/);
   assert.match(skill, /Task-document publication review/);
   assert.match(skill, /task-review\.md/);
+  assert.match(skill, /manifest\.json/);
+  assert.match(skill, /checkScripts/);
+  assert.match(skill, /dry-run/);
   assert.match(rules, /## Task-document publication review/);
   assert.match(rules, /task-review\.md/);
   assert.match(rules, /git hash-object/);
   assert.match(rules, /must-fix/);
   assert.match(rules, /approve/);
+  assert.match(rules, /manifest\.json/);
+  assert.match(rules, /frozen manifest/);
+  assert.match(rules, /baseline commit/);
+  assert.match(rules, /verification checkpoint/);
+  assert.match(rules, /checkScripts/);
+  assert.match(rules, /protected path/i);
+  assert.match(rules, /dry-run/);
 });
 
 test("rope-go gate docs keep candidate-clean contract in execution-rules with a SKILL pointer", async () => {

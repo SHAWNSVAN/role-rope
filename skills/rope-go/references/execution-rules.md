@@ -48,6 +48,13 @@ publication the dispatching parent must have an independent read-only reviewer
 check the task documents being sent; reuse the reviewer leaf or a generic
 read-only worker with explicit instructions — no new role or script.
 
+- **Main-delivery manifest freeze:** for tasks planned to deliver through
+  main, the dispatching party writes and freezes `manifest.json` (criteria
+  paths plus Git blobs, acceptance, budget) before the first dispatch. The
+  frozen manifest must exist when the review runs; record its sha256 in the
+  review. A missing manifest is must-fix and blocks publication. `dry-run` may
+  check config and manifest shape, but it does not run tests or judge actual
+  changes.
 - **Reviewed set:** `prd.md`, `tasks.md`, `e2e.md`, `map.md` if present, plus
   the commands/paths in the dispatch brief. Focus on what will actually be
   sent: every shell/test/validation command, referenced script/file/function/
@@ -55,10 +62,21 @@ read-only worker with explicit instructions — no new role or script.
   existence and current spelling against the repo or an explicitly earlier
   slice; check command syntax, cwd/interpreter, non-destructive scope, and
   expected outcomes; flag stale/renamed paths, placeholders, and impossible
-  steps. Read-only probes (file checks, `--help`, no-mutation dry-runs) are
-  allowed; do not edit, build, run product E2E, or mutate state. Mark
-  unverifiable items explicitly. Do not re-run shape/grill design review or
-  code/architecture review.
+  steps. Declared acceptance commands and their working directories must be
+  usable at the baseline commit; a command that depends on a future slice must
+  name that slice/source and the verification checkpoint where it becomes
+  runnable. An unavailable command without an explicit verification plan is
+  must-fix and blocks publication. Read-only probes (file checks, `--help`,
+  no-mutation dry-runs) are allowed; do not edit, build, run product E2E, or
+  mutate state. Mark unverifiable items explicitly. Do not re-run shape/grill
+  design review or code/architecture review.
+- **Protected paths:** compare every path this plan will write (from the task
+  docs and dispatch brief) against `.rope/config.json`,
+  `.rope/issues/<slug>/manifest.json`, and the paths listed in config
+  `checkScripts`. Any planned hit must be recorded in advance with the path,
+  reason, and handling plan; a missing plan is must-fix. Protected paths are
+  never auto-exempted and their review is not a delivery authorization; final
+  G4 and all delivery gates stay unchanged.
 - **Verdicts and findings:** `approve`, `changes_requested`, or `blocked`;
   list must-fix findings (document path/quote + evidence + minimal correction)
   separately from nits. Any must-fix blocks publication/dispatch; the author
@@ -66,13 +84,14 @@ read-only worker with explicit instructions — no new role or script.
   re-checks only the changed parts. The first round that fails to shrink the
   must-fix set is Human Escalation Stop.
 - **Record and incremental reuse:** write `<issue>/task-review.md` with date,
-  reviewer identity/seat/worker type, verdict, reviewed commit, and
-  `git hash-object` (or equivalent content hashes) of each reviewed task
-  document; record findings and fix/re-review rounds. If the published task
-  doc hashes are unchanged since the last `approve`, reuse that approval
-  without re-review. If a task document or its commands/paths/acceptance steps
-  change, re-review only the changed documents/diffs before the next dispatch
-  and append the delta verdict/hashes.
+  reviewer identity/seat/worker type, verdict, reviewed commit, the frozen
+  manifest sha256, and `git hash-object` (or equivalent content hashes) of each
+  reviewed task document; record findings and fix/re-review rounds. If the
+  published task doc hashes and frozen manifest hash are unchanged since the
+  last `approve`, reuse that approval without re-review. If a task document,
+  its commands/paths/acceptance steps, or the manifest changes, re-review only
+  the changed documents/diffs before the next dispatch and append the delta
+  verdict/hashes.
 
 ## Modes
 

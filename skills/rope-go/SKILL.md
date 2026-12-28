@@ -33,8 +33,14 @@ Architecture constraints, guard/exception evidence, and merge gates: [references
    independent read-only reviewer check the task documents, commands, paths,
    and acceptance steps against the repo; must-fix findings block
    publication, and an approved review is recorded with document hashes in
-   `<issue>/task-review.md`. Later dispatch reuses an unchanged approval and
-   delta-reviews changed commands/acceptance (contract:
+   `<issue>/task-review.md`. For main-delivery tasks, freeze `manifest.json`
+   before first dispatch and record its sha256; acceptance commands and cwd
+   must work at baseline unless future-slice commands name their source and
+   verification checkpoint; planned writes to protected paths
+   (`.rope/config.json`, issue `manifest.json`, config `checkScripts`) need a
+   recorded reason and handling plan (`dry-run` checks only config/manifest
+   shape). Later dispatch reuses an unchanged approval and delta-reviews changed
+   commands/acceptance (contract:
    [execution-rules](references/execution-rules.md) Task-document publication review).
 4. Consume shape's `Execution mode:` (worktree | shared); recheck host
    isolation. Mismatch degrades to shared with a recorded reason. Commit
