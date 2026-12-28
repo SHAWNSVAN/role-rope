@@ -166,7 +166,8 @@ without action.
 
 **Summary-only consumption:** before approval, use `merge --check-only` once
 for branch checks; then run one delivery command for the approved action. Read
-only the gate's printed PASS/FAIL check names and exit status. Do not read the
+only the gate's printed PASS/FAIL check names, HINT repair guidance, and exit
+status. Do not read the
 gate source, recompute manifest/approval hashes, or duplicate dirty-tree/diff
 checks by hand in the normal flow; open the evidence files only when writing
 them or when a named FAIL needs judgment. `dry-run` only checks config and
@@ -206,9 +207,17 @@ partial verdict reuse remains unadopted.
   removes it even on failure.
 - The gate runs the five checks plus handle and F1 (target branch HEAD is an
   ancestor of the candidate and the coordinator checkout has no
-  staged/unstaged tracked changes), then fast-forwards only on all-pass. Any
-  failure stops and names the failed check; an advanced or dirty main branch
-  fails F1 and requires rebasing the candidate and re-verifying. The check
+  staged/unstaged tracked changes), then fast-forwards only on all-pass. The
+  gate aggregates independently evaluable failures in one run: each blocking
+  failure prints `FAIL <id>` with actionable `HINT <id>` repair guidance, and
+  failures that cannot be evaluated stay named failures. Missing or
+  contradictory facts, real authorization, independent Verifier seat, exact
+  candidate, manifest binding, clean tree, fast-forwardability, and protected
+  paths all block; no ref moves while any remains. An advanced or dirty main
+  branch fails F1 and requires rebasing the candidate and re-verifying.
+  Git-state invariants and blocking facts are evaluated before formatting
+  advice. The coordinator `.rope/config.json` is loaded and validated once per
+  CLI invocation across dry-run, prepare, merge, push, and publish. The check
   command comes from the coordinator-side `.rope/config.json`; a PASS may be
   reused from `.rope/issues/<slug>/check-cache.json` only when the candidate
   SHA, resolved command, execution directory/mode, coordinator and execution
@@ -227,12 +236,16 @@ partial verdict reuse remains unadopted.
 - `push` requires current branch = main branch, clean worktree (only local
   `.rope/` content and untracked `AGENTS.override.md` are allowed untracked),
   HEAD = approval `sha`, and `action:"push"`/matching branch, then runs
-  `git push <delivery.remote|origin> <mainBranch>`. `publish` requires the
-  same branch/clean/SHA/action checks, approval `version`/`tag` matching
-  `delivery.versionCommand` output and a tag at HEAD (`tagPrefix` default `v`),
-  non-empty `delivery.publishCommand`, and a configured config `check` passing;
-  an empty check reports `SKIP CHECK: 未配置项目检查` and continues without a
-  check PASS, then runs the publish command in the main checkout.
+  `git push <delivery.remote|origin> <mainBranch>`. Branch, clean-tree, HEAD,
+  and approval failures aggregate as named `FAIL`/`HINT` lines before any push.
+  `publish` requires the same branch/clean/SHA/action checks, approval
+  `version`/`tag` matching `delivery.versionCommand` output and a tag at HEAD
+  (`tagPrefix` default `v`), non-empty `delivery.publishCommand`, and a
+  configured config `check` passing; static failures aggregate before any
+  configured command runs, and version/tag/check failures aggregate before the
+  publish command. An empty check reports `SKIP CHECK: 未配置项目检查` and
+  continues without a check PASS, then runs the publish command in the main
+  checkout.
 - `manifest.json`, `dispatch.json`, `approval.json`, `verdict-<candidateSha>.md`
   and `waivers.json` live on the coordinator side under
   `.rope/issues/<slug>/`, never in the candidate branch. Coordinator writes

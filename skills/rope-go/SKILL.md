@@ -79,10 +79,14 @@ instead of inventing identifiers or signals.
   project-check PASS requires identical candidate, command, execution
   directory, config/check-script, worktree, environment, and toolchain
   fingerprints; approvals, acceptance, and protected-path checks are always
-  recomputed, and unprovable inputs re-run. Failures name the failed check;
-  main advanced or dirty requires rebase and re-verification; missing wiring
-  or changes to config/manifest/check scripts are named by the
-  coordinator-side gate; format-only defects print a non-blocking advisory.
+  recomputed, and unprovable inputs re-run. Independently evaluable failures
+  are aggregated in one run with named `FAIL <id>` checks and actionable
+  `HINT <id>` repair guidance; failures that cannot be evaluated remain named,
+  and no ref moves while any blocking failure remains. Main advanced or dirty
+  requires rebase and re-verification; missing wiring or changes to
+  config/manifest/check scripts are named by the coordinator-side gate.
+  Git-state invariants and blocking facts are reported before
+  `FORMAT (advisory)` formatting advice; format-only defects stay non-blocking.
 - `push` and `publish` require current branch = main branch, clean worktree,
   HEAD = approval `sha`, and matching approval action; `publish` also
   checks version/tag and config `check` against `delivery.versionCommand` and

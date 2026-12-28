@@ -2242,3 +2242,260 @@ test("prepare rejects leading conflicting raw verdict lines", () => {
     fixture.cleanup();
   }
 });
+
+function runGateCountingConfigReads(args, configPath, fixtureRoot) {
+  const hookPath = join(fixtureRoot, "count-config-reads.cjs");
+  const countPath = join(fixtureRoot, "config-reads.log");
+  write(
+    hookPath,
+    [
+      "const fs = require('fs');",
+      "const original = fs.readFileSync;",
+      "fs.readFileSync = function(path, ...rest) {",
+      "  try {",
+      "    if (String(path) === process.env.COUNT_CONFIG_PATH) fs.appendFileSync(process.env.COUNT_CONFIG_FILE, '1\\n');",
+      "  } catch {}",
+      "  return original.call(this, path, ...rest);",
+      "};",
+    ].join("\n")
+  );
+  rmSync(countPath, { force: true });
+  const result = spawnSync(process.execPath, ["--require", hookPath, GATE, ...args], {
+    encoding: "utf8",
+    env: {
+      ...process.env,
+      COUNT_CONFIG_PATH: configPath,
+      COUNT_CONFIG_FILE: countPath,
+    },
+  });
+  const count = existsSync(countPath)
+    ? readFileSync(countPath, "utf8").split("\n").filter(Boolean).length
+    : 0;
+  return {
+    status: result.status,
+    output: `${result.stdout ?? ""}${result.stderr ?? ""}`,
+    count,
+  };
+}
+
+test("merge aggregates independent blocking failures, repair hints, and retains main ref", () => {
+  const fixture = makeFixture({ check: 'node -e "process.exit(5)"' });
+  try {
+    write(join(fixture.coordinator, "src", "impl.js"), "export const value = 700;\n");
+    git(fixture.coordinator, ["add", "src/impl.js"]);
+    git(fixture.coordinator, ["commit", "-m", "advance main"]);
+    const advancedMain = git(fixture.coordinator, ["rev-parse", "main"]).toLowerCase();
+    write(join(fixture.coordinator, "src", "impl.js"), "export const value = 701;\n");
+    write(join(fixture.candidate, "untracked-scratch.txt"), "dirty\n");
+    const manifest = JSON.parse(readFileSync(fixture.manifestPath, "utf8"));
+    manifest.criteria[0].blob = "c".repeat(40);
+    write(fixture.manifestPath, JSON.stringify(manifest, null, 2) + "\n");
+    unlinkSync(join(fixture.issueDir, `verdict-${fixture.candidateSha}.md`));
+    const manifestBefore = readFileSync(fixture.manifestPath);
+
+    const result = runGate([
+      "merge",
+      "--coordinator", fixture.coordinator,
+      "--candidate", fixture.candidate,
+      "--issue", SLUG,
+      "--target-branch", "main",
+    ]);
+    assert.equal(result.status, 1, result.output);
+    for (const id of ["CANDIDATE", "APPROVAL", "G1", "G2", "G3", "G5", "H1", "F1"]) {
+      assert.match(result.output, new RegExp(`FAIL ${id}`), result.output);
+      assert.match(result.output, new RegExp(`HINT ${id}:`), result.output);
+    }
+    assert.match(result.output, /G5: .*candidate/i);
+    assert.match(result.output, /staged\/unstaged/i);
+    assert.doesNotMatch(result.output, /MERGED/);
+    assert.equal(git(fixture.coordinator, ["rev-parse", "main"]).toLowerCase(), advancedMain);
+    assert.ok(readFileSync(fixture.manifestPath).equals(manifestBefore), "gate must not rewrite evidence");
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test("protected-path failures aggregate while format advice stays separated from blocking facts", () => {
+  {
+    const fixture = makeFixture();
+    try {
+      const mainBefore = git(fixture.coordinator, ["rev-parse", "main"]).toLowerCase();
+      write(join(fixture.candidate, ".rope", "config.json"), JSON.stringify({ check: "true" }));
+      git(fixture.candidate, ["add", ".rope/config.json"]);
+      git(fixture.candidate, ["commit", "-m", "touch protected config"]);
+      const result = runGate(checkArgs(fixture));
+      assert.equal(result.status, 1, result.output);
+      assert.match(result.output, /FAIL G4/);
+      assert.match(result.output, /FAIL G1/);
+      assert.match(result.output, /FAIL G2/);
+      assert.match(result.output, /HINT G4:/);
+      assert.equal(git(fixture.coordinator, ["rev-parse", "main"]).toLowerCase(), mainBefore);
+    } finally {
+      fixture.cleanup();
+    }
+  }
+
+  {
+    const fixture = makeFixture();
+    try {
+      const mainBefore = git(fixture.coordinator, ["rev-parse", "main"]).toLowerCase();
+      const verdictPath = join(fixture.issueDir, `verdict-${fixture.candidateSha}.md`);
+      write(verdictPath, [
+        `Candidate-SHA: ${fixture.candidateSha}`,
+        `Manifest-SHA256: ${fixture.manifestSha}`,
+        "Verifier-Handle: ver-1",
+        "# Verifier Report",
+        "",
+        "VERDICT: PASS",
+        "accepted",
+      ].join("\n"));
+      const result = runGate([
+        "merge",
+        "--coordinator", fixture.coordinator,
+        "--candidate", fixture.candidate,
+        "--issue", SLUG,
+      ]);
+      assert.equal(result.status, 1, result.output);
+      assert.match(result.output, /FAIL APPROVAL/);
+      assert.match(result.output, /FORMAT \(advisory\)/);
+      assert.ok(result.output.indexOf("FAIL APPROVAL") < result.output.indexOf("FORMAT (advisory)"));
+      assert.equal(git(fixture.coordinator, ["rev-parse", "main"]).toLowerCase(), mainBefore);
+    } finally {
+      fixture.cleanup();
+    }
+  }
+
+  {
+    const fixture = makeFixture({ handles: { executor: "ver-1", orchestrator: "orch-1", verifier: "ver-1" } });
+    try {
+      const mainBefore = git(fixture.coordinator, ["rev-parse", "main"]).toLowerCase();
+      const verdictPath = join(fixture.issueDir, `verdict-${fixture.candidateSha}.md`);
+      write(verdictPath, [
+        `Candidate-SHA: ${fixture.candidateSha}`,
+        `Manifest-SHA256: ${fixture.manifestSha}`,
+        "Verifier-Handle: ver-1",
+        "",
+        "VERDICT: PASS",
+        "accepted",
+      ].join("\n"));
+      const result = runGate([
+        "merge",
+        "--coordinator", fixture.coordinator,
+        "--candidate", fixture.candidate,
+        "--issue", SLUG,
+        "--approval", writeApproval(fixture),
+      ]);
+      assert.equal(result.status, 1, result.output);
+      assert.match(result.output, /FAIL H1/);
+      assert.match(result.output, /FORMAT \(advisory\)/);
+      assert.ok(result.output.indexOf("FAIL H1") < result.output.indexOf("FORMAT (advisory)"));
+      assert.equal(git(fixture.coordinator, ["rev-parse", "main"]).toLowerCase(), mainBefore);
+    } finally {
+      fixture.cleanup();
+    }
+  }
+});
+
+test("delivery-gate loads the coordinator config once per CLI invocation", () => {
+  const fixture = makeFixture();
+  try {
+    const configPath = join(fixture.coordinator, ".rope", "config.json");
+    const dryRun = runGateCountingConfigReads(["dry-run", "--repo", fixture.coordinator], configPath, fixture.root);
+    assert.equal(dryRun.status, 0, dryRun.output);
+    assert.equal(dryRun.count, 1, dryRun.output);
+
+    const checked = runGateCountingConfigReads(checkArgs(fixture), configPath, fixture.root);
+    assert.equal(checked.status, 0, checked.output);
+    assert.equal(checked.count, 1, checked.output);
+
+    const merged = runGateCountingConfigReads([
+      "merge",
+      "--coordinator", fixture.coordinator,
+      "--candidate", fixture.candidate,
+      "--issue", SLUG,
+      "--approval", writeApproval(fixture),
+    ], configPath, fixture.root);
+    assert.equal(merged.status, 0, merged.output);
+    assert.equal(merged.count, 1, merged.output);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test("prepare and dry-run aggregate independent validation failures without writing", () => {
+  {
+    const fixture = makePrepareFixture();
+    try {
+      unlinkSync(fixture.manifestPath);
+      writePrepareEvidence(fixture, {
+        handles: { executor: "exec-1", orchestrator: "orch-1", verifier: "exec-1" },
+        authorization: prepareAuthorization()
+      });
+      const result = runGate(prepareArgs(fixture));
+      assert.equal(result.status, 1, result.output);
+      assert.match(result.output, /FAIL EVIDENCE/);
+      assert.match(result.output, /FAIL MANIFEST/);
+      assert.equal(existsSync(fixture.dispatchPath), false);
+      assert.equal(existsSync(join(fixture.issueDir, `verdict-${fixture.candidateSha}.md`)), false);
+      assert.equal(existsSync(join(fixture.issueDir, "approval-merge.json")), false);
+    } finally {
+      fixture.cleanup();
+    }
+  }
+
+  {
+    const fixture = makeFixture();
+    try {
+      const configPath = join(fixture.coordinator, ".rope", "config.json");
+      const config = JSON.parse(readFileSync(configPath, "utf8"));
+      delete config.check;
+      write(configPath, JSON.stringify(config, null, 2));
+      const manifest = JSON.parse(readFileSync(fixture.manifestPath, "utf8"));
+      manifest.criteria[0].blob = "abc";
+      write(fixture.manifestPath, JSON.stringify(manifest, null, 2));
+      const result = runGate(["dry-run", "--repo", fixture.coordinator]);
+      assert.equal(result.status, 1, result.output);
+      assert.match(result.output, /FAIL config/);
+      assert.match(result.output, /FAIL manifest/);
+    } finally {
+      fixture.cleanup();
+    }
+  }
+});
+
+test("push and publish aggregate static blocking failures without external action", () => {
+  {
+    const fixture = makeFixture();
+    try {
+      const remote = addRemote(fixture);
+      write(join(fixture.coordinator, "junk.txt"), "untracked\n");
+      const result = runGate(["push", "--coordinator", fixture.coordinator]);
+      assert.equal(result.status, 1, result.output);
+      assert.match(result.output, /FAIL CLEAN/);
+      assert.match(result.output, /FAIL APPROVAL/);
+      assert.match(result.output, /HINT CLEAN:/);
+      assert.match(result.output, /HINT APPROVAL:/);
+      assert.equal(existsSync(join(remote, "refs", "heads", "main")), false);
+    } finally {
+      fixture.cleanup();
+    }
+  }
+
+  {
+    const fixture = makePublishFixture();
+    try {
+      write(join(fixture.coordinator, "src", "impl.js"), "export const value = 12;\n");
+      const result = runGate([
+        "publish",
+        "--coordinator", fixture.coordinator,
+        "--approval", publishApproval(fixture, { action: "push" }),
+      ]);
+      assert.equal(result.status, 1, result.output);
+      assert.match(result.output, /FAIL CLEAN/);
+      assert.match(result.output, /FAIL APPROVAL/);
+      assert.equal(existsSync(join(fixture.coordinator, "published.txt")), false);
+    } finally {
+      fixture.cleanup();
+    }
+  }
+});

@@ -96,7 +96,7 @@ see `rope-go/references/execution-rules.md` Delivery gate for the summary-only
 consumption contract.
 
 - `dry-run --repo <path>`: validate config and issue manifests without git or
-  checks.
+  checks, aggregating independent config and manifest failures.
 - `prepare --coordinator <path> --issue <slug> --candidate-sha <sha>
   --evidence <json>`: validate config, issue manifest, candidate commit,
   frozen criterion blobs, the Verifier report's formal conclusion, and
@@ -112,8 +112,11 @@ consumption contract.
   plus independent seat identity remain required. G1 parses the same formal
   conclusion after the metadata header, so body references never count as a
   conclusion. It never runs delivery, changes the main branch, or rewrites the
-  manifest/criteria. Existing identical evidence is left unchanged; differing
-  existing evidence is rejected without writing any file.
+  manifest/criteria. Validation aggregates independently evaluable failures
+  across config, evidence, candidate, manifest, verdict, authorization, and
+  existing-output conflicts; any failure writes no file and prints an
+  actionable `HINT <label>:` line. Existing identical evidence is left
+  unchanged; differing existing evidence is rejected without writing any file.
 - `merge --coordinator <path> --issue <slug> (--candidate <path> |
   --candidate-sha <sha>) [--target-branch <branch>] [--approval <file>]
   [--waive <id> --reason <text>] [--check-only]`: target must equal the
@@ -133,16 +136,26 @@ consumption contract.
   reports `SKIP G5: 未配置项目检查`, never PASS, and any stale check cache is
   cleared rather than reused; merge and publish still require real approval,
   independent acceptance, candidate binding, protected paths, and other safety
-  boundaries. Report-format defects that leave real approval and independent
-  acceptance intact print `FORMAT (advisory)` and do not independently block;
-  missing approval, acceptance, candidate binding, dirty tree, or
-  non-fast-forward still fails.
+  boundaries. The gate aggregates independently evaluable failures in one run:
+  missing or contradictory evidence facts, real authorization, independent
+  Verifier seat, exact candidate, manifest binding, clean tree,
+  fast-forwardability, and protected paths all remain blocking and print
+  `FAIL <id>` with actionable `HINT <id>` repair guidance; checks that cannot be
+  evaluated stay named failures. Git-state invariants and blocking facts are
+  evaluated before formatting advice. Report-format defects that leave real
+  approval and independent acceptance intact print `FORMAT (advisory)` and do
+  not independently block; missing approval, acceptance, candidate binding,
+  dirty tree, or non-fast-forward still fails. The coordinator
+  `.rope/config.json` is loaded and validated once per CLI invocation across
+  dry-run, prepare, merge, push, and publish.
 - `push --coordinator <path> --approval <file>`: requires current branch =
   configured main branch, clean worktree (no tracked changes or untracked files
   besides local `.rope/` content and untracked `AGENTS.override.md`), HEAD equal
   to approval `sha`, approval `action:"push"` and matching `targetBranch`; runs
   `git push <delivery.remote|origin> <mainBranch>`. Missing, boolean, or wildcard
-  approval evidence refuses before any external action.
+  approval evidence refuses before any external action. Independently
+  evaluable branch, clean-tree, HEAD, and approval failures aggregate as
+  `FAIL <id>` plus `HINT <id>` before any push.
 - `publish --coordinator <path> --approval <file>`: requires current branch =
   main branch, clean worktree, HEAD equal to approval `sha`, approval
   `action:"publish"` and matching `targetBranch`. Requires non-empty
@@ -152,7 +165,10 @@ consumption contract.
   `check` must exit 0. An empty config `check` reports `SKIP CHECK:
   未配置项目检查` and continues without recording a check PASS. Then runs
   `delivery.publishCommand` in the main checkout. Commands are configured,
-  never hard-coded to npm or a repository.
+  never hard-coded to npm or a repository. Static branch, clean-tree, HEAD,
+  approval, and configured-command failures aggregate before any configured
+  command runs; version, tag, and check failures aggregate before
+  `delivery.publishCommand` runs.
 
 ## Approval Evidence
 
