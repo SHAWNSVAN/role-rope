@@ -16,7 +16,6 @@ import {
   SLUG,
   assertParentUnchanged,
   baseEvidence,
-  checkOnlyExternal,
   externalArgs,
   git,
   issueHasNoRope,
@@ -31,7 +30,22 @@ import {
   writeVerdict,
 } from "../experiments/s3-child-delivery/lib.mjs";
 
-test("E4 external mode runs brief, preflight, prepare, check-only and local delivery for two independent child repos with same SHA and slug", () => {
+
+function externalPreflight(fixture, label, repoOverride = null) {
+  const entry = fixture.repos[label];
+  return runGate(
+    [
+      "preflight",
+      "--repo", repoOverride ?? entry.repo,
+      "--config", entry.configPath,
+      "--evidence-root", entry.mgmt,
+      "--issue", SLUG,
+    ],
+    { cwd: fixture.parent },
+  );
+}
+
+test("E4 external mode runs brief, preflight, prepare, and exact-SHA local delivery for two independent child repos with same SHA and slug", () => {
   const fixture = makeE4Fixture();
   try {
     for (const label of ["A", "B"]) {
@@ -74,44 +88,22 @@ test("E4 external mode runs brief, preflight, prepare, check-only and local deli
       assert.equal(binding.configSha256, sha256(readFileSync(entry.configPath)));
       assert.ok(issueHasNoRope(entry));
 
-      const checked = checkOnlyExternal(fixture, label);
-      assert.equal(checked.status, 0, checked.output);
-      for (const id of ["G1", "G2", "G3", "G4", "G5", "H1", "F1"]) {
-        assert.match(checked.output, new RegExp(`PASS ${id}`));
-      }
-      const cache = JSON.parse(readFileSync(join(entry.issueDir, "check-cache.json"), "utf8"));
-      assert.deepEqual(cache.fingerprint.binding, {
-        repoCommonDir: binding.repoCommonDir,
-        configSha256: binding.configSha256,
-      });
-      assert.ok(issueHasNoRope(entry));
-
+      const filesBeforeMerge = readdirSync(entry.issueDir).sort();
       const merged = runGate(
         [
           "merge",
-          ...externalArgs(fixture, label, [
-            "--candidate-sha",
-            fixture.candidateSha,
-            "--issue",
-            SLUG,
-            "--approval",
-            join(entry.issueDir, "approval-merge.json"),
-          ]),
+          "--repo", entry.repo,
+          "--target-branch", "main",
+          "--candidate-sha", fixture.candidateSha,
         ],
         { cwd: fixture.parent },
       );
       assert.equal(merged.status, 0, merged.output);
-      assert.match(merged.output, /PASS APPROVAL/);
       assert.match(merged.output, /MERGED main/);
       assert.equal(git(entry.repo, ["rev-parse", "main"]).stdout.trim().toLowerCase(), fixture.candidateSha);
       assert.equal(git(entry.repo, ["rev-parse", "main"]).stdout.trim().toLowerCase() !== beforeMain, true);
-      const mergeIntent = JSON.parse(
-        readFileSync(join(entry.issueDir, `intent-merge-${fixture.candidateSha}.json`), "utf8"),
-      );
-      assert.deepEqual(mergeIntent.repoBinding, {
-        repoCommonDir: binding.repoCommonDir,
-        configSha256: binding.configSha256,
-      });
+      assert.deepEqual(readdirSync(entry.issueDir).sort(), filesBeforeMerge);
+      assert.equal(existsSync(join(entry.issueDir, "check-cache.json")), false);
       assert.ok(issueHasNoRope(entry));
 
       git(entry.repo, ["tag", "v1.2.3"]);
@@ -184,7 +176,8 @@ test("E4 external binding rejects swapped configs/evidence, config byte changes,
       writeVerdict(fixture, label);
       const prepared = prepareExternal(fixture, label);
       assert.equal(prepared.status, 0, prepared.output);
-      assert.equal(checkOnlyExternal(fixture, label).status, 0);
+      const preflight = externalPreflight(fixture, label);
+      assert.equal(preflight.status, 0, preflight.output);
     }
     const entryA = fixture.repos.A;
     const entryB = fixture.repos.B;
@@ -192,16 +185,13 @@ test("E4 external binding rejects swapped configs/evidence, config byte changes,
 
     const swappedToBConfig = runGate(
       [
-        "merge",
-        "--check-only",
+        "preflight",
         "--repo",
         entryA.repo,
         "--config",
         entryB.configPath,
         "--evidence-root",
         entryA.mgmt,
-        "--candidate-sha",
-        fixture.candidateSha,
         "--issue",
         SLUG,
       ],
@@ -212,16 +202,13 @@ test("E4 external binding rejects swapped configs/evidence, config byte changes,
 
     const swappedToAConfig = runGate(
       [
-        "merge",
-        "--check-only",
+        "preflight",
         "--repo",
         entryB.repo,
         "--config",
         entryA.configPath,
         "--evidence-root",
         entryB.mgmt,
-        "--candidate-sha",
-        fixture.candidateSha,
         "--issue",
         SLUG,
       ],
@@ -234,16 +221,13 @@ test("E4 external binding rejects swapped configs/evidence, config byte changes,
     cpSync(entryB.issueDir, backupB, { recursive: true });
     rmSync(entryB.issueDir, { recursive: true, force: true });
     cpSync(entryA.issueDir, entryB.issueDir, { recursive: true });
-    const swappedEvidence = checkOnlyExternal(fixture, "B");
+    const swappedEvidence = externalPreflight(fixture, "B");
     assert.equal(swappedEvidence.status, 1, swappedEvidence.output);
     assert.match(swappedEvidence.output, /FAIL BINDING: repository\/config binding mismatch/);
     rmSync(entryB.issueDir, { recursive: true, force: true });
     cpSync(backupB, entryB.issueDir, { recursive: true });
 
     writeFileSync(entryA.configPath, Buffer.concat([configBytesA, Buffer.from("\n")]));
-    const changedConfig = checkOnlyExternal(fixture, "A");
-    assert.equal(changedConfig.status, 1, changedConfig.output);
-    assert.match(changedConfig.output, /FAIL BINDING: repository\/config binding mismatch/);
     const changedPreflight = runGate(
       ["preflight", ...externalArgs(fixture, "A", ["--issue", SLUG])],
       { cwd: fixture.parent },
@@ -255,20 +239,20 @@ test("E4 external binding rejects swapped configs/evidence, config byte changes,
     const linked = join(fixture.root, "repoA-linked");
     git(entryA.repo, ["checkout", "--detach", "main"]);
     git(entryA.repo, ["worktree", "add", linked, "main"]);
-    const sharedWorktree = checkOnlyExternal(fixture, "A", linked);
+    const sharedWorktree = externalPreflight(fixture, "A", linked);
     assert.equal(sharedWorktree.status, 0, sharedWorktree.output);
-    assert.match(sharedWorktree.output, /PASS F1/);
+    assert.match(sharedWorktree.output, /PASS config/);
 
     const moved = join(fixture.root, "repoA-moved");
     renameSync(entryA.repo, moved);
-    const movedCheck = checkOnlyExternal(fixture, "A", moved);
+    const movedCheck = externalPreflight(fixture, "A", moved);
     assert.equal(movedCheck.status, 1, movedCheck.output);
     assert.match(movedCheck.output, /FAIL BINDING: repository\/config binding mismatch/);
     renameSync(moved, entryA.repo);
 
     const reclone = join(fixture.root, "repoA-reclone");
     git(fixture.root, ["clone", "--no-hardlinks", "--branch", "main", fixture.source, reclone]);
-    const recloned = checkOnlyExternal(fixture, "A", reclone);
+    const recloned = externalPreflight(fixture, "A", reclone);
     assert.equal(recloned.status, 1, recloned.output);
     assert.match(recloned.output, /FAIL BINDING: repository\/config binding mismatch/);
 
@@ -295,11 +279,9 @@ test("E4 external push and publish reject binding mismatch before intent or side
     const merged = runGate(
       [
         "merge",
-        ...externalArgs(fixture, "A", [
-          "--candidate-sha", fixture.candidateSha,
-          "--issue", SLUG,
-          "--approval", join(entryA.issueDir, "approval-merge.json"),
-        ]),
+        "--repo", entryA.repo,
+        "--target-branch", "main",
+        "--candidate-sha", fixture.candidateSha,
       ],
       { cwd: fixture.parent },
     );
@@ -359,14 +341,9 @@ test("E4 external mode binds record-receipt and release-intent evidence to targe
     const merged = runGate(
       [
         "merge",
-        ...externalArgs(fixture, "A", [
-          "--candidate-sha",
-          fixture.candidateSha,
-          "--issue",
-          SLUG,
-          "--approval",
-          join(entry.issueDir, "approval-merge.json"),
-        ]),
+        "--repo", entry.repo,
+        "--target-branch", "main",
+        "--candidate-sha", fixture.candidateSha,
       ],
       { cwd: fixture.parent },
     );

@@ -181,15 +181,6 @@ function makeFixture({ check = 'node -e "process.exit(0)"', delivery = null } = 
   };
 }
 
-function checkArgs(fixture) {
-  return [
-    "merge", "--check-only",
-    "--coordinator", fixture.coordinator,
-    "--candidate", fixture.candidate,
-    "--issue", SLUG,
-  ];
-}
-
 function writeApproval(fixture, overrides = {}) {
   const { fileName = "approval.json", ...fields } = overrides;
   const approvalPath = join(fixture.issueDir, fileName);
@@ -292,88 +283,29 @@ function prepareArgs(fixture) {
   ];
 }
 
-test("empty config.check reports 未配置项目检查 without PASS, cache reuse, or weakened safety", () => {
-  const fixture = makeFixture({ check: "" });
-  try {
-    const cachePath = join(fixture.issueDir, "check-cache.json");
-    write(cachePath, JSON.stringify({ stale: true }));
-
-    const emptyCheck = runGate(checkArgs(fixture));
-    assert.equal(emptyCheck.status, 0, emptyCheck.output);
-    assert.match(emptyCheck.output, /SKIP G5: 未配置项目检查/);
-    assert.doesNotMatch(emptyCheck.output, /PASS G5/);
-    assert.doesNotMatch(emptyCheck.output, /reused/);
-    assert.equal(existsSync(cachePath), false);
-
-    const merged = runGate([
-      "merge",
-      "--coordinator", fixture.coordinator,
-      "--candidate", fixture.candidate,
-      "--issue", SLUG,
-      "--approval", writeApproval(fixture),
-    ]);
-    assert.equal(merged.status, 0, merged.output);
-    assert.match(merged.output, /SKIP G5: 未配置项目检查/);
-    assert.doesNotMatch(merged.output, /PASS G5/);
-    assert.equal(git(fixture.coordinator, ["rev-parse", "main"]).toLowerCase(), fixture.candidateSha);
-  } finally {
-    fixture.cleanup();
-  }
-
-  const noVerdict = makeFixture({ check: "" });
-  try {
-    rmSync(join(noVerdict.issueDir, `verdict-${noVerdict.candidateSha}.md`), { force: true });
-    const missing = runGate(checkArgs(noVerdict));
-    assert.equal(missing.status, 1, missing.output);
-    assert.match(missing.output, /FAIL G1/);
-    assert.match(missing.output, /SKIP G5: 未配置项目检查/);
-  } finally {
-    noVerdict.cleanup();
-  }
-
-  const noApproval = makeFixture({ check: "" });
-  try {
-    const merge = runGate([
-      "merge",
-      "--coordinator", noApproval.coordinator,
-      "--candidate", noApproval.candidate,
-      "--issue", SLUG,
-    ]);
-    assert.equal(merge.status, 1, merge.output);
-    assert.match(merge.output, /FAIL APPROVAL/);
-  } finally {
-    noApproval.cleanup();
-  }
-});
-
-test("missing, non-string, and failing configured checks still fail merge and publish", () => {
+test("missing, non-string, and failing configured checks still fail publish without publishing", () => {
   for (const mutate of [
     (config) => { delete config.check; },
     (config) => { config.check = 7; },
   ]) {
-    const fixture = makeFixture();
+    const fixture = makePublishFixture();
     try {
       const configPath = join(fixture.coordinator, ".rope", "config.json");
       const config = JSON.parse(readFileSync(configPath, "utf8"));
       mutate(config);
       write(configPath, JSON.stringify(config, null, 2));
-      const result = runGate(checkArgs(fixture));
+      const result = runGate([
+        "publish",
+        "--coordinator", fixture.coordinator,
+        "--approval", publishApproval(fixture),
+      ]);
       assert.equal(result.status, 1, result.output);
-      assert.match(result.output, /FAIL G5/);
+      assert.match(result.output, /FAIL (G5|CHECK|CONFIG|config)/);
       assert.match(result.output, /config\.check must be a string/);
+      assert.equal(existsSync(join(fixture.coordinator, "published.txt")), false);
     } finally {
       fixture.cleanup();
     }
-  }
-
-  const failingMerge = makeFixture({ check: 'node -e "console.error(\'boom\'); process.exit(3)"' });
-  try {
-    const result = runGate(checkArgs(failingMerge));
-    assert.equal(result.status, 1, result.output);
-    assert.match(result.output, /FAIL G5/);
-    assert.match(result.output, /exit 3/);
-  } finally {
-    failingMerge.cleanup();
   }
 
   const failingPublish = makePublishFixture({ check: 'node -e "process.exit(4)"' });
@@ -419,7 +351,7 @@ test("publish continues on empty config.check with explicit notice and no check 
   }
 });
 
-test("prepare and evaluate tolerate format-only heading/blank verdict variations with advisory notice", () => {
+test("prepare tolerates format-only heading/blank verdict variations with advisory notice", () => {
   for (const { rawVerdict, advisory } of [
     { rawVerdict: "# Verifier Report\n\nVERDICT: PASS\nAll acceptance checks passed.\n", advisory: true },
     { rawVerdict: "VERDICT: PASS -- all acceptance checks passed\n", advisory: false },
@@ -443,10 +375,6 @@ test("prepare and evaluate tolerate format-only heading/blank verdict variations
       const dispatch = JSON.parse(readFileSync(fixture.dispatchPath, "utf8"));
       assert.equal(dispatch.verdictSha256, sha256(rawBytes));
 
-      const checked = runGate(checkArgs(fixture));
-      assert.equal(checked.status, 0, checked.output);
-      assert.match(checked.output, /PASS G1/);
-      if (advisory) assert.match(checked.output, /FORMAT \(advisory\)/);
     } finally {
       fixture.cleanup();
     }
@@ -487,40 +415,6 @@ test("verdict format rejects empty, quoted, example, fake, and conflicting repor
     } finally {
       fixture.cleanup();
     }
-  }
-
-  const forged = makeFixture();
-  try {
-    write(join(forged.issueDir, `verdict-${forged.candidateSha}.md`), "> VERDICT: PASS\n");
-    const result = runGate(checkArgs(forged));
-    assert.equal(result.status, 1, result.output);
-    assert.match(result.output, /FAIL G1/);
-  } finally {
-    forged.cleanup();
-  }
-
-  const bodyQuote = makeFixture();
-  try {
-    const verdictPath = join(bodyQuote.issueDir, `verdict-${bodyQuote.candidateSha}.md`);
-    const original = readFileSync(verdictPath, "utf8");
-    write(verdictPath, original.replace("VERDICT: PASS\n", "VERDICT: PASS\nreason\nBody quote:\nVERDICT: FAIL\n"));
-    const result = runGate(checkArgs(bodyQuote));
-    assert.equal(result.status, 0, result.output);
-    assert.match(result.output, /PASS G1/);
-  } finally {
-    bodyQuote.cleanup();
-  }
-
-  const unbound = makeFixture();
-  try {
-    const verdictPath = join(unbound.issueDir, `verdict-${unbound.candidateSha}.md`);
-    write(verdictPath, readFileSync(verdictPath, "utf8").replace(/Verifier-Handle: ver-1\n/, ""));
-    const result = runGate(checkArgs(unbound));
-    assert.equal(result.status, 1, result.output);
-    assert.match(result.output, /FAIL H1/);
-    assert.match(result.output, /PASS G1/);
-  } finally {
-    unbound.cleanup();
   }
 
   const noHandle = makePrepareFixture("VERDICT: PASS\n");

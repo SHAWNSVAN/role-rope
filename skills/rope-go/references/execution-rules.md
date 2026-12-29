@@ -145,13 +145,13 @@ Use `rope-go/scripts/inventory.mjs --repo <path> [--json]` for a read-only
 branch/worktree inventory and cleanup preview; Git structured facts suffice,
 so Orca is not queried. Add `--issue <slug>` (optionally with
 `--candidate-sha <sha>`) for the same read-only `closeout` summary of existing
-issue evidence pointers, `waivers.json` applicability facts, `check-cache.json`,
-verdict metadata, and `repeated-failures.json` records; it lists fields and
+issue evidence pointers, historical `waivers.json`/`check-cache.json` cleanup
+facts, verdict metadata, and `repeated-failures.json` records; it lists fields and
 flags missing runnable-check/unchanged reasons without inferring semantic
 sameness. Output separates clean/dirty, merged/unique/diverged
 commits, cleanup candidates, kept entries, and unknown state; a missing or
 unresolvable upstream is never a cleanup candidate. It prints a preview only
-and never deletes or mutates refs, worktrees, waivers, or approvals. `--json` emits one deterministic
+and never deletes or mutates refs, worktrees, historical waiver/cache files, or approvals. `--json` emits one deterministic
 record (`schemaVersion`, `worktrees`, `branches`, `cleanupPreview`, `closeout`,
 `diagnostics`, `nextStep`) for scripts to store; exit code 2 means an argument
 error. Invalid paths, non-git repositories, indeterminate state, or Git failures
@@ -165,30 +165,34 @@ approved cleanup; finish and clear use the same preview per
 
 Coordinator runs `rope-go/scripts/delivery-gate.mjs` once per action before
 main-branch delivery, not per segment; feature-branch operations do not use this gate.
-Config and approval evidence contract: [role-kit config reference](../../rope-init/references/role-kit-config.md). Coordinator writes
-`.rope/issues/<slug>/approval.json` only after explicit user consent with
-`action`, `sha`, `approvedBy`, `quote`, `approvedAt`, `targetBranch` (publish
-adds `version`/`tag`); missing/invalid/expired/mismatched evidence fails named
-without action. One approved action may be inherited by exactly one direct
-documentation follow-up commit via `inheritsFrom`; the new target SHA is
-revalidated for every delivery action, merge/push/publish all require fresh
-independent acceptance for that SHA (merge = candidate SHA, push/publish = HEAD
-SHA), and the consumed override plus human semantic-review obligation are
-recorded once (see role-kit config reference Approval Inheritance).
+Config and approval evidence contract: [role-kit config reference](../../rope-init/references/role-kit-config.md). `push` and
+`publish` require explicit user consent approval evidence with `action`, `sha`,
+`approvedBy`, `quote`, `approvedAt`, `targetBranch` (publish adds
+`version`/`tag`); missing/invalid/expired/mismatched evidence fails named
+without action. Local `merge` accepts no approval/issue/config/evidence flags
+and consumes only the exact full commit SHA passed from upstream independent
+acceptance for the explicit target worktree and target branch. One approved
+push/publish action may be inherited by exactly one direct documentation
+follow-up commit via `inheritsFrom`; the new HEAD SHA is revalidated for push
+and publish, and the consumed override plus human semantic-review obligation
+are recorded once for push/publish (see role-kit config reference Approval
+Inheritance).
 
 **External child repositories:** the same-repo default keeps
 `<repo>/.rope/config.json` and `<repo>/.rope/issues/<slug>/`. External mode
 requires explicit target repo plus paired `--config <file>` and
 `--evidence-root <root>` on every command that reads or writes delivery
-evidence (`dry-run`, `preflight`, `prepare`, `merge`/`--check-only`, `push`,
-`publish`, `record-receipt`, `release-intent`). Evidence lives only under
+evidence (`dry-run`, `preflight`, `prepare`, `push`, `publish`, `record-receipt`,
+`release-intent`). Local `merge` is not an external-mode command: it accepts
+only `--repo`/`--coordinator`, `--target-branch`, and `--candidate-sha` and
+needs no config or evidence. Evidence lives only under
 `<root>/.rope/issues/<slug>/`; never inherit a parent/coordinator config and
 never create `<target>/.rope`. Git/ref/check/push/publish always run against
 the target repo; `dispatch.verifyReceiptCommand` runs from the evidence root.
 `prepare` writes `repo-binding.json` (`schema:1`, canonical realpath of
 `git rev-parse --git-common-dir` as `repoCommonDir`, sha256 of actual read
-config bytes as `configSha256`); delivery commands, check-cache fingerprints,
-and action intents verify it. Same-repo worktrees share a binding; repo
+config bytes as `configSha256`); evidence-reading/writing delivery commands and
+push/publish action intents verify it. Same-repo worktrees share a binding; repo
 move/reclone, config byte changes, swapped config/evidence, and same
 SHA/slug in another repo fail `BINDING` without side effects. Re-binding
 requires archiving old evidence, fresh independent acceptance, and fresh
@@ -198,35 +202,35 @@ interface. Use the release brief's external flags (`--tool`, `--repo`,
 directly; full executable entries and recovery steps are in the role-kit
 config reference.
 
-**Summary-only consumption:** use `merge --check-only` once before approval only
-when a pre-approval branch-check preview is needed (waiting for user
-authorization, user explicitly requests check-only, or no valid approval
-exists); then run one delivery command for the approved action. When user
-approval (including early authorization) and prepared verifier evidence are
-already in hand, run the approved delivery command directly once: `merge`
-evaluates the same gates and persists intent or moves refs only after all pass.
-Do not run `merge --check-only` as a prerequisite to an already-approved
-action; it repeats the full gate evaluation without adding gate coverage (a G5
-PASS may still be reused from `check-cache.json` when its fingerprint matches,
-but approvals and acceptance are never cached). Read
-only the gate's printed PASS/FAIL check names, HINT repair guidance, and exit
-status. Do not read the
-gate source, recompute manifest/approval hashes, or duplicate dirty-tree/diff
-checks by hand in the normal flow; open the evidence files only when writing
-them or when a named FAIL needs judgment. `dry-run` only checks config and
-manifest shape and does not replace `--check-only`. Do not wait for long-running
-review or verification by polling the same command with short waits from the
-Coordinator session; collect one result through the host-injected native
-orchestration protocol or an Orchestrator, and report `blocked` when no usable
-host protocol is available instead of inventing identifiers or signals.
+**Summary-only consumption and migration from removed `merge --check-only`:**
+invoke each delivery command once per action and read only its printed
+PASS/FAIL/FAIL summary, HINT repair guidance, and exit status. `merge
+--check-only` was removed with the local merge gate: use `preflight` (or
+`dry-run` for config/manifest shape without git) for previews, `prepare` for
+acceptance/evidence binding, and `merge --repo <target-worktree>
+--target-branch <branch> --candidate-sha <full-sha>` for local landing. Do not
+read the gate source, recompute manifest/approval hashes, or duplicate
+dirty-tree/diff checks by hand in the normal flow; open the evidence files only
+when writing them or when a named FAIL needs judgment. Local `merge` is one
+operator command with at most five underlying `git` subcommands: pre-status
+(branch, staged/unstaged/untracked), exact commit verify, fast-forward ancestry,
+`merge --ff-only --no-overwrite-ignore`, and final status ref/dirty check. It
+rejects mutable refs, branch/tag names, abbreviated or non-commit SHAs, wrong
+branch, dirty paths, divergence/already-ahead, and final-HEAD race with named
+`FAIL`/`HINT` output while preserving user files, refs, and index. Do not wait
+for long-running review or verification by polling the same command with short
+waits from the Coordinator session; collect one result through the host-injected
+native orchestration protocol or an Orchestrator, and report `blocked` when no
+usable host protocol is available instead of inventing identifiers or signals.
 
 **Verify-on-deck scheduling:** serialize final verification with landing.
 Start a candidate's final verification only when it is next in the
 ready-to-merge queue and merge authorization is in hand; rebase it onto the
 current target HEAD first, verify that exact SHA once, and merge immediately on
 PASS before starting final verification for another candidate. Do not pre-verify
-candidates waiting behind the queue — target movement during the wait
-invalidates their verdict under F1. Keep one ready queue ordered by completion,
+candidates waiting behind the queue — target movement during the wait makes
+them non-fast-forwardable and acceptance is exact-SHA bound, so rebase and
+independently re-verify that SHA. Keep one ready queue ordered by completion,
 and record queue wait, rebase, and re-verify counts in the issue record while
 partial verdict reuse remains unadopted.
 
@@ -256,8 +260,8 @@ partial verdict reuse remains unadopted.
   rather than trusting caller-filled receipt JSON. Any protected
   `.rope/issues/*/manifest.json` committed in coordinator HEAD/index, target
   branch, or candidate tree blocks prepare with a named `MANIFEST` failure. The independent Verifier owns direct creation of the canonical
-  merge evidence file `.rope/issues/<slug>/verdict-<candidateSha>.md`; the path
-  is candidate-bound. Historical evidence may continue only when the same
+  acceptance evidence file `.rope/issues/<slug>/verdict-<candidateSha>.md`; the
+  path is candidate-bound. Local `merge` does not read it. Historical evidence may continue only when the same
   existing report bytes can be rebound through prepare to the authoritative
   host receipt; an old conclusion or legacy dispatch without `verifierReceipt`
   is never promoted to new acceptance. `prepare` rejects `evidence.verdictFile` when present,
@@ -274,62 +278,38 @@ partial verdict reuse remains unadopted.
   rebind that archives `dispatch-<oldSha>.json`, binds the new candidate
   dispatch, and writes `approval-<action>-<newSha>.json` with `inheritsFrom`
   while preserving the prior approval and requiring a fresh verdict. Read-only dispatch where the Verifier cannot
-  write the coordinator-side handoff path cannot produce machine-bound local
-  merge evidence; Coordinator reports `blocked` instead of saving on the
+  write the coordinator-side handoff path cannot produce machine-bound
+  acceptance evidence; Coordinator reports `blocked` instead of saving on the
   Verifier's behalf or supplying a report file. Input/output contract and a
   compact example are in the role-kit config reference.
-- `merge` accepts `--candidate <path>` or `--candidate-sha <sha>` (at least
-  one; both require the worktree HEAD to match), only the configured main branch
-  (`delivery.mainBranch`, default `main`) as target, and `--approval <file>`
-  with `action:"merge"`, candidate SHA, and matching main branch. `--check-only`
-  checks without approval or merging. It rejects a dirty worktree or index
-  (untracked included; the gate always ignores untracked worktree-root
-  `AGENTS.override.md`, no git exclude needed), a HEAD mismatch, or the
-  coordinator main worktree before running any check. Merge only runs when the
-  configured main branch is actually checked out in the coordinator main
-  worktree, tracked state is clean, and the candidate is fast-forwardable;
-  detached or dirty checkouts fail F1 without changing any ref or index, and
-  there is no direct `update-ref` path. With only
-  `--candidate-sha`, gate uses a temporary detached worktree at the SHA and
-  removes it even on failure.
-- The gate runs the five checks plus handle and F1 (target branch HEAD is an
-  ancestor of the candidate and the coordinator checkout has no
-  staged/unstaged tracked changes), then fast-forwards only on all-pass. The
-  gate aggregates independently evaluable failures in one run: each blocking
-  failure prints `FAIL <id>` with actionable `HINT <id>` repair guidance, and
-  failures that cannot be evaluated stay named failures. Missing or
-  contradictory facts, real authorization, independent Verifier seat, exact
-  candidate, manifest binding, clean tree, fast-forwardability, protected
-  paths, and committed protected manifests all block; no ref moves while any
-  remains. Any issue's `.rope/issues/*/manifest.json` committed in coordinator
-  HEAD/index, target main branch, or candidate tree blocks merge/push/publish
-  with a named `MANIFEST` failure, while unrelated historical branches do not
-  participate. An advanced or dirty main branch fails F1 and requires rebasing
-  the candidate and re-verifying.
-  Git-state invariants and blocking facts are evaluated before formatting
-  advice. The coordinator `.rope/config.json` is loaded and validated once per
-  CLI invocation across dry-run, prepare, merge, push, and publish. The check
-  command comes from the coordinator-side `.rope/config.json`; a PASS may be
-  reused from `.rope/issues/<slug>/check-cache.json` only when the candidate
-  SHA, resolved command, execution directory/mode, coordinator and execution
-  config plus `checkScripts` content, worktree input state (untracked/ignored
-  files included), environment variables, and toolchain fingerprint all match.
-  Any mismatch or unprovable input re-runs and prints the miss reason; approval,
-  acceptance, and protected-path decisions are never cached. When merge
-  approval is missing/invalid, the target branch precondition fails, or the
-  candidate is unsafe (dirty, HEAD-mismatched, unreadable, main worktree, or
-  unresolved SHA), G5 does not execute the configured check and neither reads
-  nor writes the check cache; it reports `FAIL G5: project check not run:
-  <reason>` with a hint while other independently evaluable failures still
-  aggregate. Authorized valid merge runs and caches the check as before. G3 compares
-  manifest criterion `blob` values against `<candidateSha>:<path>` git blobs,
-  not workspace bytes or a diff against main. Candidate branches that omit
-  wiring or change config/manifest/check scripts are named by this
-  coordinator-side gate. An empty `config.check` means the project has no
-  runnable check: init may leave it empty, `dry-run` accepts it, and merge and
-  `publish` continue while reporting `未配置项目检查`; G5 is recorded as SKIP,
-  never PASS, any cached check PASS is cleared rather than reused, and missing,
-  non-string, or failing configured checks keep the existing safety contract.
+- `merge --repo <target-worktree> --target-branch <branch> --candidate-sha
+  <full-sha>` (or `--coordinator` for the target worktree) is the only normal
+  local merge path and consumes the exact full 40/64-hex commit SHA passed from
+  upstream independent acceptance. Reject branch/tag names, abbreviated SHAs,
+  and non-commit/tag/tree/blob/missing objects with `FAIL CANDIDATE`; reject
+  wrong branch/detached HEAD with `FAIL BRANCH`; reject staged, unstaged, and
+  non-ignored untracked paths with `FAIL WORKTREE` listing readable paths and
+  never clearing, stashing, or overwriting them; git-ignored files are allowed
+  and never overwritten; reject divergent/already-ahead target with
+  `FAIL FAST-FORWARD`; run `git merge --ff-only --no-overwrite-ignore
+  <candidate>` and report `FAIL MERGE` without moving refs on failure; then
+  recheck final branch/cleanliness and exact HEAD (fail `FAIL HEAD`/`FAIL
+  BRANCH`/`FAIL WORKTREE` on race) before printing `MERGED <branch> <old> ->
+  <candidate>` and exiting 0. Already at the candidate SHA is idempotent
+  success. It accepts no `--issue`, `--approval`, `--candidate <path>`,
+  `--waive`/`--reason`, `--check-only`, `--config`, or `--evidence-root`; it
+  loads no config, reads no manifest/verdict/approval/evidence, runs no
+  project check, has no check cache or waivers, and writes no intent, receipt,
+  resolution, or override ledger. At most five underlying git subcommands run
+  per invocation (five on success: status, rev-parse, merge-base, merge,
+  status). Errors name the target worktree and never follow caller cwd.
+  Legacy pending merge intents from earlier gate versions remain recoverable
+  through `record-receipt`/`release-intent`; `push` and `publish` keep their
+  existing manifest, eligible/untracked allowances, approval, acceptance, and
+  recovery gates. Any `.rope/issues/*/manifest.json` committed in coordinator
+  HEAD/index or target main branch or candidate tree blocks
+  `prepare`/`push`/`publish` with a named `MANIFEST` failure, while unrelated
+  historical branches do not participate.
 - `push` requires current branch = main branch, clean worktree (only local
   `.rope/` content and untracked `AGENTS.override.md` are allowed untracked),
   no protected manifest committed in HEAD/index or target branch, HEAD =
@@ -348,26 +328,28 @@ partial verdict reuse remains unadopted.
   version/tag/check failures aggregate before the publish command. An empty
   check reports `SKIP CHECK: 未配置项目检查` and continues without a check PASS,
   then runs the publish command in the main checkout.
-- `merge`, `push`, and `publish` persist an immutable exclusive intent
+- `push` and `publish` persist an immutable exclusive intent
   (`intent-<action>-<sha>.json`, retry after proven release uses
   `-attempt-<n>.json`) before any external side effect, recording accurate old
   ref/branch, remote, or publish version/tag facts. After real completion they
   write `receipt-<action>-<sha>.json` with actual action/SHA/target/time and a
   separate `resolution-<intent-suffix>.json`; the original intent bytes stay
-  unchanged. Any crash, exit, receipt write failure, restart, concurrency, or
-  unknown result leaves the intent unresolved and blocks automatic retry,
-  clearing, or duplicate execution. Manual recovery is only
+  unchanged. Local exact-SHA `merge` writes none of these files. Any crash,
+  exit, receipt write failure, restart, concurrency, or unknown result leaves
+  the push/publish intent unresolved and blocks automatic retry, clearing, or
+  duplicate execution. Legacy pending/receipt merge records remain recoverable
+  with the same rules. Manual recovery is only
   `record-receipt --file <issueDir>/receipt-<action>-<sha>.json --payload-file
   <json>` (register the real result; identical repeat is idempotent, conflicts
   or altered payloads reject) or `release-intent --coordinator <path> --issue
   <slug> --intent <intent-...json> --evidence-file <json>` (structured human
-  proof of no external effect; local ref/remote conflicts reject). `merge`
-  release requires target ref still at intent old ref; `push` release rejects
-  when the remote branch already equals intent SHA; accepted decisions keep
-  original intent status for audit. Evidence schemas and exact rejection rules
-  are in the role-kit config reference Action Intent and Recovery.
-- `manifest.json`, `dispatch.json`, `approval.json`, `verdict-<candidateSha>.md`
-  and `waivers.json` live on the coordinator side under
+  proof of no external effect; local ref/remote conflicts reject). Legacy
+  `merge` release requires target ref still at intent old ref; `push` release
+  rejects when the remote branch already equals intent SHA; accepted decisions
+  keep original intent status for audit. Evidence schemas and exact rejection
+  rules are in the role-kit config reference Action Intent and Recovery.
+- `manifest.json`, `dispatch.json`, `approval.json`, and
+  `verdict-<candidateSha>.md` live on the coordinator side under
   `.rope/issues/<slug>/`, never in the candidate branch. Coordinator writes
   dispatch and approval; the independent Verifier directly writes the
   canonical handoff verdict file, and `prepare` only reads and binds its
@@ -375,7 +357,7 @@ partial verdict reuse remains unadopted.
   supplies, copies, or rewrites verifier evidence. The script checks handle
   consistency and distinct seats, never captures session handles or claims
   authorship authentication or prevention of deliberate bypass.
-- `dispatch.json` records `issue`, `candidateSha` (the SHA to merge),
+- `dispatch.json` records `issue`, `candidateSha` (the accepted candidate SHA for prepare/push/publish),
   `manifestSha256` (sha256 of the coordinator-side `manifest.json`),
   `handles.{executor,orchestrator,verifier}`, `verifierReceipt`
   (`dispatchId`, `taskId`, `handle`, optional host/agent/model/effort), plus
@@ -384,8 +366,8 @@ partial verdict reuse remains unadopted.
   The gate reads `manifestSha256` as its manifest-hash anchor, requires
   `handles.verifier` to differ from the executor and orchestrator handles, and
   requires `handles.verifier === verifierReceipt.handle`.
-- `verdict-<candidateSha>.md` is named after the candidate SHA. When local
-  merge evidence is required, the independent Verifier writes this canonical
+- `verdict-<candidateSha>.md` is named after the candidate SHA. When acceptance
+  evidence is required, the independent Verifier writes this canonical
   handoff report directly with its raw report bytes; `prepare` never creates
   it or synthesizes metadata headers, and Coordinator never creates, copies,
   wraps, or rewrites it. Historical headed files may still open with
@@ -425,9 +407,6 @@ partial verdict reuse remains unadopted.
   independent acceptance intact print `FORMAT (advisory)` and do not
   independently block; missing or mismatched approval fields, binding
   metadata, or acceptance remain blocking failures.
-- `--waive <check-id> --reason <text>` records the waiver in `waivers.json`;
-  the waived check still prints and counts as passed.
-
 ### Approval inheritance and action recovery details
 
 Approval inheritance requires same action, same target object (branch;
@@ -445,14 +424,18 @@ target, `usedAt`, and the human semantic-review obligation. The documentation
 commit must directly record/correspond to the action's actual result; the gate
 verifies structure and one-use consumption, not prose meaning.
 
-Action evidence files under `.rope/issues/<slug>/`: `intent-<action>-<sha>.json`
+Approval inheritance and one-use override consumption apply to push/publish;
+local merge accepts no approval and consumes no override (prepare may still
+record a merge authorization for audit). Action evidence files under
+`.rope/issues/<slug>/`: `intent-<action>-<sha>.json`
 (immutable `state:"pending"` with target facts), `receipt-<action>-<sha>.json`
 (actual completion facts and `completedAt`), and
-`resolution-<intent-suffix>.json` (`completed` or `released`). Merge receipt
-records `sha`, `candidateSha`, `previousSha`, `targetBranch`, `completedAt`;
+`resolution-<intent-suffix>.json` (`completed` or `released`). Push/publish
+write these; local merge writes none. Legacy merge receipts record `sha`,
+`candidateSha`, `previousSha`, `targetBranch`, `completedAt`;
 push records `sha`, `remote`, `targetBranch`, `completedAt`; publish records
 `sha`, `targetBranch`, `version`, `tag`, `completedAt`. Intent records those
-same target facts at start time. `FAIL RECEIPT` after an executed action prints
+same target facts at start time. `FAIL RECEIPT` after an executed push/publish action prints
 the exact `RECOVERY RECEIPT: <json>` line and no success line; retrying is
 blocked. `record-receipt` validates payload action/SHA/target/`completedAt`
 (not before intent creation), writes receipt plus manual resolution, never

@@ -401,15 +401,18 @@ export function prepareExternal(fixture, label, evidenceOverrides = {}) {
   );
 }
 
-export function checkOnlyExternal(fixture, label, repoOverride = null) {
-  const args = ["merge", "--check-only"];
-  if (repoOverride) {
-    args.push(...externalArgs(fixture, label, ["--candidate-sha", fixture.candidateSha, "--issue", fixture.slug]));
-    args[args.indexOf("--repo") + 1] = repoOverride;
-  } else {
-    args.push(...externalArgs(fixture, label, ["--candidate-sha", fixture.candidateSha, "--issue", fixture.slug]));
-  }
-  return runGate(args, { cwd: fixture.parent });
+export function preflightExternal(fixture, label, repoOverride = null) {
+  const entry = fixture.repos[label];
+  return runGate(
+    [
+      "preflight",
+      "--repo", repoOverride ?? entry.repo,
+      "--config", entry.configPath,
+      "--evidence-root", entry.mgmt,
+      "--issue", fixture.slug,
+    ],
+    { cwd: fixture.parent },
+  );
 }
 
 export async function prepareExternalAsync(fixture, label, evidenceOverrides = {}) {
@@ -430,15 +433,18 @@ export async function prepareExternalAsync(fixture, label, evidenceOverrides = {
   );
 }
 
-export async function checkOnlyExternalAsync(fixture, label, repoOverride = null) {
-  const args = ["merge", "--check-only"];
-  if (repoOverride) {
-    args.push(...externalArgs(fixture, label, ["--candidate-sha", fixture.candidateSha, "--issue", fixture.slug]));
-    args[args.indexOf("--repo") + 1] = repoOverride;
-  } else {
-    args.push(...externalArgs(fixture, label, ["--candidate-sha", fixture.candidateSha, "--issue", fixture.slug]));
-  }
-  return runGateAsync(args, { cwd: fixture.parent });
+export async function preflightExternalAsync(fixture, label, repoOverride = null) {
+  const entry = fixture.repos[label];
+  return runGateAsync(
+    [
+      "preflight",
+      "--repo", repoOverride ?? entry.repo,
+      "--config", entry.configPath,
+      "--evidence-root", entry.mgmt,
+      "--issue", fixture.slug,
+    ],
+    { cwd: fixture.parent },
+  );
 }
 
 export function issueHasNoRope(entry) {

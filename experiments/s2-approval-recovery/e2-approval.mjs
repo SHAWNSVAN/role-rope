@@ -77,14 +77,14 @@ function bumpHostRecord(fixture, field, value) {
 }
 
 async function actionContext(action, fixture) {
-  const parentSha = action === "merge" ? fixture.candidateSha : fixture.baseSha;
+  const parentSha = fixture.baseSha;
   const parentApproval = writeApproval(fixture, `approval-${action}-parent.json`, {
     action,
     sha: parentSha,
     ...(action === "publish" ? { version: "1.2.3", tag: "v1.2.3" } : {}),
   });
   const childSha = await commitOn(
-    action === "merge" ? fixture.candidate : fixture.coordinator,
+    fixture.coordinator,
     `docs/${action}-note.md`,
     `${action} receipt note\n`,
   );
@@ -95,10 +95,7 @@ async function actionContext(action, fixture) {
     inheritsFrom: `approval-${action}-parent.json`,
     ...(action === "publish" ? { version: "1.2.3", tag: "v1.2.3" } : {}),
   });
-  const command =
-    action === "merge"
-      ? ["merge", "--coordinator", fixture.coordinator, "--candidate", fixture.candidate, "--issue", SLUG, "--approval", childApproval]
-      : [action, "--coordinator", fixture.coordinator, "--approval", childApproval];
+  const command = [action, "--coordinator", fixture.coordinator, "--approval", childApproval];
   return { parentSha, parentApproval, childSha, childApproval, command };
 }
 
@@ -210,13 +207,13 @@ const FAILURE_SPECS = [
 
 const scenarios = [];
 
-for (const action of ["push", "publish", "merge"]) {
+for (const action of ["push", "publish"]) {
   for (const spec of FAILURE_SPECS) {
     scenarios.push(async () => {
       const fixture = await makeFixture({ addRemote: action === "push" });
       try {
         const ctx = await actionContext(action, fixture);
-        ctx.otherSha = action === "merge" ? fixture.baseSha : fixture.candidateSha;
+        ctx.otherSha = fixture.candidateSha;
         await spec.setup(fixture, ctx);
         const beforeFiles = issueFiles(fixture).filter((name) => name !== "check-cache.json");
         const beforeState = await sideEffectSnapshot(action, fixture);
@@ -263,8 +260,7 @@ for (const action of ["push", "publish", "merge"]) {
       const receiptPath = join(successFixture.issueDir, `receipt-${action}-${ctx.childSha}.json`);
       const receipt = existsFile(receiptPath) ? JSON.parse(readFileSync(receiptPath, "utf8")) : null;
       const intent = existsFile(intentPath) ? JSON.parse(readFileSync(intentPath, "utf8")) : null;
-      const targetState =
-        action === "push" ? ctx.childSha : action === "publish" ? "1" : ctx.childSha;
+      const targetState = action === "push" ? ctx.childSha : "1";
       const ok =
         run.status === 0 &&
         afterState === targetState &&

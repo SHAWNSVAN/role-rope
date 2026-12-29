@@ -6,20 +6,23 @@ Canonical contract:
 That reference ships with the `rope-init` skill and defines `.rope/config.json`
 fields, init detection preview (including CI entrypoint provenance without
 execution), installed project scripts, main-branch delivery (including
-delivery-gate aggregated failures, repair hints, canonical Verifier handoff
-binding with digest integrity (not author authentication), preflight manifest
-freeze, host-verified completed/succeeded verifier receipts with dispatch/task/
-handle/seat matching, protected-manifest blocking for HEAD/index/target/candidate,
-actual clean main-checkout fast-forward-only merge, precondition-safe skipped
-checks, advisory-only report formatting, single documentation follow-up
-approval inheritance with one-use override records, shared fresh independent
-acceptance for merge/push/publish including inherited new SHAs, and immutable action
-intents/receipts/resolutions with manual recovery conflict rules), shared read-only dispatch, and
-external child-repository delivery with explicit target repo/config/evidence
-root, Git common-dir plus actual config-byte binding for evidence and
-check/action caches, cross-repo isolation, and the release brief external
-flags/canonical Verifier verdict path, and the worktree `AGENTS.override.md`
-generation contract. Update the canonical file first; this spec stays a pointer.
+exact-SHA local merge via explicit target worktree, target branch, and accepted
+full commit SHA with bounded five-git-subcommand fast-forward verification and no
+local checks/cache/waivers/ledger; push/publish aggregated failures, repair
+hints, canonical Verifier handoff binding with digest integrity (not author
+authentication), preflight manifest freeze, host-verified completed/succeeded
+verifier receipts with dispatch/task/handle/seat matching, protected-manifest
+blocking for preflight/prepare/push/publish, push/publish fresh independent
+acceptance including inherited SHAs, advisory-only report formatting, single
+documentation follow-up approval inheritance with one-use override records for
+push/publish, and push/publish immutable action intents/receipts/resolutions with
+legacy merge intent recovery and manual recovery conflict rules), shared
+read-only dispatch, and external child-repository delivery with explicit target
+repo/config/evidence root, Git common-dir plus actual config-byte binding for
+evidence and push/publish action intents, cross-repo isolation, and the release
+brief external flags/canonical Verifier verdict path, and the worktree
+`AGENTS.override.md` generation contract. Update the canonical file first; this
+spec stays a pointer.
 
 ## Closeout and pruning
 

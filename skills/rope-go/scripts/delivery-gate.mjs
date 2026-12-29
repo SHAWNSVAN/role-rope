@@ -4,23 +4,17 @@ import { spawnSync } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readFileSync,
   readdirSync,
   realpathSync,
-  rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { basename, delimiter, dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const CHECK_IDS = ["G1", "G2", "G3", "G4", "G5", "H1", "F1"];
 const WORKTREE_OVERRIDE = "AGENTS.override.md";
 const ACTIONS = ["merge", "push", "publish"];
-const CHECK_CACHE_FILE = "check-cache.json";
-const CHECK_CACHE_SCHEMA = 1;
 const HEX64 = /^[a-f0-9]{64}$/i;
 const HEX_OBJECT = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i;
 const ISSUE_MANIFEST_RE = /^\.rope\/issues\/[^/]+\/manifest\.json$/;
@@ -320,18 +314,15 @@ function git(args, cwd) {
 
 function parseArgs(argv) {
   const [command, ...rest] = argv;
-  const opts = { command, waivers: [] };
+  const opts = { command };
   const valueFlags = new Set([
     "--repo",
     "--issue",
     "--coordinator",
-    "--candidate",
     "--candidate-sha",
     "--target-branch",
     "--approval",
     "--evidence",
-    "--reason",
-    "--waive",
     "--file",
     "--payload-file",
     "--evidence-file",
@@ -342,8 +333,17 @@ function parseArgs(argv) {
   for (let index = 0; index < rest.length; index += 1) {
     const flag = rest[index];
     if (flag === "--check-only") {
-      opts.checkOnly = true;
-      continue;
+      throw new Error(
+        "--check-only is removed with the local merge gate; preview config/manifest with preflight or dry-run, bind acceptance with prepare, and merge with explicit --repo <target-worktree> --target-branch <branch> --candidate-sha <full-sha>",
+      );
+    }
+    if (flag === "--candidate") {
+      throw new Error(
+        "--candidate <path> is removed; merge consumes the exact accepted SHA via --candidate-sha <full 40- or 64-character commit SHA>",
+      );
+    }
+    if (flag === "--waive" || flag === "--reason") {
+      throw new Error(`${flag} is removed with the local merge gate; local merge consumes only an accepted exact SHA`);
     }
     if (!valueFlags.has(flag)) throw new Error(`unknown argument: ${flag}`);
     if (index + 1 >= rest.length) throw new Error(`missing value for ${flag}`);
@@ -357,9 +357,6 @@ function parseArgs(argv) {
         break;
       case "--coordinator":
         opts.coordinator = value;
-        break;
-      case "--candidate":
-        opts.candidate = value;
         break;
       case "--candidate-sha":
         opts.candidateSha = value;
@@ -391,25 +388,7 @@ function parseArgs(argv) {
       case "--evidence-root":
         opts.evidenceRoot = value;
         break;
-      case "--waive": {
-        const id = value.trim().toUpperCase();
-        if (!CHECK_IDS.includes(id)) throw new Error(`unknown check id for --waive: ${value}`);
-        opts.waivers.push({ checkId: id, reason: null });
-        break;
-      }
-      case "--reason": {
-        const record = opts.waivers[opts.waivers.length - 1];
-        if (!record || record.reason !== null) {
-          throw new Error("--reason must follow --waive <check-id>");
-        }
-        if (!value.trim()) throw new Error("--reason must be non-empty");
-        record.reason = value;
-        break;
-      }
     }
-  }
-  for (const record of opts.waivers) {
-    if (!record.reason) throw new Error(`--waive ${record.checkId} requires --reason <text>`);
   }
   return opts;
 }
@@ -726,68 +705,6 @@ function runDryRun(opts, getConfig) {
     }
   }
   return failed ? 1 : 0;
-}
-
-function loadWaiverRecords(path) {
-  if (!existsSync(path)) return { ok: true, records: [] };
-  const loaded = loadJson(path, "waivers.json");
-  if (!loaded.ok) return loaded;
-  const value = loaded.value;
-  const records = Array.isArray(value) ? value : isObject(value) && Array.isArray(value.waivers) ? value.waivers : null;
-  if (!records) return { ok: false, error: "waivers.json must be an array or { waivers: [] }" };
-  return { ok: true, records };
-}
-
-function recordCheckId(record) {
-  const id = record && (record.checkId ?? record.check);
-  return typeof id === "string" ? id.toUpperCase() : "";
-}
-
-function recordCandidateSha(record) {
-  return record && typeof record.candidateSha === "string" ? record.candidateSha.toLowerCase() : "";
-}
-
-function writeWaivers(opts, issueDir, candidateSha) {
-  if (opts.waivers.length === 0) return { ok: true };
-  const path = join(issueDir, "waivers.json");
-  const loaded = loadWaiverRecords(path);
-  if (!loaded.ok) return loaded;
-  const records = loaded.records.slice();
-  const timestamp = new Date().toISOString();
-  for (const waiver of opts.waivers) {
-    const exists = records.some(
-      (record) => recordCheckId(record) === waiver.checkId && recordCandidateSha(record) === candidateSha,
-    );
-    if (exists) continue;
-    records.push({
-      checkId: waiver.checkId,
-      reason: waiver.reason,
-      candidateSha,
-      waivedAt: timestamp,
-    });
-  }
-  try {
-    mkdirSync(issueDir, { recursive: true });
-    writeFileSync(path, JSON.stringify(records, null, 2) + "\n");
-  } catch (error) {
-    return { ok: false, error: `cannot write ${path}: ${error.message}` };
-  }
-  return { ok: true };
-}
-
-function waiverReasons(path, candidateSha) {
-  const loaded = loadWaiverRecords(path);
-  const reasons = new Map();
-  if (!loaded.ok) return { ok: false, error: loaded.error, reasons };
-  for (const record of loaded.records) {
-    if (recordCandidateSha(record) !== candidateSha) continue;
-    const id = recordCheckId(record);
-    if (!CHECK_IDS.includes(id)) continue;
-    if (typeof record.reason === "string" && record.reason.trim()) {
-      reasons.set(id, record.reason);
-    }
-  }
-  return { ok: true, reasons };
 }
 
 function untrackedPath(line) {
@@ -1321,20 +1238,6 @@ function resolveCandidateContext(opts, coordinator) {
   };
 }
 
-function cleanupTempWorktree(coordinator, dir) {
-  git(["worktree", "remove", "--force", dir], coordinator);
-  git(["worktree", "prune"], coordinator);
-  rmSync(dir, { recursive: true, force: true });
-}
-
-function realpathOrResolve(path) {
-  try {
-    return realpathSync(path);
-  } catch {
-    return resolve(path);
-  }
-}
-
 function stableSerialize(value) {
   if (Array.isArray(value)) return `[${value.map(stableSerialize).join(",")}]`;
   if (isObject(value)) {
@@ -1344,221 +1247,6 @@ function stableSerialize(value) {
       .join(",")}}`;
   }
   return JSON.stringify(value);
-}
-
-function fileFingerprint(path) {
-  const bytes = readBuffer(path);
-  return bytes === null ? { exists: false, sha256: null } : { exists: true, sha256: sha256(bytes) };
-}
-
-function statFingerprint(path) {
-  try {
-    const info = statSync(path);
-    return {
-      path: realpathOrResolve(path),
-      size: info.size,
-      mtimeMs: info.mtimeMs,
-      ctimeMs: info.ctimeMs,
-      ino: info.ino,
-    };
-  } catch {
-    return null;
-  }
-}
-
-function environmentFingerprint() {
-  const serialized = Object.keys(process.env)
-    .sort()
-    .map((key) => `${key}\u0000${process.env[key] ?? ""}`)
-    .join("\u0001");
-  return sha256(serialized);
-}
-
-function resolveCommandExecutable(command, cwd) {
-  const match = /^\s*(?:[A-Za-z_][A-Za-z0-9_]*=(?:"[^"]*"|'[^']*'|\S+)\s+)*("([^"]+)"|'([^']+)'|(\S+))/.exec(command);
-  if (!match) return null;
-  const token = match[2] ?? match[3] ?? match[4];
-  if (!token) return null;
-  if (token.includes("/") || (process.platform === "win32" && token.includes("\\"))) {
-    const candidate = isAbsolute(token) ? token : resolve(cwd, token);
-    return existsSync(candidate) ? realpathOrResolve(candidate) : null;
-  }
-  const pathEnv = process.env.PATH ?? process.env.Path ?? "";
-  for (const dir of pathEnv.split(delimiter)) {
-    if (!dir) continue;
-    const candidate = resolve(dir, token);
-    try {
-      if (statSync(candidate).isFile()) return realpathSync(candidate);
-    } catch {
-      continue;
-    }
-  }
-  return null;
-}
-
-function toolchainFingerprint(command, cwd) {
-  const shell = process.platform === "win32" ? process.env.ComSpec || "cmd.exe" : "/bin/sh";
-  const executable = resolveCommandExecutable(command, cwd);
-  return {
-    platform: process.platform,
-    arch: process.arch,
-    nodeVersion: process.version,
-    nodeExecutable: statFingerprint(process.execPath),
-    shell: statFingerprint(shell),
-    commandExecutable: executable ? statFingerprint(executable) : null,
-  };
-}
-
-function checkWorktreeFingerprint(candidateDir) {
-  if (!candidateDir) {
-    return {
-      provable: true,
-      reason: null,
-      kind: "detached-worktree",
-      mode: "clean-tree-at-candidate-sha",
-      override: { exists: false, sha256: null },
-      untracked: [],
-      ignored: [],
-    };
-  }
-  const status = git(["status", "--porcelain", "--untracked-files=all"], candidateDir);
-  if (status.status !== 0) {
-    return { provable: false, reason: "cannot read candidate worktree status" };
-  }
-  const lines = status.stdout ? status.stdout.split(/\r?\n/).filter(Boolean) : [];
-  const unexpected = lines.filter((line) => !untrackedOverrideLine(line));
-  if (unexpected.length > 0) {
-    return {
-      provable: false,
-      reason: `candidate worktree changed: ${unexpected.slice(0, 5).join(", ")}`,
-    };
-  }
-  const ignored = git(["ls-files", "--others", "--ignored", "--exclude-standard"], candidateDir);
-  if (ignored.status !== 0) {
-    return { provable: false, reason: "cannot inspect ignored files in candidate worktree" };
-  }
-  const ignoredFiles = ignored.stdout ? ignored.stdout.split(/\r?\n/).filter(Boolean) : [];
-  if (ignoredFiles.length > 0) {
-    return {
-      provable: false,
-      reason: `ignored files present: ${ignoredFiles.slice(0, 5).join(", ")}`,
-    };
-  }
-  const overridePath = join(candidateDir, WORKTREE_OVERRIDE);
-  return {
-    provable: true,
-    reason: null,
-    kind: "candidate-worktree",
-    mode: "clean-tracked-tree",
-    override: existsSync(overridePath) ? fileFingerprint(overridePath) : { exists: false, sha256: null },
-    untracked: lines.map((line) => untrackedPath(line)).filter(Boolean),
-    ignored: [],
-  };
-}
-
-function collectCheckFingerprint({ config, coordinator, candidateSha, candidateDir, runDir, binding }) {
-  const worktree = checkWorktreeFingerprint(candidateDir);
-  const checkScriptFiles = config.config.checkScripts.map((rel) => ({
-    path: rel,
-    execution: fileFingerprint(join(runDir, rel)),
-    coordinator: fileFingerprint(join(coordinator, rel)),
-  }));
-  return {
-    provable: worktree.provable,
-    reason: worktree.reason,
-    fingerprint: {
-      schemaVersion: CHECK_CACHE_SCHEMA,
-      candidateSha,
-      checkCommand: config.config.check,
-      checkScripts: config.config.checkScripts,
-      execution: {
-        mode: candidateDir ? "candidate-worktree" : "detached-worktree",
-        coordinatorRoot: realpathOrResolve(coordinator),
-        directory: candidateDir ? realpathOrResolve(candidateDir) : `detached:${candidateSha}`,
-      },
-      config: {
-        coordinator: config.fingerprint ?? fileFingerprint(config.path),
-        execution: fileFingerprint(join(runDir, ".rope", "config.json")),
-      },
-      binding: binding ?? null,
-      checkScriptFiles,
-      worktreeState: worktree,
-      environment: environmentFingerprint(),
-      toolchain: toolchainFingerprint(config.config.check, runDir),
-    },
-  };
-}
-
-function readCheckCache(path) {
-  const text = readText(path);
-  if (text === null) return null;
-  try {
-    const value = JSON.parse(text);
-    if (!isObject(value)) return null;
-    if (value.schemaVersion !== CHECK_CACHE_SCHEMA) return null;
-    if (value.checkId !== "G5" || value.result !== "PASS") return null;
-    if (!isObject(value.fingerprint)) return null;
-    return value;
-  } catch {
-    return null;
-  }
-}
-
-function cacheMismatchReason(record, fingerprint) {
-  if (!record) return "no cached project check PASS";
-  const old = record.fingerprint;
-  if (old.candidateSha !== fingerprint.candidateSha) return "candidate SHA changed";
-  if (old.checkCommand !== fingerprint.checkCommand) return "resolved check command changed";
-  if (stableSerialize(old.binding ?? null) !== stableSerialize(fingerprint.binding ?? null)) {
-    return "repository/config binding changed";
-  }
-  if (stableSerialize(old.execution) !== stableSerialize(fingerprint.execution)) {
-    return "execution directory changed";
-  }
-  if (stableSerialize(old.config) !== stableSerialize(fingerprint.config)) return "config changed";
-  if (
-    stableSerialize(old.checkScripts) !== stableSerialize(fingerprint.checkScripts) ||
-    stableSerialize(old.checkScriptFiles) !== stableSerialize(fingerprint.checkScriptFiles)
-  ) {
-    return "check scripts changed";
-  }
-  if (stableSerialize(old.worktreeState) !== stableSerialize(fingerprint.worktreeState)) {
-    return "worktree state changed";
-  }
-  if (old.environment !== fingerprint.environment) return "environment variables changed";
-  if (stableSerialize(old.toolchain) !== stableSerialize(fingerprint.toolchain)) return "toolchain changed";
-  return "cached fingerprint no longer matches";
-}
-
-function writeCheckCache(path, candidateSha, fingerprint) {
-  try {
-    writeFileSync(
-      path,
-      JSON.stringify(
-        {
-          schemaVersion: CHECK_CACHE_SCHEMA,
-          checkId: "G5",
-          result: "PASS",
-          candidateSha,
-          fingerprint,
-        },
-        null,
-        2,
-      ) + "\n",
-      "utf8",
-    );
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-function clearCheckCache(path) {
-  try {
-    rmSync(path, { force: true });
-  } catch {
-    return;
-  }
 }
 
 function evaluateAcceptance({
@@ -1956,321 +1644,6 @@ function evaluateAcceptance({
     }
   }
   return { bindingIdentity };
-}
-
-async function evaluate(opts, options = {}) {
-  const context = resolveContext(opts);
-  const coordinator = context.repo;
-  const slug = requireOpt(opts, "issue");
-  const issueDir = context.issueDir(slug);
-  const manifestPath = join(issueDir, "manifest.json");
-  const dispatchPath = join(issueDir, "dispatch.json");
-  const config =
-    options.config ?? (options.getConfig ? options.getConfig(context) : loadConfig(context));
-  const candidateCtx = resolveCandidateContext(opts, coordinator);
-  const candidateSha = candidateCtx.candidateSha ?? null;
-  const candidateDir = candidateCtx.candidateDir ?? null;
-  const results = [];
-  const formatNotices = [];
-  const add = (id, ok, reason, meta = {}) => results.push({ id, ok, reason, ...meta });
-  const addAggregate = (id, reasons, hints, meta = {}) => {
-    add(id, false, uniqueJoin(reasons), {
-      hint: uniqueJoin(Array.isArray(hints) ? hints : [hints]),
-      ...meta,
-    });
-  };
-  let bindingIdentity = null;
-
-  if (!candidateCtx.ok) {
-    add("CANDIDATE", false, candidateCtx.error, {
-      hint: uniqueJoin((candidateCtx.errors ?? []).map((entry) => entry.hint)),
-    });
-  }
-  if (options.branchFailure) {
-    add("BRANCH", false, options.branchFailure, {
-      hint: `pass --target-branch ${options.mainBranch} or target the configured main branch`,
-    });
-  }
-
-  let approval = null;
-  let approvalLineage = null;
-  let approvalFailed = false;
-  if (options.requireApproval) {
-    if (!candidateSha) {
-      approvalFailed = true;
-      addAggregate(
-        "APPROVAL",
-        ["cannot validate approval without a resolved candidate SHA"],
-        ["resolve the exact candidate commit, then bind approval.sha to that candidate SHA"],
-      );
-    } else {
-      const checked = validateApproval(opts, {
-        action: "merge",
-        sha: candidateSha,
-        mainBranch: options.mainBranch,
-        coordinator,
-        issueDir,
-        slug,
-        config: config.ok ? config.config : null,
-      });
-      if (!checked.ok) {
-        approvalFailed = true;
-        addAggregate(
-          "APPROVAL",
-          [checked.error],
-          [
-            "record explicit user authorization in the approval file with action merge, exact candidate SHA, and targetBranch matching the configured main branch",
-          ],
-        );
-      } else {
-        approval = checked.approval;
-        approvalLineage = checked.lineage ?? null;
-        for (const notice of checked.notices ?? []) formatNotices.push(notice);
-        add(
-          "APPROVAL",
-          true,
-          approvalLineage
-            ? `merge approved by ${approval.approvedBy} (single documentation inheritance from ${approvalLineage.parentSha}; human semantic review required)`
-            : `merge approved by ${approval.approvedBy}`,
-        );
-      }
-    }
-  }
-
-  if (opts.waivers.length > 0) {
-    if (!candidateSha) {
-      addAggregate(
-        "WAIVER",
-        ["cannot record waiver without a resolved candidate SHA"],
-        ["resolve the exact candidate commit, then re-run --waive <check-id> --reason <text>"],
-      );
-    } else {
-      const written = writeWaivers(opts, issueDir, candidateSha);
-      if (!written.ok) {
-        addAggregate(
-          "WAIVER",
-          [written.error],
-          ["fix waivers.json format (array or { waivers: [] }), then re-run --waive <check-id> --reason <text>"],
-        );
-      }
-    }
-  }
-  const waivers = waiverReasons(join(issueDir, "waivers.json"), candidateSha);
-  if (!waivers.ok) {
-    addAggregate(
-      "WAIVER",
-      [waivers.error],
-      ["fix waivers.json format (array or { waivers: [] }) and keep valid checkId, reason, and candidateSha entries"],
-    );
-  }
-  const acceptance = evaluateAcceptance({
-    context,
-    config,
-    slug,
-    issueDir,
-    candidateSha,
-    mainBranch: options.mainBranch ?? options.targetBranch ?? null,
-    targetBranch: options.targetBranch ?? "HEAD",
-    add,
-    addAggregate,
-    formatNotices,
-  });
-  bindingIdentity = acceptance.bindingIdentity;
-
-  {
-    if (!config.ok) {
-      addAggregate("G5", [config.error], ["fix .rope/config.json fields named above, then re-run the gate"]);
-    } else if (!config.config.check.trim()) {
-      clearCheckCache(join(issueDir, CHECK_CACHE_FILE));
-      add("G5", false, "未配置项目检查 (config.check is empty; no project check configured)", {
-        skipped: true,
-      });
-    } else {
-      const blocked = [];
-      const blockedHints = [];
-      if (!candidateSha) {
-        blocked.push("candidate SHA unavailable");
-        blockedHints.push("resolve the exact candidate commit, then re-run the gate");
-      } else if (!candidateCtx.ok) {
-        blocked.push(candidateCtx.checkBlockedReason ?? candidateCtx.error ?? "candidate safety precondition failed");
-        blockedHints.push("clean the candidate worktree and use the matching candidate SHA, then re-run the gate");
-      } else if (candidateCtx.checkBlockedReason) {
-        blocked.push(candidateCtx.checkBlockedReason);
-        blockedHints.push("clean the candidate worktree and use the matching candidate SHA, then re-run the gate");
-      }
-      if (options.branchFailure) {
-        blocked.push(`target branch precondition failed: ${options.branchFailure}`);
-        blockedHints.push(`pass --target-branch ${options.mainBranch} or target the configured main branch`);
-      }
-      if (options.requireApproval && approvalFailed) {
-        blocked.push("merge approval is missing or invalid");
-        blockedHints.push(
-          "record explicit valid merge approval bound to the exact candidate SHA and configured main branch, then re-run the gate",
-        );
-      }
-      if (blocked.length > 0) {
-        addAggregate("G5", [`project check not run: ${uniqueJoin(blocked)}`], [uniqueJoin(blockedHints)]);
-      } else {
-        let tempDir = null;
-      try {
-        let runDir = candidateDir;
-        if (!runDir) {
-          const base = mkdtempSync(join(tmpdir(), "delivery-gate-wt-"));
-          rmSync(base, { recursive: true, force: true });
-          tempDir = base;
-          const added = git(["worktree", "add", "--detach", base, candidateSha], coordinator);
-          if (added.status !== 0) {
-            addAggregate(
-              "G5",
-              [`cannot create temporary worktree at ${candidateSha}: ${added.stderr || added.error || added.stdout}`],
-              ["verify the candidate commit is reachable and Git worktrees are usable, then re-run the gate"],
-            );
-          } else {
-            runDir = base;
-          }
-        }
-        if (runDir) {
-          const cachePath = join(issueDir, CHECK_CACHE_FILE);
-          const collected = collectCheckFingerprint({
-            config,
-            coordinator,
-            candidateSha,
-            candidateDir,
-            runDir,
-            binding: bindingIdentity,
-          });
-          const cached = readCheckCache(cachePath);
-          const hit =
-            collected.provable &&
-            cached !== null &&
-            typeof cached.candidateSha === "string" &&
-            cached.candidateSha.toLowerCase() === candidateSha &&
-            stableSerialize(cached.fingerprint) === stableSerialize(collected.fingerprint);
-          if (hit) {
-            add(
-              "G5",
-              true,
-              `project check PASS reused for ${candidateSha}; command/config/scripts/execution directory/worktree/env/toolchain unchanged`,
-            );
-          } else {
-            const missReason = collected.provable
-              ? cacheMismatchReason(cached, collected.fingerprint)
-              : collected.reason;
-            const run = spawnSync(config.config.check, {
-              cwd: runDir,
-              shell: true,
-              encoding: "utf8",
-            });
-            if (run.status === 0) {
-              const saved = collected.provable
-                ? writeCheckCache(cachePath, candidateSha, collected.fingerprint)
-                : false;
-              if (!collected.provable) clearCheckCache(cachePath);
-              add(
-                "G5",
-                true,
-                `check command exited 0 (cache miss: ${missReason})${collected.provable && !saved ? " (cache not saved)" : ""}`,
-              );
-            } else {
-              clearCheckCache(cachePath);
-              const output = `${run.stdout ?? ""}${run.stderr ?? ""}`.trim();
-              const tail = output.length > 800 ? output.slice(-800) : output;
-              const status = run.status === null ? `signal ${run.signal}` : `exit ${run.status}`;
-              const error = run.error ? ` (${run.error.message})` : "";
-              addAggregate(
-                "G5",
-                [`check command failed (${status})${error}${tail ? `: ${tail}` : ""} (cache miss: ${missReason})`],
-                ["fix the project check failure or its configured command, then re-run the gate"],
-              );
-            }
-          }
-        }
-      } finally {
-        if (tempDir) cleanupTempWorktree(coordinator, tempDir);
-      }
-      }
-    }
-  }
-
-  {
-    const reasons = [];
-    const hints = [];
-    let successReason = null;
-    const targetRef = options.targetBranch ?? "HEAD";
-    const mainBranch = options.mainBranch ?? options.targetBranch ?? "main";
-    const current = git(["symbolic-ref", "--quiet", "--short", "HEAD"], coordinator);
-    const currentBranch = current.status === 0 ? current.stdout : "";
-    if (currentBranch !== mainBranch) {
-      reasons.push(
-        `coordinator checkout is on ${currentBranch || "detached HEAD"}, not configured main branch ${mainBranch}; merge only runs from the actual main checkout`,
-      );
-      hints.push(`checkout ${mainBranch} in the coordinator main worktree before merging`);
-    }
-    const targetCommit = git(["rev-parse", "--verify", `${targetRef}^{commit}`], coordinator);
-    if (targetCommit.status !== 0 || !HEX_OBJECT.test(targetCommit.stdout)) {
-      reasons.push(`cannot resolve target ref ${targetRef}: ${targetCommit.stderr || targetCommit.error}`);
-      hints.push("verify the configured main branch exists, then re-run the gate");
-    } else if (!candidateSha) {
-      reasons.push("cannot evaluate fast-forwardability: candidate SHA unavailable");
-      hints.push("resolve the exact candidate commit, then re-run the gate");
-    } else {
-      const ancestor = git(["merge-base", "--is-ancestor", targetCommit.stdout, candidateSha], coordinator);
-      if (ancestor.status !== 0) {
-        reasons.push(
-          `target ${targetRef} (${targetCommit.stdout}) is not an ancestor of candidate ${candidateSha}; rebase candidate onto ${targetRef} and re-verify`,
-        );
-        hints.push(`rebase the candidate onto ${targetRef}, re-verify the exact new candidate SHA, and record a new verdict`);
-      }
-    }
-    const status = git(["status", "--porcelain", "--untracked-files=no"], coordinator);
-    if (status.status !== 0) {
-      reasons.push(`cannot read coordinator checkout status: ${status.stderr || status.error}`);
-      hints.push("verify the coordinator main checkout is readable and re-run the gate");
-    } else if (status.stdout) {
-      const changes = status.stdout.split(/\r?\n/).filter(Boolean).slice(0, 5).join(", ");
-      reasons.push(
-        `coordinator main checkout has staged/unstaged tracked changes: ${changes}; clean it before merging`,
-      );
-      hints.push("commit, stash, or revert tracked changes in the coordinator main checkout before merging");
-    }
-    if (reasons.length === 0) {
-      successReason = `target ${targetRef} is an ancestor of candidate, coordinator is on ${mainBranch}, and tracked checkout state is clean`;
-    }
-    if (reasons.length > 0) addAggregate("F1", reasons, hints);
-    else add("F1", true, successReason);
-  }
-
-
-  const failures = [];
-  for (const result of results) {
-    if (result.skipped) {
-      console.log(`SKIP ${result.id}: ${result.reason}`);
-      continue;
-    }
-    if (result.ok) {
-      console.log(`PASS ${result.id}: ${result.reason}`);
-      continue;
-    }
-    const waiver = CHECK_IDS.includes(result.id) ? waivers.reasons.get(result.id) : null;
-    if (waiver) {
-      console.log(`PASS ${result.id} (waived: ${waiver}): ${result.reason}`);
-      continue;
-    }
-    console.log(`FAIL ${result.id}: ${result.reason}`);
-    if (result.hint) console.log(`HINT ${result.id}: ${result.hint}`);
-    failures.push(result.id);
-  }
-
-  if (failures.length > 0) {
-    console.log(`delivery-gate failed: ${failures.join(", ")}`);
-  }
-  for (const notice of formatNotices) {
-    console.log(`FORMAT (advisory): ${notice}`);
-  }
-  if (failures.length > 0) {
-    return { ok: false, candidateSha, approval, approvalLineage };
-  }
-  return { ok: true, candidateSha, approval, approvalLineage };
 }
 
 function validateApproval(opts, expected) {
@@ -4219,104 +3592,250 @@ function printSimpleResults(results) {
   return failures;
 }
 
-async function runMerge(opts, getConfig) {
-  const context = resolveContext(opts);
-  const coordinator = context.repo;
-  const config = getConfig(context);
-  const mainBranch = config.ok ? config.config.delivery.mainBranch : "main";
-  const targetBranch = opts.targetBranch ?? mainBranch;
-  const branchFailure =
-    targetBranch !== mainBranch
-      ? `target branch ${targetBranch} is not the configured main branch ${mainBranch}`
-      : null;
-  const outcome = await evaluate(opts, {
-    targetBranch: mainBranch,
-    requireApproval: !opts.checkOnly,
-    mainBranch,
-    config,
-    branchFailure,
+function gitRaw(args, cwd) {
+  const result = spawnSync("git", args, {
+    cwd,
+    encoding: "utf8",
+    maxBuffer: 16 * 1024 * 1024,
+    env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" },
   });
-  if (!outcome.ok) return 1;
+  return {
+    status: result.status,
+    stdout: result.stdout ?? "",
+    stderr: (result.stderr ?? "").trim(),
+    error: result.error ? result.error.message : "",
+  };
+}
 
-  if (opts.checkOnly) {
-    console.log(`PASS CHECK ONLY: candidate ${outcome.candidateSha} satisfies gate checks`);
-    return 0;
-  }
+function statusEntryKinds(xy) {
+  const kinds = [];
+  if (xy[0] !== ".") kinds.push("staged");
+  if (xy[1] !== ".") kinds.push("unstaged");
+  return kinds.length > 0 ? kinds.join("/") : "changed";
+}
 
-  const targetRef = `refs/heads/${mainBranch}`;
-  const targetCommit = git(["rev-parse", "--verify", targetRef], coordinator);
-  if (targetCommit.status !== 0) {
-    console.log(`FAIL MERGE: target branch ${mainBranch} not found: ${targetCommit.stderr || targetCommit.error}`);
-    console.log(`HINT MERGE: restore or configure the main branch ${mainBranch}, then re-run the gate`);
-    return 1;
-  }
-  const ancestor = git(["merge-base", "--is-ancestor", targetCommit.stdout, outcome.candidateSha], coordinator);
-  if (ancestor.status !== 0) {
-    console.log(`FAIL MERGE: ${mainBranch} cannot fast-forward to ${outcome.candidateSha}`);
-    console.log(`HINT MERGE: rebase the candidate onto ${mainBranch} and re-verify the exact new candidate SHA`);
-    return 1;
-  }
-
-  const current = git(["symbolic-ref", "--quiet", "--short", "HEAD"], coordinator);
-  if (current.status !== 0 || current.stdout !== mainBranch) {
-    console.log(
-      `FAIL MERGE: coordinator checkout is on ${current.status === 0 && current.stdout ? current.stdout : "detached HEAD"}, not main branch ${mainBranch}; refusing to move ref without a real main checkout`,
-    );
-    console.log(`HINT MERGE: checkout ${mainBranch} in the coordinator main worktree, keep tracked changes clean, and re-run the gate`);
-    return 1;
-  }
-  const slug = requireOpt(opts, "issue");
-  const issueDir = context.issueDir(slug);
-  let bindingIdentity = null;
-  if (context.external) {
-    const binding = verifyEvidenceBinding(context, config, issueDir, { required: true });
-    if (!binding.ok) {
-      console.log(`FAIL BINDING: ${binding.error}`);
-      console.log(`HINT BINDING: ${binding.hint}`);
-      return 1;
+function parseWorktreeStatus(output) {
+  const tokens = output.split("\0");
+  const entries = [];
+  let branch = null;
+  let head = null;
+  for (let index = 0; index < tokens.length; index += 1) {
+    const token = tokens[index];
+    if (!token) continue;
+    if (token.startsWith("# branch.head ")) {
+      branch = token.slice("# branch.head ".length);
+      continue;
     }
-    bindingIdentity = binding.identity;
+    if (token.startsWith("# branch.oid ")) {
+      head = token.slice("# branch.oid ".length);
+      continue;
+    }
+    if (token.startsWith("# ")) continue;
+    if (token.startsWith("? ")) {
+      entries.push({ kind: "untracked", path: token.slice(2) });
+      continue;
+    }
+    if (token.startsWith("! ")) continue;
+    const ordinary = /^1 ([^\s]{2}) (\S+) (\S+) (\S+) (\S+) (\S+) (\S+) ([\s\S]*)$/.exec(token);
+    if (ordinary) {
+      entries.push({ kind: statusEntryKinds(ordinary[1]), path: ordinary[8] });
+      continue;
+    }
+    const renamed = /^2 ([^\s]{2}) (\S+) (\S+) (\S+) (\S+) (\S+) (\S+) (\S+) ([\s\S]*)$/.exec(token);
+    if (renamed) {
+      const origPath = index + 1 < tokens.length ? tokens[index + 1] : null;
+      index += 1;
+      entries.push({ kind: statusEntryKinds(renamed[1]), path: renamed[9], origPath });
+      continue;
+    }
+    const unmerged = /^u ([^\s]{2}) (\S+) (\S+) (\S+) (\S+) (\S+) (\S+) (\S+) (\S+) ([\s\S]*)$/.exec(token);
+    if (unmerged) {
+      entries.push({ kind: "unmerged", path: unmerged[10] });
+      continue;
+    }
+    entries.push({ kind: "changed", path: token.replace(/^[^ ]+ /, "") });
   }
-  const approvalPath = resolve(opts.approval);
-  const approvalBytes = readBuffer(approvalPath);
-  const intentPlan = beginActionIntent({
-    issueDir,
-    action: "merge",
-    sha: outcome.candidateSha,
-    fields: {
-      previousSha: targetCommit.stdout.toLowerCase(),
-      targetBranch: mainBranch,
-      targetRef,
-      ...bindingFields(bindingIdentity),
-      approvalFile: basename(approvalPath),
-      ...(approvalBytes !== null ? { approvalSha256: sha256(approvalBytes) } : {}),
-    },
-    lineage: outcome.approvalLineage,
-  });
-  if (!intentPlan.ok) {
-    console.log(`FAIL ${intentPlan.label}: ${intentPlan.error}`);
-    if (intentPlan.hint) console.log(`HINT ${intentPlan.label}: ${intentPlan.hint}`);
+  return { branch, head, entries };
+}
+
+function describeWorktreeEntries(entries) {
+  return entries
+    .map((entry) => {
+      const path = JSON.stringify(entry.path);
+      if (entry.origPath) {
+        return `${entry.kind} ${path} (from ${JSON.stringify(entry.origPath)})`;
+      }
+      return `${entry.kind} ${path}`;
+    })
+    .join(", ");
+}
+
+async function runMerge(opts) {
+  const fail = (label, reason, hint) => {
+    console.log(`FAIL ${label}: ${reason}`);
+    if (hint) console.log(`HINT ${label}: ${hint}`);
     return 1;
+  };
+
+  const rejectedFlags = [
+    opts.issue && "--issue",
+    opts.approval && "--approval",
+    opts.evidence && "--evidence",
+    opts.file && "--file",
+    opts.payloadFile && "--payload-file",
+    opts.evidenceFile && "--evidence-file",
+    opts.intent && "--intent",
+    opts.config !== undefined && "--config",
+    opts.evidenceRoot !== undefined && "--evidence-root",
+  ].filter(Boolean);
+  if (rejectedFlags.length > 0) {
+    return fail(
+      "ARGS",
+      `merge accepts only --repo/--coordinator, --target-branch, and --candidate-sha; unsupported flags: ${rejectedFlags.join(", ")}`,
+      "pass the target worktree, target branch, and independently accepted full commit SHA; push/publish keep their approval and evidence gates",
+    );
   }
-  const merged = git(["merge", "--ff-only", outcome.candidateSha], coordinator);
+  if (typeof opts.targetBranch !== "string" || opts.targetBranch.length === 0) {
+    return fail(
+      "ARGS",
+      "missing required argument --target-branch <branch>",
+      "pass the checked-out target branch explicitly, for example --target-branch main",
+    );
+  }
+  if (typeof opts.candidateSha !== "string" || opts.candidateSha.length === 0) {
+    return fail(
+      "ARGS",
+      "missing required argument --candidate-sha <full commit SHA>",
+      "pass the exact full 40- or 64-character SHA accepted by the independent verifier",
+    );
+  }
+  if (!HEX_OBJECT.test(opts.candidateSha)) {
+    return fail(
+      "CANDIDATE",
+      `--candidate-sha must be a full 40- or 64-character commit SHA, not a branch, tag, or abbreviated SHA: ${opts.candidateSha}`,
+      "pass the exact full commit SHA produced by independent acceptance; mutable refs and abbreviated SHAs are rejected",
+    );
+  }
+
+  const candidateSha = opts.candidateSha.toLowerCase();
+  const target = resolveRepo(opts);
+  const targetBranch = opts.targetBranch;
+
+  const statusArgs = [
+    "status",
+    "--porcelain=v2",
+    "--branch",
+    "--untracked-files=all",
+    "--ignored=no",
+    "-z",
+  ];
+  const beforeResult = gitRaw(statusArgs, target);
+  if (beforeResult.status !== 0) {
+    const detail = beforeResult.stderr || beforeResult.error || beforeResult.stdout.trim();
+    return fail(
+      "WORKTREE",
+      `cannot read target worktree ${target}: ${detail}`,
+      "pass --repo/--coordinator pointing to the target worktree; merge never falls back to the caller working directory",
+    );
+  }
+
+  const verified = gitRaw(
+    ["rev-parse", "--verify", "--end-of-options", `${candidateSha}^{commit}`],
+    target,
+  );
+  const verifiedSha = verified.stdout.trim().toLowerCase();
+  if (verified.status !== 0 || !HEX_OBJECT.test(verifiedSha) || verifiedSha !== candidateSha) {
+    const detail = verified.stderr || verified.error || verified.stdout.trim() || "no such commit";
+    return fail(
+      "CANDIDATE",
+      `${candidateSha} is not an exact commit object in target worktree ${target}: ${detail}`,
+      "tag objects, trees, blobs, missing objects, and peeled commits different from the supplied SHA are rejected",
+    );
+  }
+  const before = parseWorktreeStatus(beforeResult.stdout);
+  let precheckFailed = false;
+  if (!before.branch || before.branch !== targetBranch) {
+    console.log(
+      `FAIL BRANCH: target worktree ${target} is on ${JSON.stringify(before.branch ?? "unknown")}, expected ${JSON.stringify(targetBranch)}`,
+    );
+    console.log(`HINT BRANCH: check out ${JSON.stringify(targetBranch)} in the target worktree and re-run`);
+    precheckFailed = true;
+  }
+  if (before.entries.length > 0) {
+    console.log(
+      `FAIL WORKTREE: target worktree ${target} on ${JSON.stringify(before.branch ?? "unknown")} is not clean: ${describeWorktreeEntries(before.entries)}`,
+    );
+    console.log(
+      "HINT WORKTREE: commit, stash, or remove the listed paths in the target worktree; merge refuses staged, unstaged, and untracked files and will not modify or clean them",
+    );
+    precheckFailed = true;
+  }
+  if (!before.head || !HEX_OBJECT.test(before.head)) {
+    console.log(`FAIL HEAD: target worktree ${target} has no resolvable commit HEAD: ${before.head ?? "unknown"}`);
+    console.log("HINT HEAD: create or check out the target branch at an existing commit and re-run");
+    precheckFailed = true;
+  }
+  if (precheckFailed) return 1;
+
+  const beforeHead = before.head.toLowerCase();
+  const ancestor = gitRaw(["merge-base", "--is-ancestor", beforeHead, candidateSha], target);
+  if (ancestor.status !== 0) {
+    const detail =
+      ancestor.status === 1
+        ? `target branch ${targetBranch} at ${beforeHead} is not an ancestor of ${candidateSha} (target already ahead or diverged)`
+        : `git merge-base --is-ancestor failed: ${ancestor.stderr || ancestor.error || ancestor.stdout}`;
+    return fail(
+      "FAST-FORWARD",
+      detail,
+      "rebase or re-verify the exact candidate SHA on the current target HEAD; only fast-forward merges are allowed",
+    );
+  }
+
+  const merged = gitRaw(["merge", "--ff-only", "--no-overwrite-ignore", candidateSha], target);
   if (merged.status !== 0) {
-    console.log(`FAIL MERGE: git merge --ff-only failed: ${merged.stderr || merged.error || merged.stdout}`);
-    console.log("HINT MERGE: inspect the main worktree and fast-forward status, then re-run the gate");
-    console.log(`HINT RECOVERY: intent ${intentPlan.name} remains unresolved; do not retry merge until the actual result is registered with record-receipt or released with proof it had no effect`);
-    return 1;
+    const detail = merged.stderr || merged.error || merged.stdout || "git merge failed";
+    return fail(
+      "MERGE",
+      `git merge --ff-only --no-overwrite-ignore ${candidateSha} failed: ${detail}`,
+      "inspect the target worktree; merge does not create merge commits, clean files, or overwrite ignored/untracked files",
+    );
   }
-  const receipt = buildActionReceipt(intentPlan.intent, new Date().toISOString());
-  const written = writeActionReceipt({
-    issueDir,
-    intentPath: intentPlan.path,
-    intent: intentPlan.intent,
-    receipt,
-  });
-  if (!written.ok) {
-    printReceiptFailure(issueDir, written);
-    return 1;
+
+  const afterResult = gitRaw(statusArgs, target);
+  if (afterResult.status !== 0) {
+    const detail = afterResult.stderr || afterResult.error || afterResult.stdout.trim();
+    return fail(
+      "HEAD",
+      `cannot verify final HEAD in target worktree ${target}: ${detail}`,
+      "inspect the target worktree manually; success is reported only after reading the final HEAD",
+    );
   }
-  console.log(`MERGED ${mainBranch} ${targetCommit.stdout} -> ${outcome.candidateSha}`);
+  const after = parseWorktreeStatus(afterResult.stdout);
+  let postcheckFailed = false;
+  if (!after.head || !HEX_OBJECT.test(after.head) || after.head.toLowerCase() !== candidateSha) {
+    console.log(
+      `FAIL HEAD: final HEAD ${after.head ?? "unknown"} in target worktree ${target} is not the accepted candidate ${candidateSha}`,
+    );
+    console.log("HINT HEAD: a concurrent ref change or failed fast-forward moved HEAD away from the accepted candidate; inspect the target worktree");
+    postcheckFailed = true;
+  }
+  if (!after.branch || after.branch !== targetBranch) {
+    console.log(
+      `FAIL BRANCH: final branch ${JSON.stringify(after.branch ?? "unknown")} in target worktree ${target} is not ${JSON.stringify(targetBranch)}`,
+    );
+    console.log("HINT BRANCH: a concurrent checkout changed the target branch; inspect the target worktree before retrying");
+    postcheckFailed = true;
+  }
+  if (after.entries.length > 0) {
+    console.log(
+      `FAIL WORKTREE: target worktree ${target} is not clean after fast-forward: ${describeWorktreeEntries(after.entries)}`,
+    );
+    console.log("HINT WORKTREE: a concurrent change left files behind; merge did not clean or overwrite them");
+    postcheckFailed = true;
+  }
+  if (postcheckFailed) return 1;
+
+  console.log(`MERGED ${targetBranch} ${beforeHead} -> ${candidateSha}`);
   return 0;
 }
 
@@ -4784,7 +4303,7 @@ async function main() {
     if (opts.command === "dry-run") return runDryRun(opts, getConfig);
     if (opts.command === "preflight") return runPreflight(opts, getConfig);
     if (opts.command === "prepare") return runPrepare(opts, getConfig);
-    if (opts.command === "merge") return await runMerge(opts, getConfig);
+    if (opts.command === "merge") return await runMerge(opts);
     if (opts.command === "push") return runPush(opts, getConfig);
     if (opts.command === "publish") return runPublish(opts, getConfig);
     if (opts.command === "record-receipt") return runRecordReceipt(opts);

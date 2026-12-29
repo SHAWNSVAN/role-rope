@@ -139,6 +139,7 @@ function makeFixture({ check = 'node -e "process.exit(0)"', trackManifest = fals
   const config = baseConfig(check);
   write(join(coordinator, ".rope", "config.json"), JSON.stringify(config, null, 2));
   const criteriaText = "# criteria\nacceptance\n";
+  write(join(coordinator, ".gitignore"), ".rope/issues/\n.rope/host-record.json\n.rope/host-lookup.mjs\n");
   write(join(coordinator, "docs", "criteria.md"), criteriaText);
   write(join(coordinator, "scripts", "check.mjs"), "process.exit(0);\n");
   write(join(coordinator, "src", "impl.js"), "export const value = 1;\n");
@@ -152,6 +153,7 @@ function makeFixture({ check = 'node -e "process.exit(0)"', trackManifest = fals
   const manifestText = JSON.stringify(manifest, null, 2);
   if (trackManifest) write(manifestPath, manifestText);
   git(coordinator, ["add", "."]);
+  if (trackManifest) git(coordinator, ["add", "-f", `.rope/issues/${SLUG}/manifest.json`]);
   git(coordinator, ["commit", "-m", "base"]);
   if (!trackManifest) write(manifestPath, manifestText);
   write(join(coordinator, ".rope", "host-record.json"), JSON.stringify(realSuccessRecord(), null, 2));
@@ -249,8 +251,8 @@ function evidenceFile(fixture, overrides = {}) {
   return file;
 }
 
-function checkArgs(fixture) {
-  return ["merge", "--check-only", "--coordinator", fixture.coordinator, "--candidate", fixture.candidate, "--issue", SLUG];
+function mergeArgs(fixture) {
+  return ["merge", "--repo", fixture.coordinator, "--target-branch", "main", "--candidate-sha", fixture.candidateSha];
 }
 
 function prepareArgs(fixture, evidencePath) {
@@ -284,7 +286,7 @@ function approval(fixture, overrides = {}) {
   return file;
 }
 
-test("E1 host samples: running, failed, stopped, unknown, and ok:false never pass prepare or check-only", () => {
+test("E1 host samples: running, failed, stopped, unknown, and ok:false never pass prepare", () => {
   const badSamples = [
     ["running", mutateRecord((r) => {
       r.result.dispatch.status = "running";
@@ -314,15 +316,6 @@ test("E1 host samples: running, failed, stopped, unknown, and ok:false never pas
     try {
       fixture.setHostRecord(record);
       fixture.trackedDispatch();
-      const check = runGate(checkArgs(fixture));
-      assert.equal(check.status, 1, `${name}: ${check.output}`);
-      assert.match(check.output, /FAIL H1/, name);
-      assert.match(
-        check.output,
-        /not completed|not succeeded|projection|lastFailure|ok=false|terminationReason/i,
-        `${name}: ${check.output}`,
-      );
-
       unlinkSync(fixture.dispatchPath);
       unlinkSync(fixture.verdictPath);
       write(fixture.verdictPath, "VERDICT: PASS\nAll acceptance checks passed.\n");
@@ -336,7 +329,7 @@ test("E1 host samples: running, failed, stopped, unknown, and ok:false never pas
   }
 });
 
-test("E1 host success sample: Verifier writes verdict first, prepare binds receipt, check-only passes", () => {
+test("E1 host success sample: Verifier writes verdict first and prepare binds receipt", () => {
   const fixture = makeFixture();
   try {
     unlinkSync(fixture.dispatchPath);
@@ -349,9 +342,6 @@ test("E1 host success sample: Verifier writes verdict first, prepare binds recei
     assert.equal(dispatch.verifierReceipt.dispatchId, DISPATCH_ID);
     assert.equal(dispatch.verifierReceipt.handle, VERIFIER_HANDLE);
     assert.deepEqual(readFileSync(fixture.verdictPath), beforeVerdict);
-    const checked = runGate(checkArgs(fixture));
-    assert.equal(checked.status, 0, checked.output);
-    assert.match(checked.output, /PASS H1/);
   } finally {
     fixture.cleanup();
   }
@@ -435,10 +425,6 @@ test("E1 host diagnostics: missing receipt fields, forged dispatch/task/handle, 
       delete config.dispatch.verifyReceiptCommand;
       write(configPath, JSON.stringify(config, null, 2));
       fixture.trackedDispatch();
-      const checked = runGate(checkArgs(fixture));
-      assert.equal(checked.status, 1, checked.output);
-      assert.match(checked.output, /FAIL H1: .*verifyReceiptCommand is not configured/);
-      assert.match(checked.output, /PASS G1/, "caller-supplied dispatch must not mask missing host verification");
 
       unlinkSync(fixture.dispatchPath);
       unlinkSync(fixture.verdictPath);
@@ -453,17 +439,21 @@ test("E1 host diagnostics: missing receipt fields, forged dispatch/task/handle, 
   }
 });
 
-test("E1 missing verifierReceipt on legacy dispatch is diagnosed instead of promoted to new acceptance", () => {
+test("E1 missing verifierReceipt on legacy dispatch is diagnosed by push instead of promoted to new acceptance", () => {
   const fixture = makeFixture();
   try {
     fixture.trackedDispatch();
     const dispatch = JSON.parse(readFileSync(fixture.dispatchPath, "utf8"));
     delete dispatch.verifierReceipt;
     write(fixture.dispatchPath, JSON.stringify(dispatch, null, 2));
-    const checked = runGate(checkArgs(fixture));
-    assert.equal(checked.status, 1, checked.output);
-    assert.match(checked.output, /FAIL H1: dispatch\.json verifierReceipt must be an object/);
-    assert.match(checked.output, /HINT H1: .*verifierReceipt/);
+    const pushed = runGate([
+      "push",
+      "--coordinator", fixture.coordinator,
+      "--approval", approval(fixture, { action: "push", sha: fixture.beforeSha, fileName: "approval-push.json" }),
+    ]);
+    assert.equal(pushed.status, 1, pushed.output);
+    assert.match(pushed.output, /FAIL H1: dispatch\.json verifierReceipt must be an object/);
+    assert.match(pushed.output, /HINT H1: .*verifierReceipt/);
   } finally {
     fixture.cleanup();
   }
@@ -479,8 +469,6 @@ test("E1 historical evidence: same verdict bytes can be rebound only with real h
       write(fixture.verdictPath, raw);
       const prepared = runGate(prepareArgs(fixture, evidenceFile(fixture)));
       assert.equal(prepared.status, 0, prepared.output);
-      const checked = runGate(checkArgs(fixture));
-      assert.equal(checked.status, 0, checked.output);
       assert.equal(readFileSync(fixture.verdictPath, "utf8"), raw);
     } finally {
       fixture.cleanup();
@@ -503,24 +491,6 @@ test("E1 historical evidence: same verdict bytes can be rebound only with real h
       );
       const prepared = runGate(prepareArgs(fixture, evidenceFile(fixture)));
       assert.equal(prepared.status, 0, prepared.output);
-      const checked = runGate(checkArgs(fixture));
-      assert.equal(checked.status, 0, checked.output);
-    } finally {
-      fixture.cleanup();
-    }
-  }
-  {
-    const fixture = makeFixture();
-    try {
-      fixture.trackedDispatch();
-      const dispatch = JSON.parse(readFileSync(fixture.dispatchPath, "utf8"));
-      delete dispatch.verifierReceipt;
-      write(fixture.dispatchPath, JSON.stringify(dispatch, null, 2));
-      write(fixture.verdictPath, "VERDICT: PASS\nlegacy headerless report\n");
-      const checked = runGate(checkArgs(fixture));
-      assert.equal(checked.status, 1, checked.output);
-      assert.match(checked.output, /FAIL H1: .*verifierReceipt/);
-      assert.match(checked.output, /FAIL H1: .*verdictSha256|FAIL H1: .*headerless/);
     } finally {
       fixture.cleanup();
     }
@@ -560,8 +530,6 @@ test("E1 preflight freezes manifest and rejects tracked target manifests; histor
     write(fixture.verdictPath, "VERDICT: PASS\nAll acceptance checks passed.\n");
     const prepared = runGate(prepareArgs(fixture, evidenceFile(fixture)));
     assert.equal(prepared.status, 0, prepared.output);
-    const checked = runGate(checkArgs(fixture));
-    assert.equal(checked.status, 0, checked.output);
     assert.equal(git(fixture.coordinator, ["rev-parse", "old-history"]).toLowerCase(), oldHistory);
     assert.equal(
       git(fixture.coordinator, ["ls-tree", "-r", "--name-only", "old-history", "--", `.rope/issues/${SLUG}/manifest.json`]),
@@ -572,13 +540,13 @@ test("E1 preflight freezes manifest and rejects tracked target manifests; histor
   }
 });
 
-test("E1 any other issue manifest in HEAD/index or candidate blocks prepare, check-only, push, and publish", () => {
+test("E1 any other issue manifest in HEAD/index or candidate blocks prepare, push, and publish", () => {
   const otherPath = ".rope/issues/other-issue/manifest.json";
   {
     const fixture = makeFixture();
     try {
       write(join(fixture.coordinator, otherPath), "{}\n");
-      git(fixture.coordinator, ["add", otherPath]);
+      git(fixture.coordinator, ["add", "-f", otherPath]);
       git(fixture.coordinator, ["commit", "-m", "track other manifest"]);
       // Re-point candidate to new main so only HEAD/index/target trigger.
       git(fixture.coordinator, ["worktree", "remove", "--force", fixture.candidate]);
@@ -595,10 +563,6 @@ test("E1 any other issue manifest in HEAD/index or candidate blocks prepare, che
       assert.equal(preflight.status, 1, preflight.output);
       assert.match(preflight.output, /FAIL MANIFEST/);
       assert.match(preflight.output, /other-issue\/manifest\.json/);
-
-      const check = runGate(checkArgs(fixture));
-      assert.equal(check.status, 1, check.output);
-      assert.match(check.output, /FAIL MANIFEST: .*other-issue\/manifest\.json/);
 
       const push = runGate(["push", "--coordinator", fixture.coordinator, "--approval", approval(fixture, { action: "push", sha: fixture.beforeSha })]);
       assert.equal(push.status, 1, push.output);
@@ -622,7 +586,7 @@ test("E1 any other issue manifest in HEAD/index or candidate blocks prepare, che
     const fixture = makeFixture();
     try {
       write(join(fixture.candidate, otherPath), "{}\n");
-      git(fixture.candidate, ["add", otherPath]);
+      git(fixture.candidate, ["add", "-f", otherPath]);
       git(fixture.candidate, ["commit", "-m", "candidate carries other manifest"]);
       fixture.candidateSha = git(fixture.candidate, ["rev-parse", "HEAD"]).toLowerCase();
       fixture.verdictPath = join(fixture.issueDir, `verdict-${fixture.candidateSha}.md`);
@@ -636,17 +600,13 @@ test("E1 any other issue manifest in HEAD/index or candidate blocks prepare, che
       assert.match(prepare.output, /FAIL MANIFEST: .*candidate .*other-issue\/manifest\.json/);
       assert.equal(existsSync(fixture.dispatchPath), false);
 
-      fixture.trackedDispatch();
-      const check = runGate(checkArgs(fixture));
-      assert.equal(check.status, 1, check.output);
-      assert.match(check.output, /FAIL MANIFEST: .*candidate .*other-issue\/manifest\.json/);
     } finally {
       fixture.cleanup();
     }
   }
 });
 
-test("E1 merge only runs from actual clean main checkout and leaves detached/dirty ref and index untouched", () => {
+test("E1 merge only runs from exact clean target branch and leaves detached/dirty ref and index untouched", () => {
   {
     const fixture = makeFixture();
     try {
@@ -654,12 +614,9 @@ test("E1 merge only runs from actual clean main checkout and leaves detached/dir
       git(fixture.coordinator, ["checkout", "--detach", "main"]);
       const refBefore = git(fixture.coordinator, ["rev-parse", "main"]).toLowerCase();
       const indexBefore = git(fixture.coordinator, ["write-tree"]);
-      const checked = runGate(checkArgs(fixture));
-      assert.equal(checked.status, 1, checked.output);
-      assert.match(checked.output, /FAIL F1: coordinator checkout is on detached HEAD, not configured main branch main/);
-      const merged = runGate(["merge", "--coordinator", fixture.coordinator, "--candidate", fixture.candidate, "--issue", SLUG, "--approval", approval(fixture)]);
+      const merged = runGate(mergeArgs(fixture));
       assert.equal(merged.status, 1, merged.output);
-      assert.match(merged.output, /FAIL F1: .*detached HEAD/);
+      assert.match(merged.output, /FAIL BRANCH: .*detached/);
       assert.equal(git(fixture.coordinator, ["rev-parse", "main"]).toLowerCase(), refBefore);
       assert.equal(git(fixture.coordinator, ["write-tree"]), indexBefore);
       assert.equal(git(fixture.coordinator, ["rev-parse", "HEAD"]).toLowerCase(), refBefore);
@@ -674,12 +631,10 @@ test("E1 merge only runs from actual clean main checkout and leaves detached/dir
       write(join(fixture.coordinator, "src", "impl.js"), "export const value = 99;\n");
       const refBefore = git(fixture.coordinator, ["rev-parse", "main"]).toLowerCase();
       const indexBefore = git(fixture.coordinator, ["write-tree"]);
-      const checked = runGate(checkArgs(fixture));
-      assert.equal(checked.status, 1, checked.output);
-      assert.match(checked.output, /FAIL F1: /);
-      const merged = runGate(["merge", "--coordinator", fixture.coordinator, "--candidate", fixture.candidate, "--issue", SLUG, "--approval", approval(fixture)]);
+      const merged = runGate(mergeArgs(fixture));
       assert.equal(merged.status, 1, merged.output);
-      assert.match(merged.output, /FAIL F1: /);
+      assert.match(merged.output, /FAIL WORKTREE: .*unstaged/);
+      assert.match(merged.output, /src\/impl\.js/);
       assert.equal(git(fixture.coordinator, ["rev-parse", "main"]).toLowerCase(), refBefore);
       assert.equal(git(fixture.coordinator, ["write-tree"]), indexBefore);
       assert.equal(readFileSync(join(fixture.coordinator, "src", "impl.js"), "utf8"), "export const value = 99;\n");
@@ -691,7 +646,7 @@ test("E1 merge only runs from actual clean main checkout and leaves detached/dir
     const fixture = makeFixture();
     try {
       fixture.trackedDispatch();
-      const merged = runGate(["merge", "--coordinator", fixture.coordinator, "--candidate", fixture.candidate, "--issue", SLUG, "--approval", approval(fixture)]);
+      const merged = runGate(mergeArgs(fixture));
       assert.equal(merged.status, 0, merged.output);
       assert.equal(git(fixture.coordinator, ["rev-parse", "main"]).toLowerCase(), fixture.candidateSha);
       assert.match(merged.output, /MERGED main/);
@@ -705,9 +660,9 @@ test("E1 merge only runs from actual clean main checkout and leaves detached/dir
       fixture.trackedDispatch();
       git(fixture.coordinator, ["checkout", "-b", "other"]);
       const refBefore = git(fixture.coordinator, ["rev-parse", "main"]).toLowerCase();
-      const merged = runGate(["merge", "--coordinator", fixture.coordinator, "--candidate", fixture.candidate, "--issue", SLUG, "--approval", approval(fixture)]);
+      const merged = runGate(mergeArgs(fixture));
       assert.equal(merged.status, 1, merged.output);
-      assert.match(merged.output, /FAIL F1: coordinator checkout is on other, not configured main branch main/);
+      assert.match(merged.output, /FAIL BRANCH: .*other/);
       assert.equal(git(fixture.coordinator, ["rev-parse", "main"]).toLowerCase(), refBefore);
     } finally {
       fixture.cleanup();

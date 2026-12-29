@@ -186,21 +186,21 @@ const scenarios = [
     }
   },
 
-  // 5. Merge receipt write failure -> actual main moved, false release conflicts, manual receipt idempotent.
+  // 5. Legacy pending merge intent remains recoverable after exact-SHA merge; false release conflicts, manual receipt idempotent.
   async () => {
     const fixture = await makeFixture();
     try {
-      writeVerdictAndDispatch(fixture, fixture.candidateSha);
-      const approval = writeApproval(fixture, "approval-merge.json", { action: "merge", sha: fixture.candidateSha });
-      const receiptPath = join(fixture.issueDir, `receipt-merge-${fixture.candidateSha}.json`);
-      mkdirSync(receiptPath, { recursive: true });
-      const args = [
-        "merge", "--coordinator", fixture.coordinator, "--candidate", fixture.candidate,
-        "--issue", fixture.issueDir.split("/").pop(), "--approval", approval,
-      ];
-      const failed = await gate(args);
+      writeFileSync(join(fixture.coordinator, ".git", "info", "exclude"), ".rope/\n");
+      const merged = await gate([
+        "merge", "--repo", fixture.coordinator, "--target-branch", "main",
+        "--candidate-sha", fixture.candidateSha,
+      ]);
       const mainMoved = (await gitOut(fixture.coordinator, ["rev-parse", "main"])) === fixture.candidateSha;
       const intentPath = join(fixture.issueDir, `intent-merge-${fixture.candidateSha}.json`);
+      writeFileSync(intentPath, JSON.stringify({
+        action: "merge", sha: fixture.candidateSha, previousSha: fixture.baseSha,
+        targetBranch: "main", state: "pending", createdAt: new Date().toISOString(),
+      }, null, 2));
       const intentBytes = readFileSync(intentPath);
       const intent = JSON.parse(intentBytes.toString());
       const badReleasePath = join(fixture.root, "merge-release.json");
@@ -214,20 +214,25 @@ const scenarios = [
         "--issue", fixture.issueDir.split("/").pop(),
         "--intent", intentPath, "--evidence-file", badReleasePath,
       ]);
-      const retry = await gate(args);
-      const payload = recoveryPayload(failed.output);
       const payloadPath = join(fixture.root, "merge-payload.json");
-      writeFileSync(payloadPath, payload);
-      rmSync(receiptPath, { recursive: true, force: true });
-      const recorded = await gate(["record-receipt", "--file", receiptPath, "--payload-file", payloadPath]);
+      writeFileSync(payloadPath, JSON.stringify({
+        action: "merge", sha: fixture.candidateSha, candidateSha: fixture.candidateSha,
+        previousSha: fixture.baseSha, targetBranch: "main", completedAt: new Date().toISOString(),
+      }));
+      const receiptPath = join(fixture.issueDir, `receipt-merge-${fixture.candidateSha}.json`);
+      const recorded = await gate([
+        "record-receipt", "--coordinator", fixture.coordinator,
+        "--issue", fixture.issueDir.split("/").pop(),
+        "--file", receiptPath, "--payload-file", payloadPath,
+      ]);
       const duplicate = await gate(["record-receipt", "--file", receiptPath, "--payload-file", payloadPath]);
       return reportLine(
-        "E3 merge-receipt-failure",
-        failed.status === 1 && mainMoved && intent.state === "pending" && intent.previousSha === fixture.baseSha &&
-          falseRelease.status === 1 && retry.status === 1 && recorded.status === 0 && duplicate.status === 0 &&
+        "E3 legacy-merge-intent-recovery",
+        merged.status === 0 && mainMoved && intent.state === "pending" && intent.previousSha === fixture.baseSha &&
+          falseRelease.status === 1 && recorded.status === 0 && duplicate.status === 0 &&
           readFileSync(intentPath).equals(intentBytes),
-        `failed=${failed.status} main_moved=${mainMoved} intent_old_ref=${intent.previousSha.slice(0, 8)} ` +
-          `false_release_conflict=${falseRelease.status} retry=${retry.status} manual_record=${recorded.status} ` +
+        `merged=${merged.status} main_moved=${mainMoved} intent_old_ref=${intent.previousSha.slice(0, 8)} ` +
+          `false_release_conflict=${falseRelease.status} manual_record=${recorded.status} ` +
           `idempotent_repeat=${duplicate.status} intent_unchanged=${readFileSync(intentPath).equals(intentBytes)}`
       );
     } finally {

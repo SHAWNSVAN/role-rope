@@ -34,7 +34,7 @@ node --test tests/s3-child-delivery.test.mjs
 | E4 | 6963.6 / 7141.7 / 6998.2 | 6998.2 | 3752.0 / 3688.6 / 4213.4 | 3752.0 | 53.6% |
 | 合计（中位相加） | 38036.1 | 38036.1 | 13967.4 | 13967.4 | 36.7% |
 
-`verify.mjs` 在 9 组轮次上全部 `report_equal=true status=0`（路径、提交/配置哈希归一化后 stdout/stderr 与基线一致；E2 53 行、E3 5 行、E4 28 行，E4 计数 19 passed / 7 rejected）。原始报告与逐轮时间、loadAvg 在各入口的完整 stdout/stderr 保存在 `results/baseline.json`、`results/candidate.json`；`entries.*.sourceSha256/libSha256` 标识被测源码版本。
+`verify.mjs` 在 9 组轮次上全部 `report_equal=true status=0`（路径、提交/配置哈希归一化后 stdout/stderr 与基线一致；E2 40 行、E3 5 行、E4 28 行，E4 计数 19 passed / 7 rejected；local-merge-path 替换 merge 后，脚本与基线报告契约同步移除旧 merge/--check-only 场景，性能表未重测）。原始报告与逐轮时间、loadAvg 在各入口的完整 stdout/stderr 保存在 `results/baseline.json`、`results/candidate.json`；`entries.*.sourceSha256/libSha256` 标识被测源码版本。
 
 功能/中断回归：`tests/experiment-e234.test.mjs` 7 项（bounded 顺序/上限/失败停止派发、子进程非零退出与 abort、E2/E3/E4 与基线报告契约一致、3 个入口 SIGTERM 退出码 143 且无残留 fixture）；`tests/s3-child-delivery.test.mjs` 4 项通过。E3 原有 SIGKILL/故障传播场景仍完整运行并通过。
 

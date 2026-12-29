@@ -146,6 +146,7 @@ function makeFixture({ overrides = {}, addRemote = false, remoteHook = null } = 
   const config = baseConfig(coordinator, overrides);
   write(join(coordinator, ".rope", "config.json"), JSON.stringify(config, null, 2));
   const criteriaText = "# criteria\nacceptance\n";
+  write(join(coordinator, ".gitignore"), ".rope/issues/\n.rope/host-record.json\n.rope/host-verify.mjs\n.rope/publish-count.txt\n");
   write(join(coordinator, "docs", "criteria.md"), criteriaText);
   write(join(coordinator, "docs", "notes.md"), "initial notes\n");
   write(join(coordinator, "scripts", "check.mjs"), "process.exit(0);\n");
@@ -367,7 +368,7 @@ function recoveryPayload(output) {
   return match[1];
 }
 
-test("E2 single doc follow-up inherits approval through prepare and merge, records one use, and old verdict never passes new SHA", () => {
+test("E2 single doc follow-up inherits approval through prepare and exact-SHA merge creates no ledger", () => {
   const fixture = makeFixture();
   try {
     writeVerdict(fixture, fixture.candidateSha);
@@ -380,15 +381,6 @@ test("E2 single doc follow-up inherits approval through prepare and merge, recor
     const oldDispatch = readFileSync(join(fixture.issueDir, "dispatch.json"));
 
     const childSha = commitOn(fixture.candidate, "docs/notes.md", "post-action note\n");
-
-    const precheckOld = runGate([
-      "merge", "--check-only",
-      "--coordinator", fixture.coordinator,
-      "--candidate", fixture.candidate,
-      "--issue", SLUG,
-    ]);
-    assert.equal(precheckOld.status, 1, precheckOld.output);
-    assert.match(precheckOld.output, /FAIL G1: .*missing verdict-/);
     writeVerdict(fixture, childSha);
 
     const evidence = writeEvidence(fixture, { actions: ["merge"], ...CONSENT });
@@ -424,49 +416,21 @@ test("E2 single doc follow-up inherits approval through prepare and merge, recor
     assert.equal(preparedAgain.status, 0, preparedAgain.output);
     assert.ok(readFileSync(childApprovalPath).equals(childApprovalBytes));
 
-    const before = gitOut(fixture.coordinator, ["rev-parse", "main"]).toLowerCase();
+    const filesBeforeMerge = issueFiles(fixture);
     const merged = runGate([
       "merge",
-      "--coordinator", fixture.coordinator,
-      "--candidate", fixture.candidate,
-      "--issue", SLUG,
-      "--approval", childApprovalPath,
+      "--repo", fixture.coordinator,
+      "--target-branch", "main",
+      "--candidate-sha", childSha,
     ]);
     assert.equal(merged.status, 0, merged.output);
-    assert.match(merged.output, /PASS APPROVAL/);
+    assert.match(merged.output, /MERGED main/);
     assert.equal(gitOut(fixture.coordinator, ["rev-parse", "main"]).toLowerCase(), childSha);
     assert.ok(readFileSync(parentApproval).equals(parentBytes), "parent approval must stay unchanged after action");
-
-    const overridePath = join(fixture.issueDir, `approval-override-merge-${fixture.candidateSha}.json`);
-    assert.equal(existsSync(overridePath), true, issueFiles(fixture).join(","));
-    const override = JSON.parse(readFileSync(overridePath, "utf8"));
-    assert.equal(override.action, "merge");
-    assert.equal(override.originalSha, fixture.candidateSha);
-    assert.equal(override.newSha, childSha);
-    assert.equal(override.originalApproval, "approval-merge.json");
-    assert.match(override.semanticReview, /human/i);
-
-    const intentPath = join(fixture.issueDir, `intent-merge-${childSha}.json`);
-    const intent = JSON.parse(readFileSync(intentPath, "utf8"));
-    assert.equal(intent.state, "pending");
-    assert.equal(intent.previousSha, before);
-    assert.equal(intent.sha, childSha);
-    assert.equal(intent.action, "merge");
-
-    const receipt = JSON.parse(readFileSync(join(fixture.issueDir, `receipt-merge-${childSha}.json`), "utf8"));
-    assert.equal(receipt.action, "merge");
-    assert.equal(receipt.sha, childSha);
-    assert.equal(receipt.previousSha, before);
-    assert.equal(receipt.targetBranch, "main");
-    assert.ok(Number.isFinite(Date.parse(receipt.completedAt)));
-    assert.ok(Date.parse(receipt.completedAt) >= Date.parse(intent.createdAt));
-    const resolution = JSON.parse(
-      readFileSync(join(fixture.issueDir, `resolution-merge-${childSha}.json`), "utf8"),
-    );
-    assert.equal(resolution.resolution, "completed");
-    assert.equal(resolution.receipt, `receipt-merge-${childSha}.json`);
-
-    assert.ok(readFileSync(intentPath, "utf8").includes('"state": "pending"'), "intent initial state stays immutable");
+    assert.deepEqual(issueFiles(fixture), filesBeforeMerge, "exact-SHA merge must not write intent, receipt, override, or cache files");
+    for (const prefix of ["intent-merge-", "receipt-merge-", "resolution-merge-", "approval-override-merge-", "check-cache"]) {
+      assert.equal(filesBeforeMerge.some((name) => name.startsWith(prefix)), false, `${prefix} in ${filesBeforeMerge.join(",")}`);
+    }
   } finally {
     fixture.cleanup();
   }
@@ -797,7 +761,7 @@ test("E2 inheritance rejects two commits, disallowed/protected paths, missing do
   }
 });
 
-test("E2 copying old verdict to new candidate never passes prepare or merge", () => {
+test("E2 copying old verdict to new candidate never passes prepare", () => {
   const fixture = makeFixture();
   try {
     writeVerdict(fixture, fixture.candidateSha);
@@ -819,19 +783,6 @@ test("E2 copying old verdict to new candidate never passes prepare or merge", ()
     assert.match(prepared.output, /FAIL VERDICT/);
     assert.match(prepared.output, /Candidate-SHA .*conflict/);
 
-    const childApproval = writeApproval(fixture, "approval-merge-child.json", {
-      action: "merge", sha: childSha, inheritsFrom: "approval-merge.json",
-    });
-    const merged = runGate([
-      "merge",
-      "--coordinator", fixture.coordinator,
-      "--candidate", fixture.candidate,
-      "--issue", SLUG,
-      "--approval", childApproval,
-    ]);
-    assert.equal(merged.status, 1, merged.output);
-    assert.match(merged.output, /FAIL H1/);
-    assert.equal(gitOut(fixture.coordinator, ["rev-parse", "main"]).toLowerCase(), fixture.baseSha);
   } finally {
     fixture.cleanup();
   }
@@ -1079,41 +1030,34 @@ test("E3 concurrent push and publish execute external side effect once; publish 
   }
 });
 
-test("E3 merge receipt failure keeps accurate old ref intent, rejects false release, and manual receipt registration is idempotent", () => {
+test("E3 legacy pending merge intent still recovers false release and manual receipt registration; exact-SHA merge creates no ledger", () => {
   const fixture = makeFixture();
   try {
-    writeVerdict(fixture, fixture.candidateSha);
-    writeDispatch(fixture, fixture.candidateSha);
-    const approval = writeApproval(fixture, "approval-merge.json", {
-      action: "merge", sha: fixture.candidateSha,
-    });
-    const receiptDir = join(fixture.issueDir, `receipt-merge-${fixture.candidateSha}.json`);
-    mkdirSync(receiptDir, { recursive: true });
-    const args = [
+    const filesBeforeMerge = issueFiles(fixture);
+    const merged = runGate([
       "merge",
-      "--coordinator", fixture.coordinator,
-      "--candidate", fixture.candidate,
-      "--issue", SLUG,
-      "--approval", approval,
-    ];
-    const failed = runGate(args);
-    assert.equal(failed.status, 1, failed.output);
-    assert.match(failed.output, /FAIL RECEIPT/);
-    assert.doesNotMatch(failed.output, /^MERGED/m);
+      "--repo", fixture.coordinator,
+      "--target-branch", "main",
+      "--candidate-sha", fixture.candidateSha,
+    ]);
+    assert.equal(merged.status, 0, merged.output);
+    assert.match(merged.output, /MERGED main/);
     assert.equal(gitOut(fixture.coordinator, ["rev-parse", "main"]).toLowerCase(), fixture.candidateSha);
+    assert.deepEqual(issueFiles(fixture), filesBeforeMerge);
+    for (const prefix of ["intent-merge-", "receipt-merge-", "resolution-merge-", "approval-override-merge-", "check-cache"]) {
+      assert.equal(filesBeforeMerge.some((name) => name.startsWith(prefix)), false, `${prefix} in ${filesBeforeMerge.join(",")}`);
+    }
 
     const intentPath = join(fixture.issueDir, `intent-merge-${fixture.candidateSha}.json`);
+    write(intentPath, JSON.stringify({
+      action: "merge",
+      sha: fixture.candidateSha,
+      previousSha: fixture.baseSha,
+      targetBranch: "main",
+      state: "pending",
+      createdAt: new Date().toISOString(),
+    }, null, 2));
     const intentBytes = readFileSync(intentPath);
-    const intent = JSON.parse(intentBytes.toString());
-    assert.equal(intent.action, "merge");
-    assert.equal(intent.previousSha, fixture.baseSha);
-    assert.equal(intent.targetBranch, "main");
-    assert.equal(intent.state, "pending");
-
-    const retry = runGate(args);
-    assert.equal(retry.status, 1, retry.output);
-    assert.match(retry.output, /FAIL (INTENT|RECOVERY)/);
-    assert.equal(gitOut(fixture.coordinator, ["rev-parse", "main"]).toLowerCase(), fixture.candidateSha);
 
     const releaseEvidence = join(fixture.root, "merge-release.json");
     write(releaseEvidence, JSON.stringify({
@@ -1131,30 +1075,32 @@ test("E3 merge receipt failure keeps accurate old ref intent, rejects false rele
     assert.equal(falseRelease.status, 1, falseRelease.output);
     assert.match(falseRelease.output, /FAIL (RELEASE|RECOVERY)/);
 
-    const payloadText = recoveryPayload(failed.output);
-    const payload = JSON.parse(payloadText);
-    assert.equal(payload.previousSha, fixture.baseSha);
-    assert.equal(payload.sha, fixture.candidateSha);
-    assert.equal(payload.targetBranch, "main");
-    rmSync(receiptDir, { recursive: true, force: true });
     const payloadPath = join(fixture.root, "merge-payload.json");
-    write(payloadPath, payloadText);
+    write(payloadPath, JSON.stringify({
+      action: "merge",
+      sha: fixture.candidateSha,
+      candidateSha: fixture.candidateSha,
+      previousSha: fixture.baseSha,
+      targetBranch: "main",
+      completedAt: new Date().toISOString(),
+    }));
+    const receiptPath = join(fixture.issueDir, `receipt-merge-${fixture.candidateSha}.json`);
     const recorded = runGate([
       "record-receipt",
       "--coordinator", fixture.coordinator,
       "--issue", SLUG,
-      "--file", join(fixture.issueDir, `receipt-merge-${fixture.candidateSha}.json`),
+      "--file", receiptPath,
       "--payload-file", payloadPath,
     ]);
     assert.equal(recorded.status, 0, recorded.output);
-    const receiptBytes = readFileSync(join(fixture.issueDir, `receipt-merge-${fixture.candidateSha}.json`));
+    const receiptBytes = readFileSync(receiptPath);
     const duplicate = runGate([
       "record-receipt",
-      "--file", join(fixture.issueDir, `receipt-merge-${fixture.candidateSha}.json`),
+      "--file", receiptPath,
       "--payload-file", payloadPath,
     ]);
     assert.equal(duplicate.status, 0, duplicate.output);
-    assert.ok(readFileSync(join(fixture.issueDir, `receipt-merge-${fixture.candidateSha}.json`)).equals(receiptBytes));
+    assert.ok(readFileSync(receiptPath).equals(receiptBytes));
     assert.ok(readFileSync(intentPath).equals(intentBytes), "intent initial state remains immutable");
     assert.equal(
       JSON.parse(readFileSync(join(fixture.issueDir, `resolution-merge-${fixture.candidateSha}.json`), "utf8")).resolution,
@@ -1270,7 +1216,7 @@ function bumpHostSeat(fixture) {
   write(path, JSON.stringify(record, null, 2));
 }
 
-test("D1 merge, push, and publish require fresh independent acceptance for the current target SHA", () => {
+test("D1 push and publish require fresh independent acceptance for the current target SHA", () => {
   const failureSpecs = [
     {
       name: "missing-new-verdict",
@@ -1393,7 +1339,7 @@ test("D1 merge, push, and publish require fresh independent acceptance for the c
     return gitOut(fixture.coordinator, ["rev-parse", "main"]);
   }
 
-  for (const action of ["push", "publish", "merge"]) {
+  for (const action of ["push", "publish"]) {
     for (const spec of failureSpecs) {
       const fixture = makeFixture({ addRemote: action === "push" });
       try {

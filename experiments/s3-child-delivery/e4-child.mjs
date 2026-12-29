@@ -6,7 +6,7 @@ import {
   GATE,
   SLUG,
   assertParentUnchanged,
-  checkOnlyExternalAsync,
+  preflightExternalAsync,
   externalArgs,
   git,
   issueHasNoRope,
@@ -154,7 +154,7 @@ async function runCheckAndSwapConfig(fixture) {
       key: `check${label}`,
       run: async () => {
         const entry = fixture.repos[label];
-        const records = [expectPass(`check-only ${label}`, await checkOnlyExternalAsync(fixture, label), /PASS F1/)];
+        const records = [expectPass(`binding ${label}`, await preflightExternalAsync(fixture, label), /PASS config/)];
         assert.ok(issueHasNoRope(entry));
         return records;
       },
@@ -168,8 +168,8 @@ async function runCheckAndSwapConfig(fixture) {
           "swap config A<-B",
           await runGateAsync(
             [
-              "merge", "--check-only", "--repo", A.repo, "--config", B.configPath, "--evidence-root", A.mgmt,
-              "--candidate-sha", fixture.candidateSha, "--issue", SLUG,
+              "preflight", "--repo", A.repo, "--config", B.configPath, "--evidence-root", A.mgmt,
+              "--issue", SLUG,
             ],
             { cwd: fixture.parent },
           ),
@@ -183,8 +183,8 @@ async function runCheckAndSwapConfig(fixture) {
           "swap config B<-A",
           await runGateAsync(
             [
-              "merge", "--check-only", "--repo", B.repo, "--config", A.configPath, "--evidence-root", B.mgmt,
-              "--candidate-sha", fixture.candidateSha, "--issue", SLUG,
+              "preflight", "--repo", B.repo, "--config", A.configPath, "--evidence-root", B.mgmt,
+              "--issue", SLUG,
             ],
             { cwd: fixture.parent },
           ),
@@ -204,7 +204,7 @@ async function deliver(fixture, label) {
   const entry = fixture.repos[label];
   const records = [];
   const merge = await runGateAsync(
-    ["merge", ...externalArgs(fixture, label, ["--candidate-sha", fixture.candidateSha, "--issue", SLUG, "--approval", join(entry.issueDir, "approval-merge.json")])],
+    ["merge", "--repo", entry.repo, "--target-branch", "main", "--candidate-sha", fixture.candidateSha],
     { cwd: fixture.parent },
   );
   records.push(expectPass(`merge ${label}`, merge, /MERGED main/));
@@ -235,8 +235,8 @@ async function runMutationsAndDelivery(fixture) {
   const linked = join(fixture.root, "repoA-linked");
   git(A.repo, ["checkout", "--detach", "main"]);
   git(A.repo, ["worktree", "add", linked, "main"]);
-  const sharedWorktree = await checkOnlyExternalAsync(fixture, "A", linked);
-  records.push(expectPass("same-repo worktree shares binding", sharedWorktree, /PASS F1/));
+  const sharedWorktree = await preflightExternalAsync(fixture, "A", linked);
+  records.push(expectPass("same-repo worktree shares binding", sharedWorktree, /PASS config/));
   git(A.repo, ["worktree", "remove", linked]);
   git(A.repo, ["checkout", "main"]);
 
@@ -246,12 +246,12 @@ async function runMutationsAndDelivery(fixture) {
     const moved = join(fixture.root, "repoA-moved");
     renameSync(A.repo, moved);
     try {
-      return expectBindingReject("move repo A", await checkOnlyExternalAsync(fixture, "A", moved));
+      return expectBindingReject("move repo A", await preflightExternalAsync(fixture, "A", moved));
     } finally {
       renameSync(moved, A.repo);
     }
   };
-  const recloneCheck = async () => expectBindingReject("reclone repo A", await checkOnlyExternalAsync(fixture, "A", reclone));
+  const recloneCheck = async () => expectBindingReject("reclone repo A", await preflightExternalAsync(fixture, "A", reclone));
   const pairRecords =
     concurrency >= 2
       ? await runBounded([moveCheck, recloneCheck], (task) => task(), { concurrency: 2, signal: runner.signal })
@@ -288,13 +288,13 @@ async function main() {
             rmSync(B.issueDir, { recursive: true, force: true });
             cpSync(snapshotA, B.issueDir, { recursive: true });
             try {
-              return [expectBindingReject("swap evidence A into B", await checkOnlyExternalAsync(fixture, "B"))];
+              return [expectBindingReject("swap evidence A into B", await preflightExternalAsync(fixture, "B"))];
             } finally {
               rmSync(B.issueDir, { recursive: true, force: true });
               cpSync(backupB, B.issueDir, { recursive: true });
             }
           },
-          async () => [expectBindingReject("change config bytes A", await checkOnlyExternalAsync(fixture, "A"))],
+          async () => [expectBindingReject("change config bytes A", await preflightExternalAsync(fixture, "A"))],
           async () => [
             expectBindingReject(
               "change config bytes A preflight",
