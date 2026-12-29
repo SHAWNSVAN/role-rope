@@ -11,7 +11,9 @@ binding with digest integrity (not author authentication), preflight manifest
 freeze, host-verified completed/succeeded verifier receipts with dispatch/task/
 handle/seat matching, protected-manifest blocking for HEAD/index/target/candidate,
 actual clean main-checkout fast-forward-only merge, precondition-safe skipped
-checks, and advisory-only report formatting), shared read-only dispatch, and
+checks, advisory-only report formatting, single documentation follow-up
+approval inheritance with one-use override records, and immutable action
+intents/receipts/resolutions with manual recovery conflict rules), shared read-only dispatch, and
 the worktree `AGENTS.override.md` generation contract. Update the canonical
 file first; this spec stays a pointer.
 

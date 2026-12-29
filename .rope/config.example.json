@@ -20,6 +20,7 @@
   },
   "delivery": {
     "mainBranch": "main",
-    "remote": "origin"
+    "remote": "origin",
+    "docPaths": ["docs/"]
   }
 }

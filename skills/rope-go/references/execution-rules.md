@@ -169,7 +169,11 @@ Config and approval evidence contract: [role-kit config reference](../../rope-in
 `.rope/issues/<slug>/approval.json` only after explicit user consent with
 `action`, `sha`, `approvedBy`, `quote`, `approvedAt`, `targetBranch` (publish
 adds `version`/`tag`); missing/invalid/expired/mismatched evidence fails named
-without action.
+without action. One approved action may be inherited by exactly one direct
+documentation follow-up commit via `inheritsFrom`; the new SHA is revalidated,
+merge requires fresh candidate acceptance, and the consumed override plus
+human semantic-review obligation are recorded once (see role-kit config
+reference Approval Inheritance).
 
 **Summary-only consumption:** before approval, use `merge --check-only` once
 for branch checks; then run one delivery command for the approved action. Read
@@ -234,7 +238,10 @@ partial verdict reuse remains unadopted.
   canonical file bytes. Inputs and existing output targets are validated before
   any write: identical bytes are idempotent, while differing existing
   `dispatch.json` or approval targets reject with no writes and never overwrite
-  a changed canonical verdict. Read-only dispatch where the Verifier cannot
+  a changed canonical verdict, except a valid single documentation-follow-up
+  rebind that archives `dispatch-<oldSha>.json`, binds the new candidate
+  dispatch, and writes `approval-<action>-<newSha>.json` with `inheritsFrom`
+  while preserving the prior approval and requiring a fresh verdict. Read-only dispatch where the Verifier cannot
   write the coordinator-side handoff path cannot produce machine-bound local
   merge evidence; Coordinator reports `blocked` instead of saving on the
   Verifier's behalf or supplying a report file. Input/output contract and a
@@ -305,6 +312,24 @@ partial verdict reuse remains unadopted.
   publish command. An empty check reports `SKIP CHECK: 未配置项目检查` and
   continues without a check PASS, then runs the publish command in the main
   checkout.
+- `merge`, `push`, and `publish` persist an immutable exclusive intent
+  (`intent-<action>-<sha>.json`, retry after proven release uses
+  `-attempt-<n>.json`) before any external side effect, recording accurate old
+  ref/branch, remote, or publish version/tag facts. After real completion they
+  write `receipt-<action>-<sha>.json` with actual action/SHA/target/time and a
+  separate `resolution-<intent-suffix>.json`; the original intent bytes stay
+  unchanged. Any crash, exit, receipt write failure, restart, concurrency, or
+  unknown result leaves the intent unresolved and blocks automatic retry,
+  clearing, or duplicate execution. Manual recovery is only
+  `record-receipt --file <issueDir>/receipt-<action>-<sha>.json --payload-file
+  <json>` (register the real result; identical repeat is idempotent, conflicts
+  or altered payloads reject) or `release-intent --coordinator <path> --issue
+  <slug> --intent <intent-...json> --evidence-file <json>` (structured human
+  proof of no external effect; local ref/remote conflicts reject). `merge`
+  release requires target ref still at intent old ref; `push` release rejects
+  when the remote branch already equals intent SHA; accepted decisions keep
+  original intent status for audit. Evidence schemas and exact rejection rules
+  are in the role-kit config reference Action Intent and Recovery.
 - `manifest.json`, `dispatch.json`, `approval.json`, `verdict-<candidateSha>.md`
   and `waivers.json` live on the coordinator side under
   `.rope/issues/<slug>/`, never in the candidate branch. Coordinator writes
@@ -366,6 +391,41 @@ partial verdict reuse remains unadopted.
   metadata, or acceptance remain blocking failures.
 - `--waive <check-id> --reason <text>` records the waiver in `waivers.json`;
   the waived check still prints and counts as passed.
+
+### Approval inheritance and action recovery details
+
+Approval inheritance requires same action, same target object (branch;
+publish version/tag; remote when recorded), identical consent fields, a direct
+single-parent follow-up commit (exactly one commit, non-empty diff), all changed
+paths allowed by `delivery.docPaths`, and no protected path
+(`.rope/config.json`, any `.rope/issues/*/manifest.json`, `checkScripts`).
+Same-SHA, two-commit, empty-diff, non-doc, unlisted, protected, cross-action,
+cross-target, altered-consent, multi-hop, and second/reused inheritance all
+fail named `FAIL APPROVAL` before side effects. The prior approval and prior
+candidate binding remain unchanged (prepare archives
+`dispatch-<oldSha>.json`); `approval-override-<action>-<parentSha>.json` is
+created exclusively once with `originalApproval`, hashes, old/new SHAs,
+target, `usedAt`, and the human semantic-review obligation. The documentation
+commit must directly record/correspond to the action's actual result; the gate
+verifies structure and one-use consumption, not prose meaning.
+
+Action evidence files under `.rope/issues/<slug>/`: `intent-<action>-<sha>.json`
+(immutable `state:"pending"` with target facts), `receipt-<action>-<sha>.json`
+(actual completion facts and `completedAt`), and
+`resolution-<intent-suffix>.json` (`completed` or `released`). Merge receipt
+records `sha`, `candidateSha`, `previousSha`, `targetBranch`, `completedAt`;
+push records `sha`, `remote`, `targetBranch`, `completedAt`; publish records
+`sha`, `targetBranch`, `version`, `tag`, `completedAt`. Intent records those
+same target facts at start time. `FAIL RECEIPT` after an executed action prints
+the exact `RECOVERY RECEIPT: <json>` line and no success line; retrying is
+blocked. `record-receipt` validates payload action/SHA/target/`completedAt`
+(not before intent creation), writes receipt plus manual resolution, never
+rewrites intent, is idempotent for identical results, and rejects conflicting
+or already-released/completed states. `release-intent` requires
+`verifiedBy`/ISO `verifiedAt`/`reason`/`evidence` and matching optional
+target fields; it rejects applied merge refs, applied remote push refs, and
+differing existing resolutions; it writes `released` without clearing intent
+and allows `-attempt-2` later.
 
 ## Worktree setup (repo contract, in `routes.md`)
 

@@ -132,8 +132,32 @@ instead of inventing identifiers or signals.
   checks version/tag and config `check` against `delivery.versionCommand` and
   runs `delivery.publishCommand` only on all-pass; an empty config `check`
   reports `未配置项目检查` and continues without a check PASS.
+- Approval inheritance: an approved merge/push/publish may be inherited by
+  exactly one direct documentation follow-up commit named via `inheritsFrom`.
+  It requires same action/target, identical consent fields, exactly one
+  non-empty commit diff limited to `delivery.docPaths` with no protected path;
+  merge/prepare require fresh acceptance for the new SHA. The prior approval
+  and candidate binding stay unchanged; action execution records one-use
+  `approval-override-<action>-<parentSha>.json` and the human semantic-review
+  obligation. Two commits, empty diff, cross-action/target, altered consent,
+  protected/unlisted paths, same SHA, multi-hop, and reused/repeated inheritance
+  fail before side effects.
+- Action safety: merge/push/publish persist immutable exclusive
+  `intent-<action>-<sha>.json` (old ref/branch, remote, version/tag) before any
+  external side effect, then write `receipt-<action>-<sha>.json` with real
+  action/object/time facts and a separate `resolution-<intent-suffix>.json` only
+  after real completion. Crash, exit, receipt-write failure, restart,
+  concurrency, or unknown result blocks automatic retry/clear/repeat.
+  `FAIL RECEIPT` prints `RECOVERY RECEIPT: <json>` without a success line.
+  Manual recovery: `record-receipt --file <issueDir>/receipt-...json
+  --payload-file <json>` registers only real matching results (identical
+  repeat idempotent, conflicts reject); `release-intent --coordinator <path>
+  --issue <slug> --intent <intent-...json> --evidence-file <json>` releases
+  only after structured human proof of no effect (merge/push applied-ref
+  conflicts reject). Original intent status stays unchanged for audit.
 - Evidence (`manifest.json`, `dispatch.json`, `approval.json` or per-action
-  `approval-<action>.json`, `verdict-<candidateSha>.md`, waivers) lives on the
+  `approval-<action>.json`, `verdict-<candidateSha>.md`, waivers, immutable
+  intents/receipts/resolutions, approval override records) lives on the
   coordinator side under `.rope/issues/<slug>/`. When local merge evidence is
   required, the independent Verifier writes the canonical
   `verdict-<candidateSha>.md` directly; `prepare` only validates and binds that
