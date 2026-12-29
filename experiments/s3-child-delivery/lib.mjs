@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
+import { spawnAsync } from "../lib/concurrency.mjs";
 import {
   cpSync,
   existsSync,
@@ -295,6 +296,15 @@ export function runGate(args, { cwd } = {}) {
   };
 }
 
+export async function runGateAsync(args, { cwd } = {}) {
+  const result = await spawnAsync(process.execPath, [GATE, ...args], { cwd });
+  return {
+    status: result.status,
+    signal: result.signal,
+    output: `${result.stdout ?? ""}${result.stderr ?? ""}`,
+  };
+}
+
 export function runBrief(fixture, label, role = "verifier") {
   const entry = fixture.repos[label];
   const worktree = role === "verifier" ? entry.verifierWorktree : entry.repo;
@@ -319,6 +329,36 @@ export function runBrief(fixture, label, role = "verifier") {
   );
   return {
     status: result.status,
+    output: `${result.stdout ?? ""}${result.stderr ?? ""}`,
+    briefPath: join(worktree, "AGENTS.override.md"),
+  };
+}
+
+export async function runBriefAsync(fixture, label, role = "verifier") {
+  const entry = fixture.repos[label];
+  const worktree = role === "verifier" ? entry.verifierWorktree : entry.repo;
+  const script = join(entry.mgmt, ".rope", "scripts", "prepare-worktree-brief.mjs");
+  const result = await spawnAsync(
+    process.execPath,
+    [
+      script,
+      worktree,
+      role,
+      entry.issueFile,
+      "--tool",
+      GATE,
+      "--repo",
+      entry.repo,
+      "--config",
+      entry.configPath,
+      "--evidence-root",
+      entry.mgmt,
+    ],
+    { cwd: entry.mgmt },
+  );
+  return {
+    status: result.status,
+    signal: result.signal,
     output: `${result.stdout ?? ""}${result.stderr ?? ""}`,
     briefPath: join(worktree, "AGENTS.override.md"),
   };
@@ -362,7 +402,6 @@ export function prepareExternal(fixture, label, evidenceOverrides = {}) {
 }
 
 export function checkOnlyExternal(fixture, label, repoOverride = null) {
-  const entry = fixture.repos[label];
   const args = ["merge", "--check-only"];
   if (repoOverride) {
     args.push(...externalArgs(fixture, label, ["--candidate-sha", fixture.candidateSha, "--issue", fixture.slug]));
@@ -371,6 +410,35 @@ export function checkOnlyExternal(fixture, label, repoOverride = null) {
     args.push(...externalArgs(fixture, label, ["--candidate-sha", fixture.candidateSha, "--issue", fixture.slug]));
   }
   return runGate(args, { cwd: fixture.parent });
+}
+
+export async function prepareExternalAsync(fixture, label, evidenceOverrides = {}) {
+  const evidencePath = writeExternalEvidence(fixture, label, evidenceOverrides);
+  return runGateAsync(
+    [
+      "prepare",
+      ...externalArgs(fixture, label, [
+        "--issue",
+        fixture.slug,
+        "--candidate-sha",
+        fixture.candidateSha,
+        "--evidence",
+        evidencePath,
+      ]),
+    ],
+    { cwd: fixture.parent },
+  );
+}
+
+export async function checkOnlyExternalAsync(fixture, label, repoOverride = null) {
+  const args = ["merge", "--check-only"];
+  if (repoOverride) {
+    args.push(...externalArgs(fixture, label, ["--candidate-sha", fixture.candidateSha, "--issue", fixture.slug]));
+    args[args.indexOf("--repo") + 1] = repoOverride;
+  } else {
+    args.push(...externalArgs(fixture, label, ["--candidate-sha", fixture.candidateSha, "--issue", fixture.slug]));
+  }
+  return runGateAsync(args, { cwd: fixture.parent });
 }
 
 export function issueHasNoRope(entry) {

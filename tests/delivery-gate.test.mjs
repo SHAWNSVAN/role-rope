@@ -5,8 +5,9 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
-const GATE = new URL("../skills/rope-go/scripts/delivery-gate.mjs", import.meta.url).pathname;
+const GATE = fileURLToPath(new URL("../skills/rope-go/scripts/delivery-gate.mjs", import.meta.url));
 const SLUG = "gate-demo";
 const AGENT_CONFIG = {
   agents: {

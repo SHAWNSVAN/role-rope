@@ -1,0 +1,6686 @@
+{
+ "meta": {
+  "schema": 1,
+  "window": {
+   "start": "2026-12-27T12:20:34Z",
+   "end": "2026-12-29T12:20:34Z"
+  },
+  "sourcesRoot": "local Pi session store (redacted)",
+  "generatedFrom": "Pi session tool records (bash and shell ctx_execute) for the listed window; only metadata is emitted.",
+  "selection": {
+   "scope": "all Pi session directories; tracked Rope entrypoints plus experiments and superproject wiring/inventory/audit scripts",
+   "dedup": "same session file + timestamp + entry + statement",
+   "excluded": "blocked before execution (context-mode guard, ctx_execute rejection, CC safety net)",
+   "outcomeRule": "single-entry tool calls classified from visible output; multi-entry shell calls marked unknown, timeouts marked uncertain"
+  },
+  "counts": {
+   "executedSteps": 410,
+   "blockedOrUnexecuted": 17,
+   "sources": 55
+  },
+  "blockedByEntry": {
+   "check_docs": 1,
+   "prepare-brief-super": 5,
+   "delivery-gate": 7,
+   "e2-approval": 1,
+   "e4-child": 1,
+   "detect-harness": 1,
+   "inventory": 1
+  },
+  "executedByEntry": {
+   "check_docs": 66,
+   "prepare-brief-super": 163,
+   "prepare-brief-rope": 2,
+   "inventory": 16,
+   "detect-harness": 15,
+   "bin/rope.js": 14,
+   "install-roles": 8,
+   "delivery-gate": 82,
+   "dispatch-diagnostics": 11,
+   "rope_inventory_batch": 1,
+   "e2-approval": 11,
+   "e3-recovery": 7,
+   "e4-child": 14
+  },
+  "originCounts": {
+   "production": 183,
+   "temp-fixture": 165,
+   "retry": 41,
+   "dev-validation": 21
+  },
+  "outcomeCounts": {
+   "pass": 222,
+   "unknown": 133,
+   "fail": 53,
+   "uncertain": 2
+  },
+  "sources": [
+   {
+    "id": 0,
+    "session": "session-1655919558",
+    "file": "log-462f508a62.jsonl"
+   },
+   {
+    "id": 1,
+    "session": "session-2091284976",
+    "file": "log-3ea1da3455.jsonl"
+   },
+   {
+    "id": 2,
+    "session": "session-2091284976",
+    "file": "log-e0bca6e86e.jsonl"
+   },
+   {
+    "id": 3,
+    "session": "session-2091284976",
+    "file": "log-d43b66995d.jsonl"
+   },
+   {
+    "id": 4,
+    "session": "session-2091284976",
+    "file": "log-3725f6e70f.jsonl"
+   },
+   {
+    "id": 5,
+    "session": "session-2091284976",
+    "file": "log-bc90d6c089.jsonl"
+   },
+   {
+    "id": 6,
+    "session": "session-2091284976",
+    "file": "log-a84c845d58.jsonl"
+   },
+   {
+    "id": 7,
+    "session": "session-2091284976",
+    "file": "log-fea72a37c8.jsonl"
+   },
+   {
+    "id": 8,
+    "session": "session-2091284976",
+    "file": "log-e868323742.jsonl"
+   },
+   {
+    "id": 9,
+    "session": "session-2091284976",
+    "file": "log-b2a73292af.jsonl"
+   },
+   {
+    "id": 10,
+    "session": "session-2091284976",
+    "file": "log-2280f504aa.jsonl"
+   },
+   {
+    "id": 11,
+    "session": "session-f53f10af28",
+    "file": "log-98986710e3.jsonl"
+   },
+   {
+    "id": 12,
+    "session": "session-f53f10af28",
+    "file": "log-4ed3cb7535.jsonl"
+   },
+   {
+    "id": 13,
+    "session": "session-ecc90b533f",
+    "file": "log-799c591d35.jsonl"
+   },
+   {
+    "id": 14,
+    "session": "session-ecc90b533f",
+    "file": "log-02d5d629c9.jsonl"
+   },
+   {
+    "id": 15,
+    "session": "session-c518d58edd",
+    "file": "log-2b82c3d50f.jsonl"
+   },
+   {
+    "id": 16,
+    "session": "session-c518d58edd",
+    "file": "log-39a9adc30c.jsonl"
+   },
+   {
+    "id": 17,
+    "session": "session-afeb443ed6",
+    "file": "log-7dc1719d21.jsonl"
+   },
+   {
+    "id": 18,
+    "session": "session-cc604cb854",
+    "file": "log-3f0eb925ec.jsonl"
+   },
+   {
+    "id": 19,
+    "session": "session-5e691356dd",
+    "file": "log-adfc25ead5.jsonl"
+   },
+   {
+    "id": 20,
+    "session": "session-f19b78ca10",
+    "file": "log-a8868428b3.jsonl"
+   },
+   {
+    "id": 21,
+    "session": "session-8f84260a29",
+    "file": "log-6df56f27b5.jsonl"
+   },
+   {
+    "id": 22,
+    "session": "session-c38de59d9a",
+    "file": "log-ecbd603abe.jsonl"
+   },
+   {
+    "id": 23,
+    "session": "session-e9b8018db5",
+    "file": "log-b764563a5e.jsonl"
+   },
+   {
+    "id": 24,
+    "session": "session-bff544ad9c",
+    "file": "log-62861e18d9.jsonl"
+   },
+   {
+    "id": 25,
+    "session": "session-21228c9279",
+    "file": "log-8395b24282.jsonl"
+   },
+   {
+    "id": 26,
+    "session": "session-177e1f4d59",
+    "file": "log-0b33723ec5.jsonl"
+   },
+   {
+    "id": 27,
+    "session": "session-15c0137dd0",
+    "file": "log-3d22105b0d.jsonl"
+   },
+   {
+    "id": 28,
+    "session": "session-6f84a7a34d",
+    "file": "log-0f537489fc.jsonl"
+   },
+   {
+    "id": 29,
+    "session": "session-10b3cf1f54",
+    "file": "log-44fdd5cd69.jsonl"
+   },
+   {
+    "id": 30,
+    "session": "session-a193e4d4c9",
+    "file": "log-820bc3a6cd.jsonl"
+   },
+   {
+    "id": 31,
+    "session": "session-1e7504feca",
+    "file": "log-fc07c58d56.jsonl"
+   },
+   {
+    "id": 32,
+    "session": "session-2671dea1b7",
+    "file": "log-71d9a745f0.jsonl"
+   },
+   {
+    "id": 33,
+    "session": "session-c4f43d7210",
+    "file": "log-f9744bacd6.jsonl"
+   },
+   {
+    "id": 34,
+    "session": "session-8d2bdff343",
+    "file": "log-58287f8e76.jsonl"
+   },
+   {
+    "id": 35,
+    "session": "session-d713196cff",
+    "file": "log-67c5c3cafa.jsonl"
+   },
+   {
+    "id": 36,
+    "session": "session-4231baa0ae",
+    "file": "log-3e6226ebac.jsonl"
+   },
+   {
+    "id": 37,
+    "session": "session-f709802a17",
+    "file": "log-9c6aded018.jsonl"
+   },
+   {
+    "id": 38,
+    "session": "session-0cebf2c940",
+    "file": "log-7cc9793cb1.jsonl"
+   },
+   {
+    "id": 39,
+    "session": "session-9178b3dfd9",
+    "file": "log-baaf6d3bcd.jsonl"
+   },
+   {
+    "id": 40,
+    "session": "session-a191d80435",
+    "file": "log-7a536504dd.jsonl"
+   },
+   {
+    "id": 41,
+    "session": "session-cfc0ffcca0",
+    "file": "log-b7fbf53743.jsonl"
+   },
+   {
+    "id": 42,
+    "session": "session-b05a9d19b8",
+    "file": "log-200a722214.jsonl"
+   },
+   {
+    "id": 43,
+    "session": "session-4917b7b0b1",
+    "file": "log-3d61a6707c.jsonl"
+   },
+   {
+    "id": 44,
+    "session": "session-a7cc5bf534",
+    "file": "log-76f65ada1e.jsonl"
+   },
+   {
+    "id": 45,
+    "session": "session-6172c2e965",
+    "file": "log-73f203acb5.jsonl"
+   },
+   {
+    "id": 46,
+    "session": "session-463dd92661",
+    "file": "log-ee1363b53f.jsonl"
+   },
+   {
+    "id": 47,
+    "session": "session-28d4d7270d",
+    "file": "log-4b5be8a659.jsonl"
+   },
+   {
+    "id": 48,
+    "session": "session-a589dda3c2",
+    "file": "log-2f1c7d483d.jsonl"
+   },
+   {
+    "id": 49,
+    "session": "session-ae879b483b",
+    "file": "log-c4e35b4708.jsonl"
+   },
+   {
+    "id": 50,
+    "session": "session-0c60c79ba3",
+    "file": "log-a1b900929c.jsonl"
+   },
+   {
+    "id": 51,
+    "session": "session-740d5801b8",
+    "file": "log-f7c2980147.jsonl"
+   },
+   {
+    "id": 52,
+    "session": "session-568cacf320",
+    "file": "log-a46112280b.jsonl"
+   },
+   {
+    "id": 53,
+    "session": "session-bd89b13a73",
+    "file": "log-36122a9ab2.jsonl"
+   },
+   {
+    "id": 54,
+    "session": "session-141d37ce8f",
+    "file": "log-cb154dd12f.jsonl"
+   }
+  ]
+ },
+ "steps": [
+  {
+   "seq": 1,
+   "ts": "2026-12-27T15:00:42.095Z",
+   "source": 1,
+   "entry": "check_docs",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "help",
+    "scale": "super"
+   }
+  },
+  {
+   "seq": 2,
+   "ts": "2026-12-27T15:03:54.776Z",
+   "source": 11,
+   "entry": "check_docs",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "home_dot",
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 3,
+   "ts": "2026-12-27T15:04:25.064Z",
+   "source": 11,
+   "entry": "check_docs",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "home_dot",
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 4,
+   "ts": "2026-12-27T15:06:44.701Z",
+   "source": 12,
+   "entry": "check_docs",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "home_dot",
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 5,
+   "ts": "2026-12-27T15:29:24.100Z",
+   "source": 13,
+   "entry": "check_docs",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "home_dot",
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 6,
+   "ts": "2026-12-27T15:29:42.069Z",
+   "source": 13,
+   "entry": "check_docs",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "home_dot",
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 7,
+   "ts": "2026-12-27T15:38:08.281Z",
+   "source": 13,
+   "entry": "check_docs",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "home_dot",
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 8,
+   "ts": "2026-12-27T15:40:08.748Z",
+   "source": 13,
+   "entry": "check_docs",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "home_dot",
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 9,
+   "ts": "2026-12-27T15:40:58.288Z",
+   "source": 14,
+   "entry": "check_docs",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "home_dot",
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 10,
+   "ts": "2026-12-27T15:45:28.890Z",
+   "source": 14,
+   "entry": "check_docs",
+   "origin": "temp-fixture",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "home_dot",
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 11,
+   "ts": "2026-12-27T15:45:28.890Z",
+   "source": 14,
+   "entry": "check_docs",
+   "origin": "retry",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "home_dot",
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 12,
+   "ts": "2026-12-27T15:46:54.013Z",
+   "source": 15,
+   "entry": "check_docs",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "home_dot",
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 13,
+   "ts": "2026-12-27T15:50:02.795Z",
+   "source": 16,
+   "entry": "check_docs",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "home_dot",
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 14,
+   "ts": "2026-12-27T19:55:31.454Z",
+   "source": 21,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "fail",
+   "duration_ms": null,
+   "case": {
+    "kind": "usage",
+    "role": null,
+    "issue": null,
+    "failKind": "usage"
+   }
+  },
+  {
+   "seq": 15,
+   "ts": "2026-12-27T19:55:57.773Z",
+   "source": 21,
+   "entry": "prepare-brief-rope",
+   "origin": "production",
+   "outcome": "fail",
+   "duration_ms": null,
+   "case": {
+    "kind": "usage",
+    "role": null,
+    "issue": null,
+    "failKind": "usage"
+   }
+  },
+  {
+   "seq": 16,
+   "ts": "2026-12-27T20:34:35.468Z",
+   "source": 17,
+   "entry": "prepare-brief-super",
+   "origin": "temp-fixture",
+   "outcome": "fail",
+   "duration_ms": null,
+   "case": {
+    "kind": "usage",
+    "role": null,
+    "issue": null,
+    "failKind": "usage"
+   }
+  },
+  {
+   "seq": 17,
+   "ts": "2026-12-28T05:51:38.852Z",
+   "source": 18,
+   "entry": "check_docs",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "home_dot",
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 18,
+   "ts": "2026-12-28T08:23:17.652Z",
+   "source": 43,
+   "entry": "prepare-brief-rope",
+   "origin": "production",
+   "outcome": "fail",
+   "duration_ms": null,
+   "case": {
+    "kind": "usage",
+    "role": null,
+    "issue": null,
+    "failKind": "usage"
+   }
+  },
+  {
+   "seq": 19,
+   "ts": "2026-12-28T08:25:47.818Z",
+   "source": 43,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": ".rope/issues/issue-5999f658f0/doc-5ab6119aa3.md",
+    "failKind": null
+   }
+  },
+  {
+   "seq": 20,
+   "ts": "2026-12-28T08:25:47.818Z",
+   "source": 43,
+   "entry": "prepare-brief-super",
+   "origin": "retry",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": ".rope/issues/issue-5999f658f0/doc-a1e0e66719.md",
+    "failKind": null
+   }
+  },
+  {
+   "seq": 21,
+   "ts": "2026-12-28T08:29:52.802Z",
+   "source": 40,
+   "entry": "inventory",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "run",
+    "flags": [
+     "--repo",
+     "--json"
+    ],
+    "issue": null,
+    "issueSlug": null,
+    "scale": "super"
+   }
+  },
+  {
+   "seq": 22,
+   "ts": "2026-12-28T08:30:01.200Z",
+   "source": 2,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "fail",
+   "duration_ms": null,
+   "case": {
+    "kind": "usage",
+    "role": null,
+    "issue": null,
+    "failKind": "usage"
+   }
+  },
+  {
+   "seq": 23,
+   "ts": "2026-12-28T08:30:09.549Z",
+   "source": 2,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": ".rope/issues/issue-f1aeb2126e/doc-a5f299370c.md",
+    "failKind": null,
+    "base": "34c2190"
+   }
+  },
+  {
+   "seq": 24,
+   "ts": "2026-12-28T08:31:37.729Z",
+   "source": 2,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": ".rope/issues/issue-f1aeb2126e/doc-a5f299370c.md",
+    "failKind": null,
+    "base": "34c2190"
+   }
+  },
+  {
+   "seq": 25,
+   "ts": "2026-12-28T08:36:30.976Z",
+   "source": 2,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "verifier",
+    "issue": ".rope/issues/issue-f1aeb2126e/doc-a5f299370c.md",
+    "failKind": null,
+    "base": "34c2190"
+   }
+  },
+  {
+   "seq": 26,
+   "ts": "2026-12-28T08:42:09.104Z",
+   "source": 43,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": ".rope/issues/issue-5999f658f0/doc-3f7d1d9ee8.md",
+    "failKind": null
+   }
+  },
+  {
+   "seq": 27,
+   "ts": "2026-12-28T09:01:02.500Z",
+   "source": 43,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": ".rope/issues/issue-5999f658f0/doc-091ed6609f.md",
+    "failKind": null
+   }
+  },
+  {
+   "seq": 28,
+   "ts": "2026-12-28T09:10:45.983Z",
+   "source": 41,
+   "entry": "detect-harness",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "run",
+    "flags": [
+     "--json",
+     "--repo"
+    ],
+    "scale": "role"
+   }
+  },
+  {
+   "seq": 29,
+   "ts": "2026-12-28T09:10:52.017Z",
+   "source": 41,
+   "entry": "detect-harness",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "run",
+    "flags": [
+     "--json",
+     "--repo"
+    ],
+    "scale": "role"
+   }
+  },
+  {
+   "seq": 30,
+   "ts": "2026-12-28T09:15:23.719Z",
+   "source": 3,
+   "entry": "prepare-brief-super",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "verifier",
+    "issue": ".rope/issues/issue-edbcb47177/doc-f47569f7d1.md",
+    "failKind": null
+   }
+  },
+  {
+   "seq": 31,
+   "ts": "2026-12-28T09:18:46.147Z",
+   "source": 3,
+   "entry": "prepare-brief-super",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": ".rope/issues/issue-edbcb47177/doc-f47569f7d1.md",
+    "failKind": null
+   }
+  },
+  {
+   "seq": 32,
+   "ts": "2026-12-28T09:19:58.326Z",
+   "source": 43,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": ".rope/issues/issue-5999f658f0/doc-d7e4256042.md",
+    "failKind": null
+   }
+  },
+  {
+   "seq": 33,
+   "ts": "2026-12-28T09:21:18.278Z",
+   "source": 42,
+   "entry": "inventory",
+   "origin": "production",
+   "outcome": "fail",
+   "duration_ms": null,
+   "case": {
+    "kind": "noargs",
+    "flags": [],
+    "issue": null,
+    "issueSlug": null,
+    "scale": "super"
+   }
+  },
+  {
+   "seq": 34,
+   "ts": "2026-12-28T09:41:16.505Z",
+   "source": 3,
+   "entry": "prepare-brief-super",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "verifier",
+    "issue": ".rope/issues/issue-edbcb47177/doc-f47569f7d1.md",
+    "failKind": null
+   }
+  },
+  {
+   "seq": 35,
+   "ts": "2026-12-28T09:42:04.155Z",
+   "source": 43,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": ".rope/issues/issue-5999f658f0/doc-dbda375946.md",
+    "failKind": null
+   }
+  },
+  {
+   "seq": 36,
+   "ts": "2026-12-28T09:44:47.107Z",
+   "source": 3,
+   "entry": "check_docs",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "home_dot",
+    "scale": "super"
+   }
+  },
+  {
+   "seq": 37,
+   "ts": "2026-12-28T09:52:40.813Z",
+   "source": 3,
+   "entry": "prepare-brief-super",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "verifier",
+    "issue": ".rope/issues/issue-edbcb47177/doc-f47569f7d1.md",
+    "failKind": null
+   }
+  },
+  {
+   "seq": 38,
+   "ts": "2026-12-28T09:53:47.239Z",
+   "source": 3,
+   "entry": "prepare-brief-super",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": ".rope/issues/issue-edbcb47177/doc-f47569f7d1.md",
+    "failKind": null
+   }
+  },
+  {
+   "seq": 39,
+   "ts": "2026-12-28T10:01:49.779Z",
+   "source": 3,
+   "entry": "prepare-brief-super",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "verifier",
+    "issue": ".rope/issues/issue-edbcb47177/doc-f47569f7d1.md",
+    "failKind": null
+   }
+  },
+  {
+   "seq": 40,
+   "ts": "2026-12-28T10:04:40.999Z",
+   "source": 3,
+   "entry": "check_docs",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "home_path",
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 41,
+   "ts": "2026-12-28T10:13:09.714Z",
+   "source": 3,
+   "entry": "prepare-brief-super",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "verifier",
+    "issue": ".rope/issues/issue-edbcb47177/doc-f47569f7d1.md",
+    "failKind": null
+   }
+  },
+  {
+   "seq": 42,
+   "ts": "2026-12-28T10:15:03.543Z",
+   "source": 3,
+   "entry": "prepare-brief-super",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": ".rope/issues/issue-edbcb47177/doc-f47569f7d1.md",
+    "failKind": null
+   }
+  },
+  {
+   "seq": 43,
+   "ts": "2026-12-28T10:23:40.149Z",
+   "source": 3,
+   "entry": "prepare-brief-super",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "verifier",
+    "issue": ".rope/issues/issue-edbcb47177/doc-f47569f7d1.md",
+    "failKind": null
+   }
+  },
+  {
+   "seq": 44,
+   "ts": "2026-12-28T10:25:51.556Z",
+   "source": 3,
+   "entry": "check_docs",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "home_path",
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 45,
+   "ts": "2026-12-28T10:35:12.193Z",
+   "source": 3,
+   "entry": "prepare-brief-super",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "verifier",
+    "issue": ".rope/issues/issue-edbcb47177/doc-a22ecb4e05.md",
+    "failKind": null
+   }
+  },
+  {
+   "seq": 46,
+   "ts": "2026-12-28T10:36:39.719Z",
+   "source": 3,
+   "entry": "prepare-brief-super",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": ".rope/issues/issue-edbcb47177/doc-a22ecb4e05.md",
+    "failKind": null
+   }
+  },
+  {
+   "seq": 47,
+   "ts": "2026-12-28T10:40:05.382Z",
+   "source": 3,
+   "entry": "prepare-brief-super",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "verifier",
+    "issue": ".rope/issues/issue-edbcb47177/doc-a22ecb4e05.md",
+    "failKind": null
+   }
+  },
+  {
+   "seq": 48,
+   "ts": "2026-12-28T10:48:48.700Z",
+   "source": 3,
+   "entry": "check_docs",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "home_dot",
+    "scale": "super"
+   }
+  },
+  {
+   "seq": 49,
+   "ts": "2026-12-28T10:57:36.232Z",
+   "source": 3,
+   "entry": "prepare-brief-super",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "verifier",
+    "issue": ".rope/issues/issue-edbcb47177/doc-f4133c409a.md",
+    "failKind": null
+   }
+  },
+  {
+   "seq": 50,
+   "ts": "2026-12-28T10:59:35.536Z",
+   "source": 3,
+   "entry": "prepare-brief-super",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": ".rope/issues/issue-edbcb47177/doc-f4133c409a.md",
+    "failKind": null
+   }
+  },
+  {
+   "seq": 51,
+   "ts": "2026-12-28T12:08:31.982Z",
+   "source": 3,
+   "entry": "prepare-brief-super",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": ".rope/issues/issue-24b7e95e25/doc-4601ae1f34.md",
+    "failKind": null
+   }
+  },
+  {
+   "seq": 52,
+   "ts": "2026-12-28T12:14:29.379Z",
+   "source": 3,
+   "entry": "prepare-brief-super",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": ".rope/issues/issue-24b7e95e25/doc-4601ae1f34.md",
+    "failKind": null
+   }
+  },
+  {
+   "seq": 53,
+   "ts": "2026-12-28T12:20:54.777Z",
+   "source": 4,
+   "entry": "detect-harness",
+   "origin": "temp-fixture",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "run",
+    "flags": [
+     "--json",
+     "--repo"
+    ],
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 54,
+   "ts": "2026-12-28T12:22:10.283Z",
+   "source": 4,
+   "entry": "bin/rope.js",
+   "origin": "temp-fixture",
+   "outcome": "fail",
+   "duration_ms": null,
+   "case": {
+    "kind": "add"
+   }
+  },
+  {
+   "seq": 55,
+   "ts": "2026-12-28T12:33:53.024Z",
+   "source": 3,
+   "entry": "prepare-brief-super",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": ".rope/issues/issue-24b7e95e25/doc-4601ae1f34.md",
+    "failKind": null
+   }
+  },
+  {
+   "seq": 56,
+   "ts": "2026-12-28T12:39:20.472Z",
+   "source": 4,
+   "entry": "check_docs",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "default",
+    "scale": "super"
+   }
+  },
+  {
+   "seq": 57,
+   "ts": "2026-12-28T12:41:40.696Z",
+   "source": 4,
+   "entry": "check_docs",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "default",
+    "scale": "super"
+   }
+  },
+  {
+   "seq": 58,
+   "ts": "2026-12-28T12:42:26.235Z",
+   "source": 3,
+   "entry": "prepare-brief-super",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": ".rope/issues/issue-42cf3b65f4/doc-fe2701b139.md",
+    "failKind": null
+   }
+  },
+  {
+   "seq": 59,
+   "ts": "2026-12-28T13:09:32.092Z",
+   "source": 3,
+   "entry": "check_docs",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "home_dot",
+    "scale": "super"
+   }
+  },
+  {
+   "seq": 60,
+   "ts": "2026-12-28T13:24:44.530Z",
+   "source": 5,
+   "entry": "detect-harness",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "run",
+    "flags": [
+     "--repo"
+    ],
+    "scale": "role"
+   }
+  },
+  {
+   "seq": 61,
+   "ts": "2026-12-28T13:30:09.658Z",
+   "source": 5,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "verifier",
+    "issue": ".rope/issues/issue-0038a3c2b5/doc-68307ae118.md",
+    "failKind": null
+   }
+  },
+  {
+   "seq": 62,
+   "ts": "2026-12-28T13:35:42.998Z",
+   "source": 5,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "orchestrator",
+    "issue": ".rope/issues/issue-0038a3c2b5/doc-3e1d6b04f3.md",
+    "failKind": null
+   }
+  },
+  {
+   "seq": 63,
+   "ts": "2026-12-28T13:39:37.339Z",
+   "source": 47,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": null,
+    "failKind": null
+   }
+  },
+  {
+   "seq": 64,
+   "ts": "2026-12-28T13:39:37.339Z",
+   "source": 47,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": null,
+    "failKind": null
+   }
+  },
+  {
+   "seq": 65,
+   "ts": "2026-12-28T13:39:37.339Z",
+   "source": 47,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": null,
+    "failKind": null
+   }
+  },
+  {
+   "seq": 66,
+   "ts": "2026-12-28T14:03:21.089Z",
+   "source": 47,
+   "entry": "bin/rope.js",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "help"
+   }
+  },
+  {
+   "seq": 67,
+   "ts": "2026-12-28T14:03:27.618Z",
+   "source": 47,
+   "entry": "bin/rope.js",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "add"
+   }
+  },
+  {
+   "seq": 68,
+   "ts": "2026-12-28T14:07:37.401Z",
+   "source": 6,
+   "entry": "check_docs",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "default",
+    "scale": "super"
+   }
+  },
+  {
+   "seq": 69,
+   "ts": "2026-12-28T14:14:01.667Z",
+   "source": 47,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": null,
+    "failKind": null,
+    "base": "ca464c97f351f78f7af61c5a48d5a3c7cc5ac15c"
+   }
+  },
+  {
+   "seq": 70,
+   "ts": "2026-12-28T14:29:20.114Z",
+   "source": 6,
+   "entry": "check_docs",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "default",
+    "scale": "super"
+   }
+  },
+  {
+   "seq": 71,
+   "ts": "2026-12-28T14:34:42.502Z",
+   "source": 47,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": null,
+    "failKind": null
+   }
+  },
+  {
+   "seq": 72,
+   "ts": "2026-12-28T14:36:42.187Z",
+   "source": 6,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "fail",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "verifier",
+    "issue": null,
+    "failKind": "missing_issue",
+    "base": "135c372"
+   }
+  },
+  {
+   "seq": 73,
+   "ts": "2026-12-28T14:36:50.517Z",
+   "source": 6,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "verifier",
+    "issue": ".rope/issues/issue-efb7119348/doc-9760853f8a.md",
+    "failKind": null,
+    "base": "135c372"
+   }
+  },
+  {
+   "seq": 74,
+   "ts": "2026-12-28T14:47:24.835Z",
+   "source": 47,
+   "entry": "bin/rope.js",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "add"
+   }
+  },
+  {
+   "seq": 75,
+   "ts": "2026-12-28T14:48:53.207Z",
+   "source": 5,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "verifier",
+    "issue": ".rope/issues/issue-0038a3c2b5/doc-e49933e89c.md",
+    "failKind": null,
+    "base": "a45d541a68c0fd1c2021870dcb4bf33aca2d72a0"
+   }
+  },
+  {
+   "seq": 76,
+   "ts": "2026-12-28T14:50:48.376Z",
+   "source": 6,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": ".rope/issues/issue-efb7119348/doc-9760853f8a.md",
+    "failKind": null,
+    "base": "135c372"
+   }
+  },
+  {
+   "seq": 77,
+   "ts": "2026-12-28T14:50:48.376Z",
+   "source": 6,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": ".rope/issues/issue-efb7119348/doc-9760853f8a.md",
+    "failKind": null,
+    "base": "02fdad4"
+   }
+  },
+  {
+   "seq": 78,
+   "ts": "2026-12-28T14:58:20.505Z",
+   "source": 6,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "verifier",
+    "issue": ".rope/issues/issue-efb7119348/doc-9760853f8a.md",
+    "failKind": null,
+    "base": "135c372"
+   }
+  },
+  {
+   "seq": 79,
+   "ts": "2026-12-28T15:03:42.912Z",
+   "source": 47,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": ".rope/issues/issue-0038a3c2b5/doc-3c1d606525.md",
+    "failKind": null
+   }
+  },
+  {
+   "seq": 80,
+   "ts": "2026-12-28T15:03:53.411Z",
+   "source": 47,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": ".rope/issues/issue-0038a3c2b5/doc-3c1d606525.md",
+    "failKind": null
+   }
+  },
+  {
+   "seq": 81,
+   "ts": "2026-12-28T15:04:00.231Z",
+   "source": 47,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": ".rope/issues/issue-0038a3c2b5/doc-3c1d606525.md",
+    "failKind": null
+   }
+  },
+  {
+   "seq": 82,
+   "ts": "2026-12-28T15:04:41.179Z",
+   "source": 6,
+   "entry": "check_docs",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "default",
+    "scale": "super"
+   }
+  },
+  {
+   "seq": 83,
+   "ts": "2026-12-28T15:11:59.926Z",
+   "source": 6,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": ".rope/issues/issue-efb7119348/doc-9760853f8a.md",
+    "failKind": null
+   }
+  },
+  {
+   "seq": 84,
+   "ts": "2026-12-28T15:11:59.926Z",
+   "source": 6,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": ".rope/issues/issue-efb7119348/doc-9760853f8a.md",
+    "failKind": null,
+    "base": "02fdad4"
+   }
+  },
+  {
+   "seq": 85,
+   "ts": "2026-12-28T15:12:46.723Z",
+   "source": 20,
+   "entry": "check_docs",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "home_dot",
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 86,
+   "ts": "2026-12-28T15:13:12.438Z",
+   "source": 6,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "verifier",
+    "issue": ".rope/issues/issue-efb7119348/doc-9760853f8a.md",
+    "failKind": null
+   }
+  },
+  {
+   "seq": 87,
+   "ts": "2026-12-28T15:20:58.562Z",
+   "source": 47,
+   "entry": "bin/rope.js",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "help"
+   }
+  },
+  {
+   "seq": 88,
+   "ts": "2026-12-28T15:21:06.786Z",
+   "source": 6,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "verifier",
+    "issue": ".rope/issues/issue-efb7119348/doc-9760853f8a.md",
+    "failKind": null
+   }
+  },
+  {
+   "seq": 89,
+   "ts": "2026-12-28T15:22:39.657Z",
+   "source": 47,
+   "entry": "bin/rope.js",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "add"
+   }
+  },
+  {
+   "seq": 90,
+   "ts": "2026-12-28T15:27:16.972Z",
+   "source": 5,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "verifier",
+    "issue": ".rope/issues/issue-0038a3c2b5/doc-41fd0995e8.md",
+    "failKind": null
+   }
+  },
+  {
+   "seq": 91,
+   "ts": "2026-12-28T15:30:34.258Z",
+   "source": 6,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": ".rope/issues/issue-efb7119348/doc-9760853f8a.md",
+    "failKind": null
+   }
+  },
+  {
+   "seq": 92,
+   "ts": "2026-12-28T15:31:14.015Z",
+   "source": 19,
+   "entry": "check_docs",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "home_dot",
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 93,
+   "ts": "2026-12-28T15:31:32.308Z",
+   "source": 6,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "verifier",
+    "issue": ".rope/issues/issue-efb7119348/doc-9760853f8a.md",
+    "failKind": null
+   }
+  },
+  {
+   "seq": 94,
+   "ts": "2026-12-28T15:32:46.451Z",
+   "source": 7,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "fail",
+   "duration_ms": null,
+   "case": {
+    "kind": "usage",
+    "role": null,
+    "issue": null,
+    "failKind": "usage"
+   }
+  },
+  {
+   "seq": 95,
+   "ts": "2026-12-28T15:33:12.489Z",
+   "source": 7,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "orchestrator",
+    "issue": ".rope/issues/issue-503298293c/doc-c04a8ba762.md",
+    "failKind": null
+   }
+  },
+  {
+   "seq": 96,
+   "ts": "2026-12-28T15:42:27.108Z",
+   "source": 47,
+   "entry": "prepare-brief-super",
+   "origin": "temp-fixture",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": ".rope/issues/issue-0038a3c2b5/doc-b89f17971d.md",
+    "failKind": null
+   }
+  },
+  {
+   "seq": 97,
+   "ts": "2026-12-28T15:42:27.108Z",
+   "source": 47,
+   "entry": "prepare-brief-super",
+   "origin": "retry",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": ".rope/issues/issue-0038a3c2b5/doc-556de3bf7f.md",
+    "failKind": null
+   }
+  },
+  {
+   "seq": 98,
+   "ts": "2026-12-28T15:42:51.334Z",
+   "source": 49,
+   "entry": "bin/rope.js",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "add"
+   }
+  },
+  {
+   "seq": 99,
+   "ts": "2026-12-28T15:42:56.212Z",
+   "source": 50,
+   "entry": "bin/rope.js",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "add"
+   }
+  },
+  {
+   "seq": 100,
+   "ts": "2026-12-28T15:43:06.227Z",
+   "source": 49,
+   "entry": "detect-harness",
+   "origin": "temp-fixture",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "run",
+    "flags": [
+     "--json",
+     "--repo"
+    ],
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 101,
+   "ts": "2026-12-28T15:43:11.712Z",
+   "source": 49,
+   "entry": "detect-harness",
+   "origin": "retry",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "run",
+    "flags": [
+     "--json",
+     "--repo"
+    ],
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 102,
+   "ts": "2026-12-28T15:43:53.132Z",
+   "source": 50,
+   "entry": "detect-harness",
+   "origin": "temp-fixture",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "run",
+    "flags": [
+     "--json",
+     "--repo"
+    ],
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 103,
+   "ts": "2026-12-28T15:44:24.907Z",
+   "source": 50,
+   "entry": "install-roles",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "run",
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 104,
+   "ts": "2026-12-28T15:44:32.100Z",
+   "source": 49,
+   "entry": "install-roles",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "run",
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 105,
+   "ts": "2026-12-28T15:45:32.782Z",
+   "source": 50,
+   "entry": "delivery-gate",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "dry-run",
+    "scenario": "dry_ok",
+    "checkOnly": false,
+    "flags": [
+     "--repo"
+    ],
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 106,
+   "ts": "2026-12-28T15:47:13.928Z",
+   "source": 50,
+   "entry": "delivery-gate",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "dry-run",
+    "scenario": "dry_ok",
+    "checkOnly": false,
+    "flags": [
+     "--repo"
+    ],
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 107,
+   "ts": "2026-12-28T15:48:29.612Z",
+   "source": 47,
+   "entry": "prepare-brief-super",
+   "origin": "temp-fixture",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "verifier",
+    "issue": ".rope/issues/issue-0038a3c2b5/doc-507e2819b4.md",
+    "failKind": null
+   }
+  },
+  {
+   "seq": 108,
+   "ts": "2026-12-28T15:48:29.612Z",
+   "source": 47,
+   "entry": "prepare-brief-super",
+   "origin": "retry",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "verifier",
+    "issue": ".rope/issues/issue-0038a3c2b5/doc-e94bd0e0ea.md",
+    "failKind": null
+   }
+  },
+  {
+   "seq": 109,
+   "ts": "2026-12-28T15:50:56.806Z",
+   "source": 36,
+   "entry": "prepare-brief-super",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": null,
+    "failKind": null
+   }
+  },
+  {
+   "seq": 110,
+   "ts": "2026-12-28T15:51:08.642Z",
+   "source": 49,
+   "entry": "delivery-gate",
+   "origin": "temp-fixture",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "merge",
+    "scenario": "merge_unknown",
+    "checkOnly": false,
+    "flags": [
+     "--candidate-sha",
+     "--coordinator",
+     "--issue"
+    ],
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 111,
+   "ts": "2026-12-28T15:51:08.642Z",
+   "source": 49,
+   "entry": "delivery-gate",
+   "origin": "temp-fixture",
+   "outcome": "fail",
+   "duration_ms": null,
+   "case": {
+    "kind": "prepare",
+    "scenario": "prepare_fail",
+    "checkOnly": false,
+    "flags": [],
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 112,
+   "ts": "2026-12-28T15:51:22.648Z",
+   "source": 49,
+   "entry": "delivery-gate",
+   "origin": "temp-fixture",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "prepare",
+    "scenario": "prepare_unknown",
+    "checkOnly": false,
+    "flags": [
+     "--candidate-sha",
+     "--evidence",
+     "--coordinator",
+     "--issue"
+    ],
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 113,
+   "ts": "2026-12-28T15:51:32.420Z",
+   "source": 49,
+   "entry": "delivery-gate",
+   "origin": "retry",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "merge",
+    "scenario": "merge_unknown",
+    "checkOnly": false,
+    "flags": [
+     "--approval",
+     "--candidate-sha",
+     "--coordinator",
+     "--issue"
+    ],
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 114,
+   "ts": "2026-12-28T15:51:44.735Z",
+   "source": 50,
+   "entry": "delivery-gate",
+   "origin": "temp-fixture",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "merge",
+    "scenario": "merge_unknown",
+    "checkOnly": false,
+    "flags": [
+     "--candidate-sha",
+     "--coordinator",
+     "--issue"
+    ],
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 115,
+   "ts": "2026-12-28T15:51:53.537Z",
+   "source": 49,
+   "entry": "inventory",
+   "origin": "temp-fixture",
+   "outcome": "fail",
+   "duration_ms": null,
+   "case": {
+    "kind": "help",
+    "flags": [
+     "--help"
+    ],
+    "issue": null,
+    "issueSlug": null,
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 116,
+   "ts": "2026-12-28T15:51:54.583Z",
+   "source": 50,
+   "entry": "delivery-gate",
+   "origin": "temp-fixture",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "prepare",
+    "scenario": "prepare_unknown",
+    "checkOnly": false,
+    "flags": [
+     "--candidate-sha",
+     "--evidence",
+     "--coordinator",
+     "--issue"
+    ],
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 117,
+   "ts": "2026-12-28T15:51:57.651Z",
+   "source": 49,
+   "entry": "delivery-gate",
+   "origin": "temp-fixture",
+   "outcome": "fail",
+   "duration_ms": null,
+   "case": {
+    "kind": "invalid",
+    "scenario": "args_fail",
+    "checkOnly": false,
+    "flags": [],
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 118,
+   "ts": "2026-12-28T15:52:04.476Z",
+   "source": 50,
+   "entry": "delivery-gate",
+   "origin": "temp-fixture",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "merge",
+    "scenario": "merge_unknown",
+    "checkOnly": false,
+    "flags": [
+     "--approval",
+     "--candidate-sha",
+     "--coordinator",
+     "--issue"
+    ],
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 119,
+   "ts": "2026-12-28T15:52:22.902Z",
+   "source": 50,
+   "entry": "inventory",
+   "origin": "temp-fixture",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "run",
+    "flags": [
+     "--repo",
+     "--issue",
+     "--candidate-sha",
+     "--json"
+    ],
+    "issue": null,
+    "issueSlug": "issue-ee828f87f8",
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 120,
+   "ts": "2026-12-28T15:52:46.063Z",
+   "source": 6,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": ".rope/issues/issue-efb7119348/doc-9760853f8a.md",
+    "failKind": null
+   }
+  },
+  {
+   "seq": 121,
+   "ts": "2026-12-28T15:52:50.198Z",
+   "source": 50,
+   "entry": "inventory",
+   "origin": "retry",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "run",
+    "flags": [
+     "--repo",
+     "--issue",
+     "--candidate-sha",
+     "--json"
+    ],
+    "issue": null,
+    "issueSlug": "issue-ee828f87f8",
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 122,
+   "ts": "2026-12-28T15:52:56.157Z",
+   "source": 49,
+   "entry": "dispatch-diagnostics",
+   "origin": "temp-fixture",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "run",
+    "issue": null,
+    "issueSlug": "issue-ee828f87f8",
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 123,
+   "ts": "2026-12-28T15:52:56.157Z",
+   "source": 49,
+   "entry": "inventory",
+   "origin": "temp-fixture",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "run",
+    "flags": [
+     "--repo",
+     "--json"
+    ],
+    "issue": null,
+    "issueSlug": null,
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 124,
+   "ts": "2026-12-28T15:53:12.896Z",
+   "source": 50,
+   "entry": "inventory",
+   "origin": "temp-fixture",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "run",
+    "flags": [
+     "--repo",
+     "--issue",
+     "--candidate-sha",
+     "--json"
+    ],
+    "issue": null,
+    "issueSlug": "issue-ee828f87f8",
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 125,
+   "ts": "2026-12-28T15:54:09.659Z",
+   "source": 6,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "verifier",
+    "issue": ".rope/issues/issue-efb7119348/doc-9760853f8a.md",
+    "failKind": null
+   }
+  },
+  {
+   "seq": 126,
+   "ts": "2026-12-28T15:59:40.692Z",
+   "source": 5,
+   "entry": "delivery-gate",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "prepare",
+    "scenario": "prepare_ok",
+    "checkOnly": false,
+    "flags": [
+     "--candidate-sha",
+     "--evidence",
+     "--coordinator",
+     "--issue"
+    ],
+    "scale": "real"
+   }
+  },
+  {
+   "seq": 127,
+   "ts": "2026-12-28T15:59:44.719Z",
+   "source": 5,
+   "entry": "delivery-gate",
+   "origin": "production",
+   "outcome": "fail",
+   "duration_ms": null,
+   "case": {
+    "kind": "merge",
+    "scenario": "merge_fail",
+    "checkOnly": true,
+    "flags": [
+     "--check-only",
+     "--candidate-sha",
+     "--coordinator",
+     "--issue"
+    ],
+    "scale": "real"
+   }
+  },
+  {
+   "seq": 128,
+   "ts": "2026-12-28T16:01:02.199Z",
+   "source": 5,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "verifier",
+    "issue": ".rope/issues/issue-0038a3c2b5/doc-8efeb1c170.md",
+    "failKind": null
+   }
+  },
+  {
+   "seq": 129,
+   "ts": "2026-12-28T16:04:40.208Z",
+   "source": 6,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": ".rope/issues/issue-efb7119348/doc-9760853f8a.md",
+    "failKind": null
+   }
+  },
+  {
+   "seq": 130,
+   "ts": "2026-12-28T16:09:50.872Z",
+   "source": 36,
+   "entry": "prepare-brief-super",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": null,
+    "failKind": null
+   }
+  },
+  {
+   "seq": 131,
+   "ts": "2026-12-28T18:20:15.995Z",
+   "source": 6,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "verifier",
+    "issue": ".rope/issues/issue-efb7119348/doc-9760853f8a.md",
+    "failKind": null
+   }
+  },
+  {
+   "seq": 132,
+   "ts": "2026-12-28T18:20:46.117Z",
+   "source": 7,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "verifier",
+    "issue": ".rope/issues/issue-503298293c/doc-c04a8ba762.md",
+    "failKind": null
+   }
+  },
+  {
+   "seq": 133,
+   "ts": "2026-12-28T18:23:54.128Z",
+   "source": 6,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": ".rope/issues/issue-efb7119348/doc-9760853f8a.md",
+    "failKind": null
+   }
+  },
+  {
+   "seq": 134,
+   "ts": "2026-12-28T18:23:59.636Z",
+   "source": 6,
+   "entry": "prepare-brief-super",
+   "origin": "retry",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": ".rope/issues/issue-efb7119348/doc-9760853f8a.md",
+    "failKind": null
+   }
+  },
+  {
+   "seq": 135,
+   "ts": "2026-12-28T18:27:20.012Z",
+   "source": 47,
+   "entry": "prepare-brief-super",
+   "origin": "temp-fixture",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": ".rope/issues/issue-0038a3c2b5/doc-057dc8ee2e.md",
+    "failKind": null
+   }
+  },
+  {
+   "seq": 136,
+   "ts": "2026-12-28T18:27:20.012Z",
+   "source": 47,
+   "entry": "prepare-brief-super",
+   "origin": "retry",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": ".rope/issues/issue-0038a3c2b5/doc-548a8b0c7b.md",
+    "failKind": null
+   }
+  },
+  {
+   "seq": 137,
+   "ts": "2026-12-28T18:27:39.996Z",
+   "source": 53,
+   "entry": "bin/rope.js",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "add"
+   }
+  },
+  {
+   "seq": 138,
+   "ts": "2026-12-28T18:28:21.574Z",
+   "source": 53,
+   "entry": "detect-harness",
+   "origin": "temp-fixture",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "run",
+    "flags": [
+     "--json",
+     "--repo"
+    ],
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 139,
+   "ts": "2026-12-28T18:28:25.884Z",
+   "source": 6,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "verifier",
+    "issue": ".rope/issues/issue-efb7119348/doc-9760853f8a.md",
+    "failKind": null
+   }
+  },
+  {
+   "seq": 140,
+   "ts": "2026-12-28T18:28:29.371Z",
+   "source": 53,
+   "entry": "detect-harness",
+   "origin": "temp-fixture",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "run",
+    "flags": [
+     "--json",
+     "--repo"
+    ],
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 141,
+   "ts": "2026-12-28T18:29:11.506Z",
+   "source": 53,
+   "entry": "install-roles",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "help",
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 142,
+   "ts": "2026-12-28T18:29:18.367Z",
+   "source": 53,
+   "entry": "install-roles",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "run",
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 143,
+   "ts": "2026-12-28T18:29:54.252Z",
+   "source": 53,
+   "entry": "delivery-gate",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "dry-run",
+    "scenario": "dry_ok",
+    "checkOnly": false,
+    "flags": [
+     "--repo"
+    ],
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 144,
+   "ts": "2026-12-28T18:31:54.238Z",
+   "source": 47,
+   "entry": "prepare-brief-super",
+   "origin": "temp-fixture",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "verifier",
+    "issue": ".rope/issues/issue-0038a3c2b5/doc-6fb4e9aeb1.md",
+    "failKind": null
+   }
+  },
+  {
+   "seq": 145,
+   "ts": "2026-12-28T18:33:18.585Z",
+   "source": 6,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": ".rope/issues/issue-efb7119348/doc-9760853f8a.md",
+    "failKind": null
+   }
+  },
+  {
+   "seq": 146,
+   "ts": "2026-12-28T18:33:27.275Z",
+   "source": 53,
+   "entry": "delivery-gate",
+   "origin": "temp-fixture",
+   "outcome": "fail",
+   "duration_ms": null,
+   "case": {
+    "kind": "invalid",
+    "scenario": "args_fail",
+    "checkOnly": false,
+    "flags": [],
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 147,
+   "ts": "2026-12-28T18:33:32.047Z",
+   "source": 53,
+   "entry": "delivery-gate",
+   "origin": "temp-fixture",
+   "outcome": "fail",
+   "duration_ms": null,
+   "case": {
+    "kind": "invalid",
+    "scenario": "args_fail",
+    "checkOnly": false,
+    "flags": [],
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 148,
+   "ts": "2026-12-28T18:33:48.229Z",
+   "source": 53,
+   "entry": "delivery-gate",
+   "origin": "temp-fixture",
+   "outcome": "fail",
+   "duration_ms": null,
+   "case": {
+    "kind": "merge",
+    "scenario": "merge_fail",
+    "checkOnly": false,
+    "flags": [
+     "--candidate-sha",
+     "--coordinator",
+     "--issue"
+    ],
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 149,
+   "ts": "2026-12-28T18:33:56.615Z",
+   "source": 53,
+   "entry": "delivery-gate",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "prepare",
+    "scenario": "prepare_ok",
+    "checkOnly": false,
+    "flags": [
+     "--candidate-sha",
+     "--evidence",
+     "--coordinator",
+     "--issue"
+    ],
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 150,
+   "ts": "2026-12-28T18:34:01.709Z",
+   "source": 53,
+   "entry": "delivery-gate",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "merge",
+    "scenario": "merge_ok",
+    "checkOnly": false,
+    "flags": [
+     "--approval",
+     "--candidate-sha",
+     "--coordinator",
+     "--issue"
+    ],
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 151,
+   "ts": "2026-12-28T18:34:11.310Z",
+   "source": 53,
+   "entry": "dispatch-diagnostics",
+   "origin": "temp-fixture",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "run",
+    "issue": null,
+    "issueSlug": "issue-845d3abe96",
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 152,
+   "ts": "2026-12-28T18:34:11.310Z",
+   "source": 53,
+   "entry": "inventory",
+   "origin": "temp-fixture",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "run",
+    "flags": [
+     "--repo",
+     "--json"
+    ],
+    "issue": null,
+    "issueSlug": null,
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 153,
+   "ts": "2026-12-28T18:35:30.843Z",
+   "source": 54,
+   "entry": "bin/rope.js",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "add"
+   }
+  },
+  {
+   "seq": 154,
+   "ts": "2026-12-28T18:36:01.870Z",
+   "source": 54,
+   "entry": "detect-harness",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "run",
+    "flags": [
+     "--json",
+     "--repo"
+    ],
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 155,
+   "ts": "2026-12-28T18:38:43.201Z",
+   "source": 54,
+   "entry": "delivery-gate",
+   "origin": "temp-fixture",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "dry-run",
+    "scenario": "dry_unknown",
+    "checkOnly": false,
+    "flags": [
+     "--repo"
+    ],
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 156,
+   "ts": "2026-12-28T18:38:43.201Z",
+   "source": 54,
+   "entry": "install-roles",
+   "origin": "temp-fixture",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "run",
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 157,
+   "ts": "2026-12-28T18:38:44.977Z",
+   "source": 6,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "verifier",
+    "issue": ".rope/issues/issue-efb7119348/doc-9760853f8a.md",
+    "failKind": null
+   }
+  },
+  {
+   "seq": 158,
+   "ts": "2026-12-28T18:40:24.253Z",
+   "source": 47,
+   "entry": "prepare-brief-super",
+   "origin": "retry",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "verifier",
+    "issue": ".rope/issues/issue-0038a3c2b5/doc-c2f862a1eb.md",
+    "failKind": null
+   }
+  },
+  {
+   "seq": 159,
+   "ts": "2026-12-28T18:42:04.637Z",
+   "source": 54,
+   "entry": "delivery-gate",
+   "origin": "temp-fixture",
+   "outcome": "fail",
+   "duration_ms": null,
+   "case": {
+    "kind": "invalid",
+    "scenario": "args_fail",
+    "checkOnly": false,
+    "flags": [],
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 160,
+   "ts": "2026-12-28T18:42:09.985Z",
+   "source": 54,
+   "entry": "delivery-gate",
+   "origin": "temp-fixture",
+   "outcome": "fail",
+   "duration_ms": null,
+   "case": {
+    "kind": "invalid",
+    "scenario": "args_fail",
+    "checkOnly": false,
+    "flags": [],
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 161,
+   "ts": "2026-12-28T18:42:27.594Z",
+   "source": 54,
+   "entry": "delivery-gate",
+   "origin": "temp-fixture",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "merge",
+    "scenario": "merge_unknown",
+    "checkOnly": false,
+    "flags": [
+     "--candidate-sha",
+     "--coordinator",
+     "--issue"
+    ],
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 162,
+   "ts": "2026-12-28T18:42:39.741Z",
+   "source": 54,
+   "entry": "delivery-gate",
+   "origin": "temp-fixture",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "prepare",
+    "scenario": "prepare_unknown",
+    "checkOnly": false,
+    "flags": [
+     "--candidate-sha",
+     "--evidence",
+     "--coordinator",
+     "--issue"
+    ],
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 163,
+   "ts": "2026-12-28T18:42:49.055Z",
+   "source": 54,
+   "entry": "delivery-gate",
+   "origin": "temp-fixture",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "merge",
+    "scenario": "merge_unknown",
+    "checkOnly": false,
+    "flags": [
+     "--approval",
+     "--candidate-sha",
+     "--coordinator",
+     "--issue"
+    ],
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 164,
+   "ts": "2026-12-28T18:43:15.268Z",
+   "source": 54,
+   "entry": "dispatch-diagnostics",
+   "origin": "temp-fixture",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "run",
+    "issue": null,
+    "issueSlug": "issue-845d3abe96",
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 165,
+   "ts": "2026-12-28T18:43:15.268Z",
+   "source": 54,
+   "entry": "inventory",
+   "origin": "temp-fixture",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "run",
+    "flags": [
+     "--repo",
+     "--issue",
+     "--candidate-sha",
+     "--json"
+    ],
+    "issue": null,
+    "issueSlug": "issue-845d3abe96",
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 166,
+   "ts": "2026-12-28T18:44:23.530Z",
+   "source": 54,
+   "entry": "dispatch-diagnostics",
+   "origin": "retry",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "run",
+    "issue": null,
+    "issueSlug": "issue-845d3abe96",
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 167,
+   "ts": "2026-12-28T18:44:23.530Z",
+   "source": 54,
+   "entry": "inventory",
+   "origin": "retry",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "run",
+    "flags": [
+     "--repo",
+     "--issue",
+     "--candidate-sha",
+     "--json"
+    ],
+    "issue": null,
+    "issueSlug": "issue-845d3abe96",
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 168,
+   "ts": "2026-12-28T18:48:36.243Z",
+   "source": 5,
+   "entry": "delivery-gate",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "merge",
+    "scenario": "merge_ok",
+    "checkOnly": true,
+    "flags": [
+     "--check-only",
+     "--candidate-sha",
+     "--coordinator",
+     "--issue",
+     "--waive"
+    ],
+    "scale": "real"
+   }
+  },
+  {
+   "seq": 169,
+   "ts": "2026-12-28T18:50:32.292Z",
+   "source": 5,
+   "entry": "prepare-brief-super",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": null,
+    "failKind": null
+   }
+  },
+  {
+   "seq": 170,
+   "ts": "2026-12-28T19:03:57.510Z",
+   "source": 8,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": ".rope/issues/issue-0588f06261/doc-633c0d1a99.md",
+    "failKind": null,
+    "base": "60b755c"
+   }
+  },
+  {
+   "seq": 171,
+   "ts": "2026-12-28T19:04:57.417Z",
+   "source": 7,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": ".rope/issues/issue-503298293c/doc-c04a8ba762.md",
+    "failKind": null
+   }
+  },
+  {
+   "seq": 172,
+   "ts": "2026-12-28T19:09:42.887Z",
+   "source": 47,
+   "entry": "prepare-brief-super",
+   "origin": "temp-fixture",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": ".rope/issues/issue-0038a3c2b5/doc-c7e22a8588.md",
+    "failKind": null
+   }
+  },
+  {
+   "seq": 173,
+   "ts": "2026-12-28T19:09:42.887Z",
+   "source": 47,
+   "entry": "prepare-brief-super",
+   "origin": "retry",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": ".rope/issues/issue-0038a3c2b5/doc-743b47a3d8.md",
+    "failKind": null
+   }
+  },
+  {
+   "seq": 174,
+   "ts": "2026-12-28T19:10:12.540Z",
+   "source": 52,
+   "entry": "bin/rope.js",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "add"
+   }
+  },
+  {
+   "seq": 175,
+   "ts": "2026-12-28T19:10:56.306Z",
+   "source": 52,
+   "entry": "detect-harness",
+   "origin": "temp-fixture",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "run",
+    "flags": [
+     "--json",
+     "--repo"
+    ],
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 176,
+   "ts": "2026-12-28T19:11:04.538Z",
+   "source": 52,
+   "entry": "detect-harness",
+   "origin": "temp-fixture",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "run",
+    "flags": [
+     "--json",
+     "--repo"
+    ],
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 177,
+   "ts": "2026-12-28T19:12:08.164Z",
+   "source": 52,
+   "entry": "install-roles",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "run",
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 178,
+   "ts": "2026-12-28T19:14:43.474Z",
+   "source": 47,
+   "entry": "prepare-brief-super",
+   "origin": "temp-fixture",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "verifier",
+    "issue": ".rope/issues/issue-0038a3c2b5/doc-5b9ee12538.md",
+    "failKind": null
+   }
+  },
+  {
+   "seq": 179,
+   "ts": "2026-12-28T19:14:56.397Z",
+   "source": 47,
+   "entry": "prepare-brief-super",
+   "origin": "retry",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "verifier",
+    "issue": ".rope/issues/issue-0038a3c2b5/doc-5b9ee12538.md",
+    "failKind": null
+   }
+  },
+  {
+   "seq": 180,
+   "ts": "2026-12-28T19:17:24.668Z",
+   "source": 52,
+   "entry": "delivery-gate",
+   "origin": "temp-fixture",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "invalid",
+    "scenario": "args_fail",
+    "checkOnly": false,
+    "flags": [],
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 181,
+   "ts": "2026-12-28T19:17:24.668Z",
+   "source": 52,
+   "entry": "delivery-gate",
+   "origin": "temp-fixture",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "invalid",
+    "scenario": "args_fail",
+    "checkOnly": false,
+    "flags": [],
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 182,
+   "ts": "2026-12-28T19:17:49.714Z",
+   "source": 52,
+   "entry": "dispatch-diagnostics",
+   "origin": "temp-fixture",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "help",
+    "issue": null,
+    "issueSlug": null,
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 183,
+   "ts": "2026-12-28T19:17:49.714Z",
+   "source": 52,
+   "entry": "inventory",
+   "origin": "temp-fixture",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "help",
+    "flags": [
+     "--help"
+    ],
+    "issue": null,
+    "issueSlug": null,
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 184,
+   "ts": "2026-12-28T19:17:59.418Z",
+   "source": 52,
+   "entry": "delivery-gate",
+   "origin": "temp-fixture",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "merge",
+    "scenario": "merge_unknown",
+    "checkOnly": false,
+    "flags": [
+     "--candidate-sha",
+     "--coordinator",
+     "--issue"
+    ],
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 185,
+   "ts": "2026-12-28T19:18:40.444Z",
+   "source": 52,
+   "entry": "delivery-gate",
+   "origin": "temp-fixture",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "prepare",
+    "scenario": "prepare_unknown",
+    "checkOnly": false,
+    "flags": [
+     "--candidate-sha",
+     "--evidence",
+     "--coordinator",
+     "--issue"
+    ],
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 186,
+   "ts": "2026-12-28T19:18:50.512Z",
+   "source": 52,
+   "entry": "delivery-gate",
+   "origin": "temp-fixture",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "merge",
+    "scenario": "merge_unknown",
+    "checkOnly": false,
+    "flags": [
+     "--approval",
+     "--candidate-sha",
+     "--coordinator",
+     "--issue"
+    ],
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 187,
+   "ts": "2026-12-28T19:19:04.762Z",
+   "source": 52,
+   "entry": "dispatch-diagnostics",
+   "origin": "temp-fixture",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "run",
+    "issue": null,
+    "issueSlug": "issue-7c90d685d9",
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 188,
+   "ts": "2026-12-28T19:19:04.762Z",
+   "source": 52,
+   "entry": "inventory",
+   "origin": "temp-fixture",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "run",
+    "flags": [
+     "--repo",
+     "--json"
+    ],
+    "issue": null,
+    "issueSlug": null,
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 189,
+   "ts": "2026-12-28T19:20:32.279Z",
+   "source": 6,
+   "entry": "check_docs",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "home_dot",
+    "scale": "super"
+   }
+  },
+  {
+   "seq": 190,
+   "ts": "2026-12-28T19:20:37.124Z",
+   "source": 7,
+   "entry": "delivery-gate",
+   "origin": "production",
+   "outcome": "fail",
+   "duration_ms": null,
+   "case": {
+    "kind": "invalid",
+    "scenario": "args_fail",
+    "checkOnly": false,
+    "flags": [],
+    "scale": "real"
+   }
+  },
+  {
+   "seq": 191,
+   "ts": "2026-12-28T19:20:39.132Z",
+   "source": 51,
+   "entry": "bin/rope.js",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "add"
+   }
+  },
+  {
+   "seq": 192,
+   "ts": "2026-12-28T19:21:40.127Z",
+   "source": 51,
+   "entry": "detect-harness",
+   "origin": "temp-fixture",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "run",
+    "flags": [
+     "--json",
+     "--repo"
+    ],
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 193,
+   "ts": "2026-12-28T19:22:25.465Z",
+   "source": 51,
+   "entry": "install-roles",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "run",
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 194,
+   "ts": "2026-12-28T19:22:52.038Z",
+   "source": 6,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "orchestrator",
+    "issue": ".rope/issues/issue-7e5286bc4b/doc-00704cd186.md",
+    "failKind": null,
+    "base": "a2146a7"
+   }
+  },
+  {
+   "seq": 195,
+   "ts": "2026-12-28T19:28:13.175Z",
+   "source": 47,
+   "entry": "prepare-brief-super",
+   "origin": "temp-fixture",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "verifier",
+    "issue": ".rope/issues/issue-0038a3c2b5/doc-8f313de5dd.md",
+    "failKind": null
+   }
+  },
+  {
+   "seq": 196,
+   "ts": "2026-12-28T19:28:24.613Z",
+   "source": 47,
+   "entry": "prepare-brief-super",
+   "origin": "retry",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "verifier",
+    "issue": ".rope/issues/issue-0038a3c2b5/doc-8f313de5dd.md",
+    "failKind": null
+   }
+  },
+  {
+   "seq": 197,
+   "ts": "2026-12-28T19:31:04.213Z",
+   "source": 51,
+   "entry": "delivery-gate",
+   "origin": "temp-fixture",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "invalid",
+    "scenario": "args_fail",
+    "checkOnly": false,
+    "flags": [],
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 198,
+   "ts": "2026-12-28T19:31:04.213Z",
+   "source": 51,
+   "entry": "delivery-gate",
+   "origin": "temp-fixture",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "merge",
+    "scenario": "merge_unknown",
+    "checkOnly": false,
+    "flags": [],
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 199,
+   "ts": "2026-12-28T19:31:04.213Z",
+   "source": 51,
+   "entry": "delivery-gate",
+   "origin": "temp-fixture",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "prepare",
+    "scenario": "prepare_unknown",
+    "checkOnly": false,
+    "flags": [],
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 200,
+   "ts": "2026-12-28T19:31:19.905Z",
+   "source": 35,
+   "entry": "dispatch-diagnostics",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "run",
+    "issue": null,
+    "issueSlug": "issue-7e5286bc4b",
+    "scale": "role"
+   }
+  },
+  {
+   "seq": 201,
+   "ts": "2026-12-28T19:31:44.395Z",
+   "source": 51,
+   "entry": "delivery-gate",
+   "origin": "temp-fixture",
+   "outcome": "fail",
+   "duration_ms": null,
+   "case": {
+    "kind": "merge",
+    "scenario": "merge_fail",
+    "checkOnly": false,
+    "flags": [
+     "--candidate-sha",
+     "--coordinator",
+     "--issue"
+    ],
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 202,
+   "ts": "2026-12-28T19:31:57.841Z",
+   "source": 51,
+   "entry": "delivery-gate",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "prepare",
+    "scenario": "prepare_ok",
+    "checkOnly": false,
+    "flags": [
+     "--candidate-sha",
+     "--evidence",
+     "--coordinator",
+     "--issue"
+    ],
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 203,
+   "ts": "2026-12-28T19:32:02.554Z",
+   "source": 51,
+   "entry": "delivery-gate",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "merge",
+    "scenario": "merge_ok",
+    "checkOnly": false,
+    "flags": [
+     "--approval",
+     "--candidate-sha",
+     "--coordinator",
+     "--issue"
+    ],
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 204,
+   "ts": "2026-12-28T19:32:08.325Z",
+   "source": 35,
+   "entry": "prepare-brief-super",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "verifier",
+    "issue": null,
+    "failKind": null,
+    "base": "a2146a7"
+   }
+  },
+  {
+   "seq": 205,
+   "ts": "2026-12-28T19:32:19.737Z",
+   "source": 51,
+   "entry": "inventory",
+   "origin": "temp-fixture",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "help",
+    "flags": [
+     "--help"
+    ],
+    "issue": null,
+    "issueSlug": null,
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 206,
+   "ts": "2026-12-28T19:32:24.289Z",
+   "source": 51,
+   "entry": "delivery-gate",
+   "origin": "temp-fixture",
+   "outcome": "fail",
+   "duration_ms": null,
+   "case": {
+    "kind": "closeout",
+    "scenario": "closeout_fail",
+    "checkOnly": false,
+    "flags": [
+     "--repo",
+     "--issue",
+     "--json"
+    ],
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 207,
+   "ts": "2026-12-28T19:32:30.575Z",
+   "source": 51,
+   "entry": "delivery-gate",
+   "origin": "temp-fixture",
+   "outcome": "fail",
+   "duration_ms": null,
+   "case": {
+    "kind": "closeout",
+    "scenario": "closeout_fail",
+    "checkOnly": false,
+    "flags": [
+     "--repo",
+     "--issue"
+    ],
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 208,
+   "ts": "2026-12-28T19:32:30.575Z",
+   "source": 51,
+   "entry": "inventory",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "run",
+    "flags": [
+     "--repo",
+     "--issue",
+     "--json"
+    ],
+    "issue": null,
+    "issueSlug": "issue-7c90d685d9",
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 209,
+   "ts": "2026-12-28T19:32:36.155Z",
+   "source": 51,
+   "entry": "dispatch-diagnostics",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "run",
+    "issue": null,
+    "issueSlug": "issue-7c90d685d9",
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 210,
+   "ts": "2026-12-28T19:33:02.344Z",
+   "source": 51,
+   "entry": "dispatch-diagnostics",
+   "origin": "temp-fixture",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "run",
+    "issue": null,
+    "issueSlug": "issue-7c90d685d9",
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 211,
+   "ts": "2026-12-28T19:33:02.344Z",
+   "source": 51,
+   "entry": "inventory",
+   "origin": "temp-fixture",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "run",
+    "flags": [
+     "--repo",
+     "--issue",
+     "--json"
+    ],
+    "issue": null,
+    "issueSlug": "issue-7c90d685d9",
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 212,
+   "ts": "2026-12-28T19:33:33.763Z",
+   "source": 35,
+   "entry": "prepare-brief-super",
+   "origin": "temp-fixture",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "verifier",
+    "issue": null,
+    "failKind": null,
+    "base": "a2146a7"
+   }
+  },
+  {
+   "seq": 213,
+   "ts": "2026-12-28T19:35:44.995Z",
+   "source": 7,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": ".rope/issues/issue-503298293c/doc-c04a8ba762.md",
+    "failKind": null
+   }
+  },
+  {
+   "seq": 214,
+   "ts": "2026-12-28T19:38:09.279Z",
+   "source": 35,
+   "entry": "prepare-brief-super",
+   "origin": "temp-fixture",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": null,
+    "failKind": null
+   }
+  },
+  {
+   "seq": 215,
+   "ts": "2026-12-28T19:38:09.279Z",
+   "source": 35,
+   "entry": "prepare-brief-super",
+   "origin": "temp-fixture",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": null,
+    "failKind": null,
+    "base": "83b525a6b32004abc2f6541bb48da23f0abf0377"
+   }
+  },
+  {
+   "seq": 216,
+   "ts": "2026-12-28T19:39:42.648Z",
+   "source": 7,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "verifier",
+    "issue": ".rope/issues/issue-503298293c/doc-c04a8ba762.md",
+    "failKind": null
+   }
+  },
+  {
+   "seq": 217,
+   "ts": "2026-12-28T19:40:01.489Z",
+   "source": 8,
+   "entry": "delivery-gate",
+   "origin": "production",
+   "outcome": "fail",
+   "duration_ms": null,
+   "case": {
+    "kind": "invalid",
+    "scenario": "args_fail",
+    "checkOnly": false,
+    "flags": [],
+    "scale": "real"
+   }
+  },
+  {
+   "seq": 218,
+   "ts": "2026-12-28T19:40:05.376Z",
+   "source": 8,
+   "entry": "delivery-gate",
+   "origin": "production",
+   "outcome": "fail",
+   "duration_ms": null,
+   "case": {
+    "kind": "merge",
+    "scenario": "merge_fail",
+    "checkOnly": true,
+    "flags": [
+     "--check-only",
+     "--repo"
+    ],
+    "scale": "real"
+   }
+  },
+  {
+   "seq": 219,
+   "ts": "2026-12-28T19:40:08.632Z",
+   "source": 8,
+   "entry": "delivery-gate",
+   "origin": "production",
+   "outcome": "fail",
+   "duration_ms": null,
+   "case": {
+    "kind": "merge",
+    "scenario": "merge_fail",
+    "checkOnly": true,
+    "flags": [
+     "--check-only",
+     "--repo",
+     "--issue"
+    ],
+    "scale": "real"
+   }
+  },
+  {
+   "seq": 220,
+   "ts": "2026-12-28T19:40:19.749Z",
+   "source": 7,
+   "entry": "delivery-gate",
+   "origin": "production",
+   "outcome": "fail",
+   "duration_ms": null,
+   "case": {
+    "kind": "merge",
+    "scenario": "merge_fail",
+    "checkOnly": true,
+    "flags": [
+     "--check-only",
+     "--repo",
+     "--issue"
+    ],
+    "scale": "real"
+   }
+  },
+  {
+   "seq": 221,
+   "ts": "2026-12-28T19:43:12.025Z",
+   "source": 5,
+   "entry": "delivery-gate",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "merge",
+    "scenario": "merge_ok",
+    "checkOnly": true,
+    "flags": [
+     "--check-only",
+     "--candidate-sha",
+     "--coordinator",
+     "--issue",
+     "--waive"
+    ],
+    "scale": "real"
+   }
+  },
+  {
+   "seq": 222,
+   "ts": "2026-12-28T19:45:15.774Z",
+   "source": 7,
+   "entry": "delivery-gate",
+   "origin": "production",
+   "outcome": "fail",
+   "duration_ms": null,
+   "case": {
+    "kind": "prepare",
+    "scenario": "prepare_fail",
+    "checkOnly": false,
+    "flags": [],
+    "scale": "real"
+   }
+  },
+  {
+   "seq": 223,
+   "ts": "2026-12-28T19:45:19.943Z",
+   "source": 7,
+   "entry": "delivery-gate",
+   "origin": "production",
+   "outcome": "fail",
+   "duration_ms": null,
+   "case": {
+    "kind": "prepare",
+    "scenario": "prepare_fail",
+    "checkOnly": false,
+    "flags": [
+     "--candidate-sha",
+     "--coordinator",
+     "--issue"
+    ],
+    "scale": "real"
+   }
+  },
+  {
+   "seq": 224,
+   "ts": "2026-12-28T19:46:53.215Z",
+   "source": 7,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": ".rope/issues/issue-503298293c/doc-c04a8ba762.md",
+    "failKind": null
+   }
+  },
+  {
+   "seq": 225,
+   "ts": "2026-12-28T19:47:09.647Z",
+   "source": 5,
+   "entry": "delivery-gate",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "merge",
+    "scenario": "merge_ok",
+    "checkOnly": false,
+    "flags": [
+     "--approval",
+     "--candidate-sha",
+     "--coordinator",
+     "--issue",
+     "--waive"
+    ],
+    "scale": "real"
+   }
+  },
+  {
+   "seq": 226,
+   "ts": "2026-12-28T19:49:38.928Z",
+   "source": 5,
+   "entry": "dispatch-diagnostics",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "run",
+    "issue": null,
+    "issueSlug": "issue-0038a3c2b5",
+    "scale": "role"
+   }
+  },
+  {
+   "seq": 227,
+   "ts": "2026-12-28T19:49:38.928Z",
+   "source": 5,
+   "entry": "inventory",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "run",
+    "flags": [
+     "--repo",
+     "--issue",
+     "--candidate-sha",
+     "--json"
+    ],
+    "issue": null,
+    "issueSlug": "issue-0038a3c2b5",
+    "scale": "role"
+   }
+  },
+  {
+   "seq": 228,
+   "ts": "2026-12-28T19:51:06.561Z",
+   "source": 35,
+   "entry": "prepare-brief-super",
+   "origin": "temp-fixture",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": null,
+    "failKind": null
+   }
+  },
+  {
+   "seq": 229,
+   "ts": "2026-12-28T19:54:11.667Z",
+   "source": 35,
+   "entry": "prepare-brief-super",
+   "origin": "temp-fixture",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": null,
+    "failKind": null
+   }
+  },
+  {
+   "seq": 230,
+   "ts": "2026-12-28T20:08:05.482Z",
+   "source": 5,
+   "entry": "prepare-brief-super",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": null,
+    "failKind": null
+   }
+  },
+  {
+   "seq": 231,
+   "ts": "2026-12-28T20:20:17.043Z",
+   "source": 34,
+   "entry": "check_docs",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "default",
+    "scale": "super"
+   }
+  },
+  {
+   "seq": 232,
+   "ts": "2026-12-28T20:20:47.919Z",
+   "source": 34,
+   "entry": "check_docs",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "default",
+    "scale": "super"
+   }
+  },
+  {
+   "seq": 233,
+   "ts": "2026-12-28T20:21:55.570Z",
+   "source": 5,
+   "entry": "prepare-brief-super",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "verifier",
+    "issue": null,
+    "failKind": null
+   }
+  },
+  {
+   "seq": 234,
+   "ts": "2026-12-28T20:22:21.007Z",
+   "source": 35,
+   "entry": "prepare-brief-super",
+   "origin": "temp-fixture",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "verifier",
+    "issue": null,
+    "failKind": null,
+    "base": "a2146a7"
+   }
+  },
+  {
+   "seq": 235,
+   "ts": "2026-12-28T20:23:55.432Z",
+   "source": 7,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": ".rope/issues/issue-503298293c/doc-c04a8ba762.md",
+    "failKind": null
+   }
+  },
+  {
+   "seq": 236,
+   "ts": "2026-12-28T20:24:55.215Z",
+   "source": 7,
+   "entry": "check_docs",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "default",
+    "scale": "super"
+   }
+  },
+  {
+   "seq": 237,
+   "ts": "2026-12-28T20:25:10.198Z",
+   "source": 8,
+   "entry": "check_docs",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "default",
+    "scale": "super"
+   }
+  },
+  {
+   "seq": 238,
+   "ts": "2026-12-28T20:26:54.392Z",
+   "source": 5,
+   "entry": "check_docs",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "home_dot",
+    "scale": "super"
+   }
+  },
+  {
+   "seq": 239,
+   "ts": "2026-12-28T20:27:24.710Z",
+   "source": 5,
+   "entry": "check_docs",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "home_dot",
+    "scale": "super"
+   }
+  },
+  {
+   "seq": 240,
+   "ts": "2026-12-28T20:28:15.909Z",
+   "source": 24,
+   "entry": "check_docs",
+   "origin": "production",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "default",
+    "scale": "super"
+   }
+  },
+  {
+   "seq": 241,
+   "ts": "2026-12-28T20:28:15.909Z",
+   "source": 24,
+   "entry": "check_docs",
+   "origin": "production",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "home_dot",
+    "scale": "super"
+   }
+  },
+  {
+   "seq": 242,
+   "ts": "2026-12-28T20:28:38.319Z",
+   "source": 24,
+   "entry": "check_docs",
+   "origin": "retry",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "default",
+    "scale": "super"
+   }
+  },
+  {
+   "seq": 243,
+   "ts": "2026-12-28T20:28:38.319Z",
+   "source": 24,
+   "entry": "check_docs",
+   "origin": "retry",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "home_dot",
+    "scale": "super"
+   }
+  },
+  {
+   "seq": 244,
+   "ts": "2026-12-28T20:30:22.105Z",
+   "source": 37,
+   "entry": "check_docs",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "home_dot",
+    "scale": "super"
+   }
+  },
+  {
+   "seq": 245,
+   "ts": "2026-12-28T20:32:44.018Z",
+   "source": 7,
+   "entry": "check_docs",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "default",
+    "scale": "super"
+   }
+  },
+  {
+   "seq": 246,
+   "ts": "2026-12-28T20:51:00.987Z",
+   "source": 35,
+   "entry": "prepare-brief-super",
+   "origin": "temp-fixture",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "verifier",
+    "issue": null,
+    "failKind": null,
+    "base": "a2146a7"
+   }
+  },
+  {
+   "seq": 247,
+   "ts": "2026-12-28T20:56:33.016Z",
+   "source": 35,
+   "entry": "delivery-gate",
+   "origin": "production",
+   "outcome": "fail",
+   "duration_ms": null,
+   "case": {
+    "kind": "invalid",
+    "scenario": "args_fail",
+    "checkOnly": false,
+    "flags": [],
+    "scale": "real"
+   }
+  },
+  {
+   "seq": 248,
+   "ts": "2026-12-28T20:59:33.969Z",
+   "source": 35,
+   "entry": "delivery-gate",
+   "origin": "production",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "dry-run",
+    "scenario": "dry_unknown",
+    "checkOnly": false,
+    "flags": [
+     "--repo",
+     "--issue"
+    ],
+    "scale": "real"
+   }
+  },
+  {
+   "seq": 249,
+   "ts": "2026-12-28T20:59:33.969Z",
+   "source": 35,
+   "entry": "delivery-gate",
+   "origin": "production",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "dry-run",
+    "scenario": "dry_unknown",
+    "checkOnly": false,
+    "flags": [
+     "--repo",
+     "--issue"
+    ],
+    "scale": "real"
+   }
+  },
+  {
+   "seq": 250,
+   "ts": "2026-12-28T20:59:43.453Z",
+   "source": 35,
+   "entry": "delivery-gate",
+   "origin": "production",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "invalid",
+    "scenario": "args_fail",
+    "checkOnly": false,
+    "flags": [],
+    "scale": "real"
+   }
+  },
+  {
+   "seq": 251,
+   "ts": "2026-12-28T20:59:43.453Z",
+   "source": 35,
+   "entry": "delivery-gate",
+   "origin": "production",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "dry-run",
+    "scenario": "dry_unknown",
+    "checkOnly": false,
+    "flags": [],
+    "scale": "real"
+   }
+  },
+  {
+   "seq": 252,
+   "ts": "2026-12-28T21:04:20.148Z",
+   "source": 35,
+   "entry": "check_docs",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "home_dot",
+    "scale": "super"
+   }
+  },
+  {
+   "seq": 253,
+   "ts": "2026-12-28T21:08:04.780Z",
+   "source": 35,
+   "entry": "prepare-brief-super",
+   "origin": "temp-fixture",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "verifier",
+    "issue": null,
+    "failKind": null
+   }
+  },
+  {
+   "seq": 254,
+   "ts": "2026-12-28T21:10:46.200Z",
+   "source": 35,
+   "entry": "check_docs",
+   "origin": "production",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "home_dot",
+    "scale": "super"
+   }
+  },
+  {
+   "seq": 255,
+   "ts": "2026-12-28T21:11:06.288Z",
+   "source": 35,
+   "entry": "prepare-brief-super",
+   "origin": "temp-fixture",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "verifier",
+    "issue": null,
+    "failKind": null
+   }
+  },
+  {
+   "seq": 256,
+   "ts": "2026-12-28T21:15:02.443Z",
+   "source": 35,
+   "entry": "check_docs",
+   "origin": "retry",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "home_dot",
+    "scale": "super"
+   }
+  },
+  {
+   "seq": 257,
+   "ts": "2026-12-28T21:15:39.056Z",
+   "source": 35,
+   "entry": "prepare-brief-super",
+   "origin": "temp-fixture",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "verifier",
+    "issue": null,
+    "failKind": null
+   }
+  },
+  {
+   "seq": 258,
+   "ts": "2026-12-29T03:33:10.746Z",
+   "source": 9,
+   "entry": "dispatch-diagnostics",
+   "origin": "production",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "run",
+    "issue": null,
+    "issueSlug": "issue-99fc673a37",
+    "scale": "super"
+   }
+  },
+  {
+   "seq": 259,
+   "ts": "2026-12-29T03:35:39.462Z",
+   "source": 9,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "orchestrator",
+    "issue": ".rope/issues/issue-99fc673a37/doc-385b137056.md",
+    "failKind": null
+   }
+  },
+  {
+   "seq": 260,
+   "ts": "2026-12-29T03:41:15.515Z",
+   "source": 29,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": null,
+    "failKind": null
+   }
+  },
+  {
+   "seq": 261,
+   "ts": "2026-12-29T03:41:15.515Z",
+   "source": 29,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": null,
+    "failKind": null
+   }
+  },
+  {
+   "seq": 262,
+   "ts": "2026-12-29T03:45:21.086Z",
+   "source": 32,
+   "entry": "rope_inventory_batch",
+   "origin": "temp-fixture",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "run",
+    "items": 4
+   }
+  },
+  {
+   "seq": 263,
+   "ts": "2026-12-29T03:48:26.299Z",
+   "source": 30,
+   "entry": "check_docs",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "home_dot",
+    "scale": "super"
+   }
+  },
+  {
+   "seq": 264,
+   "ts": "2026-12-29T03:49:33.038Z",
+   "source": 29,
+   "entry": "check_docs",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "home_dot",
+    "scale": "super"
+   }
+  },
+  {
+   "seq": 265,
+   "ts": "2026-12-29T03:49:38.644Z",
+   "source": 29,
+   "entry": "check_docs",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "home_dot",
+    "scale": "super"
+   }
+  },
+  {
+   "seq": 266,
+   "ts": "2026-12-29T03:50:51.485Z",
+   "source": 9,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "verifier",
+    "issue": ".rope/issues/issue-99fc673a37/doc-385b137056.md",
+    "failKind": null
+   }
+  },
+  {
+   "seq": 267,
+   "ts": "2026-12-29T03:56:30.104Z",
+   "source": 29,
+   "entry": "prepare-brief-super",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": null,
+    "failKind": null
+   }
+  },
+  {
+   "seq": 268,
+   "ts": "2026-12-29T04:02:14.805Z",
+   "source": 31,
+   "entry": "check_docs",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "home_dot",
+    "scale": "super"
+   }
+  },
+  {
+   "seq": 269,
+   "ts": "2026-12-29T04:03:23.299Z",
+   "source": 31,
+   "entry": "check_docs",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "home_dot",
+    "scale": "super"
+   }
+  },
+  {
+   "seq": 270,
+   "ts": "2026-12-29T04:04:27.618Z",
+   "source": 29,
+   "entry": "check_docs",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "home_dot",
+    "scale": "super"
+   }
+  },
+  {
+   "seq": 271,
+   "ts": "2026-12-29T04:05:19.522Z",
+   "source": 9,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "verifier",
+    "issue": ".rope/issues/issue-99fc673a37/doc-385b137056.md",
+    "failKind": null
+   }
+  },
+  {
+   "seq": 272,
+   "ts": "2026-12-29T04:10:19.334Z",
+   "source": 29,
+   "entry": "prepare-brief-super",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": null,
+    "failKind": null
+   }
+  },
+  {
+   "seq": 273,
+   "ts": "2026-12-29T04:23:03.743Z",
+   "source": 29,
+   "entry": "check_docs",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "home_dot",
+    "scale": "super"
+   }
+  },
+  {
+   "seq": 274,
+   "ts": "2026-12-29T04:24:19.426Z",
+   "source": 9,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "verifier",
+    "issue": ".rope/issues/issue-99fc673a37/doc-385b137056.md",
+    "failKind": null
+   }
+  },
+  {
+   "seq": 275,
+   "ts": "2026-12-29T04:30:07.135Z",
+   "source": 9,
+   "entry": "delivery-gate",
+   "origin": "production",
+   "outcome": "fail",
+   "duration_ms": null,
+   "case": {
+    "kind": "invalid",
+    "scenario": "args_fail",
+    "checkOnly": false,
+    "flags": [],
+    "scale": "real"
+   }
+  },
+  {
+   "seq": 276,
+   "ts": "2026-12-29T04:30:12.800Z",
+   "source": 9,
+   "entry": "delivery-gate",
+   "origin": "production",
+   "outcome": "fail",
+   "duration_ms": null,
+   "case": {
+    "kind": "merge",
+    "scenario": "merge_fail",
+    "checkOnly": true,
+    "flags": [
+     "--check-only",
+     "--candidate-sha",
+     "--repo",
+     "--issue"
+    ],
+    "scale": "real"
+   }
+  },
+  {
+   "seq": 277,
+   "ts": "2026-12-29T04:30:54.986Z",
+   "source": 29,
+   "entry": "delivery-gate",
+   "origin": "production",
+   "outcome": "fail",
+   "duration_ms": null,
+   "case": {
+    "kind": "invalid",
+    "scenario": "args_fail",
+    "checkOnly": false,
+    "flags": [],
+    "scale": "real"
+   }
+  },
+  {
+   "seq": 278,
+   "ts": "2026-12-29T04:34:27.596Z",
+   "source": 29,
+   "entry": "delivery-gate",
+   "origin": "production",
+   "outcome": "fail",
+   "duration_ms": null,
+   "case": {
+    "kind": "merge",
+    "scenario": "merge_fail",
+    "checkOnly": true,
+    "flags": [
+     "--check-only",
+     "--repo",
+     "--issue"
+    ],
+    "scale": "real"
+   }
+  },
+  {
+   "seq": 279,
+   "ts": "2026-12-29T04:36:25.572Z",
+   "source": 29,
+   "entry": "delivery-gate",
+   "origin": "temp-fixture",
+   "outcome": "fail",
+   "duration_ms": null,
+   "case": {
+    "kind": "merge",
+    "scenario": "merge_fail",
+    "checkOnly": true,
+    "flags": [
+     "--check-only",
+     "--candidate-sha",
+     "--repo",
+     "--issue"
+    ],
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 280,
+   "ts": "2026-12-29T04:37:20.588Z",
+   "source": 29,
+   "entry": "prepare-brief-super",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": null,
+    "failKind": null
+   }
+  },
+  {
+   "seq": 281,
+   "ts": "2026-12-29T04:38:04.607Z",
+   "source": 28,
+   "entry": "check_docs",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "home_dot",
+    "scale": "super"
+   }
+  },
+  {
+   "seq": 282,
+   "ts": "2026-12-29T04:38:18.052Z",
+   "source": 29,
+   "entry": "check_docs",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "home_dot",
+    "scale": "super"
+   }
+  },
+  {
+   "seq": 283,
+   "ts": "2026-12-29T04:38:26.078Z",
+   "source": 29,
+   "entry": "delivery-gate",
+   "origin": "production",
+   "outcome": "fail",
+   "duration_ms": null,
+   "case": {
+    "kind": "merge",
+    "scenario": "merge_fail",
+    "checkOnly": true,
+    "flags": [
+     "--check-only",
+     "--candidate-sha",
+     "--repo",
+     "--issue"
+    ],
+    "scale": "real"
+   }
+  },
+  {
+   "seq": 284,
+   "ts": "2026-12-29T04:38:42.405Z",
+   "source": 29,
+   "entry": "delivery-gate",
+   "origin": "retry",
+   "outcome": "fail",
+   "duration_ms": null,
+   "case": {
+    "kind": "merge",
+    "scenario": "merge_fail",
+    "checkOnly": true,
+    "flags": [
+     "--check-only",
+     "--candidate-sha",
+     "--repo",
+     "--issue"
+    ],
+    "scale": "real"
+   }
+  },
+  {
+   "seq": 285,
+   "ts": "2026-12-29T04:39:43.485Z",
+   "source": 9,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "verifier",
+    "issue": ".rope/issues/issue-99fc673a37/doc-385b137056.md",
+    "failKind": null
+   }
+  },
+  {
+   "seq": 286,
+   "ts": "2026-12-29T04:44:17.573Z",
+   "source": 9,
+   "entry": "delivery-gate",
+   "origin": "temp-fixture",
+   "outcome": "fail",
+   "duration_ms": null,
+   "case": {
+    "kind": "prepare",
+    "scenario": "prepare_fail",
+    "checkOnly": false,
+    "flags": [
+     "--candidate-sha",
+     "--evidence",
+     "--coordinator",
+     "--issue"
+    ],
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 287,
+   "ts": "2026-12-29T04:45:32.021Z",
+   "source": 9,
+   "entry": "delivery-gate",
+   "origin": "production",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "merge",
+    "scenario": "merge_unknown",
+    "checkOnly": true,
+    "flags": [
+     "--check-only",
+     "--candidate-sha",
+     "--repo",
+     "--issue"
+    ],
+    "scale": "real"
+   }
+  },
+  {
+   "seq": 288,
+   "ts": "2026-12-29T04:45:32.021Z",
+   "source": 9,
+   "entry": "delivery-gate",
+   "origin": "retry",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "prepare",
+    "scenario": "prepare_unknown",
+    "checkOnly": false,
+    "flags": [
+     "--candidate-sha",
+     "--evidence",
+     "--coordinator",
+     "--issue"
+    ],
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 289,
+   "ts": "2026-12-29T05:11:16.424Z",
+   "source": 9,
+   "entry": "delivery-gate",
+   "origin": "production",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "merge",
+    "scenario": "merge_unknown",
+    "checkOnly": true,
+    "flags": [
+     "--check-only",
+     "--candidate-sha",
+     "--repo",
+     "--issue"
+    ],
+    "scale": "real"
+   }
+  },
+  {
+   "seq": 290,
+   "ts": "2026-12-29T05:11:16.424Z",
+   "source": 9,
+   "entry": "delivery-gate",
+   "origin": "retry",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "merge",
+    "scenario": "merge_unknown",
+    "checkOnly": true,
+    "flags": [
+     "--check-only",
+     "--candidate-sha",
+     "--repo",
+     "--issue"
+    ],
+    "scale": "real"
+   }
+  },
+  {
+   "seq": 291,
+   "ts": "2026-12-29T05:11:16.424Z",
+   "source": 9,
+   "entry": "delivery-gate",
+   "origin": "temp-fixture",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "prepare",
+    "scenario": "prepare_unknown",
+    "checkOnly": false,
+    "flags": [
+     "--candidate-sha",
+     "--evidence",
+     "--coordinator",
+     "--issue"
+    ],
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 292,
+   "ts": "2026-12-29T05:12:11.075Z",
+   "source": 9,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "orchestrator",
+    "issue": null,
+    "failKind": null
+   }
+  },
+  {
+   "seq": 293,
+   "ts": "2026-12-29T05:12:11.075Z",
+   "source": 9,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "orchestrator",
+    "issue": null,
+    "failKind": null
+   }
+  },
+  {
+   "seq": 294,
+   "ts": "2026-12-29T05:14:09.396Z",
+   "source": 9,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "orchestrator",
+    "issue": null,
+    "failKind": null
+   }
+  },
+  {
+   "seq": 295,
+   "ts": "2026-12-29T05:22:25.204Z",
+   "source": 10,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": null,
+    "failKind": null
+   }
+  },
+  {
+   "seq": 296,
+   "ts": "2026-12-29T05:27:52.319Z",
+   "source": 25,
+   "entry": "check_docs",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "home_dot",
+    "scale": "super"
+   }
+  },
+  {
+   "seq": 297,
+   "ts": "2026-12-29T05:28:26.514Z",
+   "source": 25,
+   "entry": "prepare-brief-super",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "verifier",
+    "issue": null,
+    "failKind": null
+   }
+  },
+  {
+   "seq": 298,
+   "ts": "2026-12-29T05:39:53.995Z",
+   "source": 10,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": null,
+    "failKind": null
+   }
+  },
+  {
+   "seq": 299,
+   "ts": "2026-12-29T05:40:41.753Z",
+   "source": 26,
+   "entry": "check_docs",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "home_dot",
+    "scale": "super"
+   }
+  },
+  {
+   "seq": 300,
+   "ts": "2026-12-29T05:41:11.906Z",
+   "source": 10,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": null,
+    "failKind": null
+   }
+  },
+  {
+   "seq": 301,
+   "ts": "2026-12-29T05:41:22.892Z",
+   "source": 26,
+   "entry": "check_docs",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "home_dot",
+    "scale": "super"
+   }
+  },
+  {
+   "seq": 302,
+   "ts": "2026-12-29T05:41:23.783Z",
+   "source": 27,
+   "entry": "check_docs",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "home_dot",
+    "scale": "super"
+   }
+  },
+  {
+   "seq": 303,
+   "ts": "2026-12-29T05:41:45.082Z",
+   "source": 9,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "verifier",
+    "issue": null,
+    "failKind": null
+   }
+  },
+  {
+   "seq": 304,
+   "ts": "2026-12-29T05:42:03.073Z",
+   "source": 27,
+   "entry": "check_docs",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "home_dot",
+    "scale": "super"
+   }
+  },
+  {
+   "seq": 305,
+   "ts": "2026-12-29T05:42:13.468Z",
+   "source": 25,
+   "entry": "check_docs",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "home_dot",
+    "scale": "super"
+   }
+  },
+  {
+   "seq": 306,
+   "ts": "2026-12-29T05:42:36.683Z",
+   "source": 23,
+   "entry": "check_docs",
+   "origin": "production",
+   "outcome": "fail",
+   "duration_ms": null,
+   "case": {
+    "kind": "default",
+    "scale": "super"
+   }
+  },
+  {
+   "seq": 307,
+   "ts": "2026-12-29T05:43:00.470Z",
+   "source": 23,
+   "entry": "check_docs",
+   "origin": "retry",
+   "outcome": "fail",
+   "duration_ms": null,
+   "case": {
+    "kind": "default",
+    "scale": "super"
+   }
+  },
+  {
+   "seq": 308,
+   "ts": "2026-12-29T05:43:10.606Z",
+   "source": 25,
+   "entry": "check_docs",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "home_dot",
+    "scale": "super"
+   }
+  },
+  {
+   "seq": 309,
+   "ts": "2026-12-29T05:43:44.243Z",
+   "source": 10,
+   "entry": "check_docs",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "default",
+    "scale": "super"
+   }
+  },
+  {
+   "seq": 310,
+   "ts": "2026-12-29T05:43:46.273Z",
+   "source": 9,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "verifier",
+    "issue": null,
+    "failKind": null
+   }
+  },
+  {
+   "seq": 311,
+   "ts": "2026-12-29T05:53:09.992Z",
+   "source": 9,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "verifier",
+    "issue": null,
+    "failKind": null
+   }
+  },
+  {
+   "seq": 312,
+   "ts": "2026-12-29T05:54:48.122Z",
+   "source": 10,
+   "entry": "check_docs",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "default",
+    "scale": "super"
+   }
+  },
+  {
+   "seq": 313,
+   "ts": "2026-12-29T05:55:54.824Z",
+   "source": 9,
+   "entry": "prepare-brief-super",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": null,
+    "failKind": null
+   }
+  },
+  {
+   "seq": 314,
+   "ts": "2026-12-29T06:01:20.692Z",
+   "source": 10,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": null,
+    "failKind": null
+   }
+  },
+  {
+   "seq": 315,
+   "ts": "2026-12-29T06:03:12.094Z",
+   "source": 10,
+   "entry": "check_docs",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "default",
+    "scale": "super"
+   }
+  },
+  {
+   "seq": 316,
+   "ts": "2026-12-29T06:15:27.879Z",
+   "source": 9,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "verifier",
+    "issue": null,
+    "failKind": null
+   }
+  },
+  {
+   "seq": 317,
+   "ts": "2026-12-29T06:19:12.532Z",
+   "source": 9,
+   "entry": "delivery-gate",
+   "origin": "production",
+   "outcome": "fail",
+   "duration_ms": null,
+   "case": {
+    "kind": "invalid",
+    "scenario": "args_fail",
+    "checkOnly": false,
+    "flags": [],
+    "scale": "real"
+   }
+  },
+  {
+   "seq": 318,
+   "ts": "2026-12-29T06:19:36.203Z",
+   "source": 9,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "verifier",
+    "issue": null,
+    "failKind": null
+   }
+  },
+  {
+   "seq": 319,
+   "ts": "2026-12-29T06:19:36.203Z",
+   "source": 9,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "merge_evidence",
+    "role": "verifier",
+    "issue": null,
+    "failKind": null
+   }
+  },
+  {
+   "seq": 320,
+   "ts": "2026-12-29T06:20:27.740Z",
+   "source": 10,
+   "entry": "prepare-brief-super",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": null,
+    "failKind": null
+   }
+  },
+  {
+   "seq": 321,
+   "ts": "2026-12-29T06:24:07.345Z",
+   "source": 9,
+   "entry": "check_docs",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "default",
+    "scale": "super"
+   }
+  },
+  {
+   "seq": 322,
+   "ts": "2026-12-29T06:24:48.040Z",
+   "source": 10,
+   "entry": "prepare-brief-super",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "verifier",
+    "issue": null,
+    "failKind": null,
+    "base": "aac6c93"
+   }
+  },
+  {
+   "seq": 323,
+   "ts": "2026-12-29T06:25:28.101Z",
+   "source": 10,
+   "entry": "prepare-brief-super",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "verifier",
+    "issue": null,
+    "failKind": null,
+    "base": "aac6c93"
+   }
+  },
+  {
+   "seq": 324,
+   "ts": "2026-12-29T06:28:22.457Z",
+   "source": 9,
+   "entry": "delivery-gate",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "prepare",
+    "scenario": "prepare_ok",
+    "checkOnly": false,
+    "flags": [
+     "--candidate-sha",
+     "--evidence",
+     "--coordinator",
+     "--issue"
+    ],
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 325,
+   "ts": "2026-12-29T06:28:28.669Z",
+   "source": 9,
+   "entry": "delivery-gate",
+   "origin": "production",
+   "outcome": "uncertain",
+   "duration_ms": null,
+   "case": {
+    "kind": "merge",
+    "scenario": "merge_unknown",
+    "checkOnly": true,
+    "flags": [
+     "--check-only",
+     "--candidate-sha",
+     "--repo",
+     "--issue"
+    ],
+    "scale": "real"
+   }
+  },
+  {
+   "seq": 326,
+   "ts": "2026-12-29T06:28:59.651Z",
+   "source": 10,
+   "entry": "delivery-gate",
+   "origin": "production",
+   "outcome": "fail",
+   "duration_ms": null,
+   "case": {
+    "kind": "dry-run",
+    "scenario": "dry_fail",
+    "checkOnly": false,
+    "flags": [
+     "--repo"
+    ],
+    "scale": "real"
+   }
+  },
+  {
+   "seq": 327,
+   "ts": "2026-12-29T06:29:42.757Z",
+   "source": 10,
+   "entry": "prepare-brief-super",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": null,
+    "failKind": null,
+    "base": "aac6c93"
+   }
+  },
+  {
+   "seq": 328,
+   "ts": "2026-12-29T06:33:37.053Z",
+   "source": 38,
+   "entry": "delivery-gate",
+   "origin": "production",
+   "outcome": "fail",
+   "duration_ms": null,
+   "case": {
+    "kind": "dry-run",
+    "scenario": "dry_fail",
+    "checkOnly": false,
+    "flags": [
+     "--repo"
+    ],
+    "scale": "real"
+   }
+  },
+  {
+   "seq": 329,
+   "ts": "2026-12-29T06:34:19.674Z",
+   "source": 10,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "verifier",
+    "issue": null,
+    "failKind": null,
+    "base": "aac6c93"
+   }
+  },
+  {
+   "seq": 330,
+   "ts": "2026-12-29T06:45:22.367Z",
+   "source": 9,
+   "entry": "delivery-gate",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "dry-run",
+    "scenario": "dry_ok",
+    "checkOnly": false,
+    "flags": [
+     "--repo",
+     "--issue"
+    ],
+    "scale": "real"
+   }
+  },
+  {
+   "seq": 331,
+   "ts": "2026-12-29T06:45:33.560Z",
+   "source": 9,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "verifier",
+    "issue": null,
+    "failKind": null
+   }
+  },
+  {
+   "seq": 332,
+   "ts": "2026-12-29T06:47:11.128Z",
+   "source": 9,
+   "entry": "bin/rope.js",
+   "origin": "temp-fixture",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "add"
+   }
+  },
+  {
+   "seq": 333,
+   "ts": "2026-12-29T06:47:11.128Z",
+   "source": 9,
+   "entry": "bin/rope.js",
+   "origin": "temp-fixture",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "add"
+   }
+  },
+  {
+   "seq": 334,
+   "ts": "2026-12-29T06:47:22.689Z",
+   "source": 9,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": null,
+    "failKind": null
+   }
+  },
+  {
+   "seq": 335,
+   "ts": "2026-12-29T06:51:17.722Z",
+   "source": 9,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "orchestrator",
+    "issue": null,
+    "failKind": null
+   }
+  },
+  {
+   "seq": 336,
+   "ts": "2026-12-29T06:55:30.116Z",
+   "source": 48,
+   "entry": "prepare-brief-super",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": null,
+    "failKind": null
+   }
+  },
+  {
+   "seq": 337,
+   "ts": "2026-12-29T07:27:38.283Z",
+   "source": 0,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "fail",
+   "duration_ms": null,
+   "case": {
+    "kind": "usage",
+    "role": null,
+    "issue": null,
+    "failKind": "usage"
+   }
+  },
+  {
+   "seq": 338,
+   "ts": "2026-12-29T07:29:32.727Z",
+   "source": 0,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": null,
+    "failKind": null
+   }
+  },
+  {
+   "seq": 339,
+   "ts": "2026-12-29T07:30:07.596Z",
+   "source": 10,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "fail",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "orchestrator",
+    "issue": null,
+    "failKind": "missing_issue"
+   }
+  },
+  {
+   "seq": 340,
+   "ts": "2026-12-29T07:30:13.539Z",
+   "source": 10,
+   "entry": "prepare-brief-super",
+   "origin": "retry",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "orchestrator",
+    "issue": ".rope/issues/issue-abd14591af/doc-44a245d628.md",
+    "failKind": null
+   }
+  },
+  {
+   "seq": 341,
+   "ts": "2026-12-29T07:35:53.257Z",
+   "source": 0,
+   "entry": "delivery-gate",
+   "origin": "production",
+   "outcome": "fail",
+   "duration_ms": null,
+   "case": {
+    "kind": "invalid",
+    "scenario": "args_fail",
+    "checkOnly": false,
+    "flags": [],
+    "scale": "real"
+   }
+  },
+  {
+   "seq": 342,
+   "ts": "2026-12-29T07:42:47.989Z",
+   "source": 48,
+   "entry": "prepare-brief-super",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": null,
+    "failKind": null
+   }
+  },
+  {
+   "seq": 343,
+   "ts": "2026-12-29T08:11:17.338Z",
+   "source": 45,
+   "entry": "e2-approval",
+   "origin": "dev-validation",
+   "outcome": "fail",
+   "duration_ms": null,
+   "case": {
+    "kind": "run"
+   }
+  },
+  {
+   "seq": 344,
+   "ts": "2026-12-29T08:11:17.338Z",
+   "source": 45,
+   "entry": "e3-recovery",
+   "origin": "dev-validation",
+   "outcome": "fail",
+   "duration_ms": null,
+   "case": {
+    "kind": "run"
+   }
+  },
+  {
+   "seq": 345,
+   "ts": "2026-12-29T08:11:38.513Z",
+   "source": 45,
+   "entry": "e2-approval",
+   "origin": "retry",
+   "outcome": "fail",
+   "duration_ms": null,
+   "case": {
+    "kind": "run"
+   }
+  },
+  {
+   "seq": 346,
+   "ts": "2026-12-29T08:11:38.513Z",
+   "source": 45,
+   "entry": "e3-recovery",
+   "origin": "retry",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "run"
+   }
+  },
+  {
+   "seq": 347,
+   "ts": "2026-12-29T08:11:55.809Z",
+   "source": 45,
+   "entry": "e2-approval",
+   "origin": "retry",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "run"
+   }
+  },
+  {
+   "seq": 348,
+   "ts": "2026-12-29T08:14:48.065Z",
+   "source": 45,
+   "entry": "e2-approval",
+   "origin": "dev-validation",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "run"
+   }
+  },
+  {
+   "seq": 349,
+   "ts": "2026-12-29T08:14:48.065Z",
+   "source": 45,
+   "entry": "e3-recovery",
+   "origin": "dev-validation",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "run"
+   }
+  },
+  {
+   "seq": 350,
+   "ts": "2026-12-29T08:18:08.137Z",
+   "source": 48,
+   "entry": "e2-approval",
+   "origin": "dev-validation",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "run"
+   }
+  },
+  {
+   "seq": 351,
+   "ts": "2026-12-29T08:18:08.137Z",
+   "source": 48,
+   "entry": "e3-recovery",
+   "origin": "dev-validation",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "run"
+   }
+  },
+  {
+   "seq": 352,
+   "ts": "2026-12-29T08:20:23.747Z",
+   "source": 48,
+   "entry": "prepare-brief-super",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": null,
+    "failKind": null
+   }
+  },
+  {
+   "seq": 353,
+   "ts": "2026-12-29T08:37:36.205Z",
+   "source": 22,
+   "entry": "detect-harness",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "run",
+    "flags": [
+     "--repo"
+    ],
+    "scale": "other"
+   }
+  },
+  {
+   "seq": 354,
+   "ts": "2026-12-29T08:37:43.007Z",
+   "source": 22,
+   "entry": "detect-harness",
+   "origin": "production",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "run",
+    "flags": [
+     "--repo"
+    ],
+    "scale": "other"
+   }
+  },
+  {
+   "seq": 355,
+   "ts": "2026-12-29T08:48:13.328Z",
+   "source": 22,
+   "entry": "install-roles",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "run",
+    "scale": "real"
+   }
+  },
+  {
+   "seq": 356,
+   "ts": "2026-12-29T08:53:12.653Z",
+   "source": 46,
+   "entry": "e4-child",
+   "origin": "dev-validation",
+   "outcome": "fail",
+   "duration_ms": null,
+   "case": {
+    "kind": "run"
+   }
+  },
+  {
+   "seq": 357,
+   "ts": "2026-12-29T08:53:26.521Z",
+   "source": 46,
+   "entry": "e4-child",
+   "origin": "retry",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "run"
+   }
+  },
+  {
+   "seq": 358,
+   "ts": "2026-12-29T08:53:46.248Z",
+   "source": 46,
+   "entry": "e4-child",
+   "origin": "retry",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "run"
+   }
+  },
+  {
+   "seq": 359,
+   "ts": "2026-12-29T08:54:17.041Z",
+   "source": 46,
+   "entry": "e4-child",
+   "origin": "retry",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "run"
+   }
+  },
+  {
+   "seq": 360,
+   "ts": "2026-12-29T08:54:48.964Z",
+   "source": 46,
+   "entry": "e4-child",
+   "origin": "retry",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "run"
+   }
+  },
+  {
+   "seq": 361,
+   "ts": "2026-12-29T08:55:01.890Z",
+   "source": 46,
+   "entry": "e4-child",
+   "origin": "retry",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "run"
+   }
+  },
+  {
+   "seq": 362,
+   "ts": "2026-12-29T08:59:37.389Z",
+   "source": 46,
+   "entry": "e4-child",
+   "origin": "dev-validation",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "run"
+   }
+  },
+  {
+   "seq": 363,
+   "ts": "2026-12-29T09:04:21.242Z",
+   "source": 46,
+   "entry": "e4-child",
+   "origin": "dev-validation",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "run"
+   }
+  },
+  {
+   "seq": 364,
+   "ts": "2026-12-29T09:07:33.481Z",
+   "source": 48,
+   "entry": "e4-child",
+   "origin": "dev-validation",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "run"
+   }
+  },
+  {
+   "seq": 365,
+   "ts": "2026-12-29T09:08:02.832Z",
+   "source": 48,
+   "entry": "e4-child",
+   "origin": "dev-validation",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "run"
+   }
+  },
+  {
+   "seq": 366,
+   "ts": "2026-12-29T09:09:07.059Z",
+   "source": 48,
+   "entry": "prepare-brief-super",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": null,
+    "failKind": null
+   }
+  },
+  {
+   "seq": 367,
+   "ts": "2026-12-29T09:57:09.489Z",
+   "source": 10,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "orchestrator",
+    "issue": ".rope/issues/issue-abd14591af/doc-44a245d628.md",
+    "failKind": null
+   }
+  },
+  {
+   "seq": 368,
+   "ts": "2026-12-29T09:57:21.427Z",
+   "source": 9,
+   "entry": "check_docs",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "other",
+    "scale": "super"
+   }
+  },
+  {
+   "seq": 369,
+   "ts": "2026-12-29T09:57:47.773Z",
+   "source": 9,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "verifier",
+    "issue": null,
+    "failKind": null
+   }
+  },
+  {
+   "seq": 370,
+   "ts": "2026-12-29T10:04:28.159Z",
+   "source": 39,
+   "entry": "prepare-brief-super",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": null,
+    "failKind": null
+   }
+  },
+  {
+   "seq": 371,
+   "ts": "2026-12-29T10:11:51.124Z",
+   "source": 48,
+   "entry": "prepare-brief-super",
+   "origin": "temp-fixture",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": null,
+    "failKind": null
+   }
+  },
+  {
+   "seq": 372,
+   "ts": "2026-12-29T10:11:51.124Z",
+   "source": 48,
+   "entry": "prepare-brief-super",
+   "origin": "temp-fixture",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": null,
+    "failKind": null
+   }
+  },
+  {
+   "seq": 373,
+   "ts": "2026-12-29T10:28:24.138Z",
+   "source": 44,
+   "entry": "e2-approval",
+   "origin": "dev-validation",
+   "outcome": "fail",
+   "duration_ms": null,
+   "case": {
+    "kind": "run"
+   }
+  },
+  {
+   "seq": 374,
+   "ts": "2026-12-29T10:29:02.613Z",
+   "source": 44,
+   "entry": "e2-approval",
+   "origin": "retry",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "run"
+   }
+  },
+  {
+   "seq": 375,
+   "ts": "2026-12-29T10:29:02.613Z",
+   "source": 44,
+   "entry": "e3-recovery",
+   "origin": "dev-validation",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "run"
+   }
+  },
+  {
+   "seq": 376,
+   "ts": "2026-12-29T10:29:02.613Z",
+   "source": 44,
+   "entry": "e4-child",
+   "origin": "dev-validation",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "run"
+   }
+  },
+  {
+   "seq": 377,
+   "ts": "2026-12-29T10:40:06.265Z",
+   "source": 44,
+   "entry": "e2-approval",
+   "origin": "dev-validation",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "run"
+   }
+  },
+  {
+   "seq": 378,
+   "ts": "2026-12-29T10:40:06.265Z",
+   "source": 44,
+   "entry": "e3-recovery",
+   "origin": "dev-validation",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "run"
+   }
+  },
+  {
+   "seq": 379,
+   "ts": "2026-12-29T10:40:06.265Z",
+   "source": 44,
+   "entry": "e4-child",
+   "origin": "dev-validation",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "run"
+   }
+  },
+  {
+   "seq": 380,
+   "ts": "2026-12-29T10:42:11.672Z",
+   "source": 44,
+   "entry": "e2-approval",
+   "origin": "retry",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "run"
+   }
+  },
+  {
+   "seq": 381,
+   "ts": "2026-12-29T10:50:04.359Z",
+   "source": 48,
+   "entry": "e2-approval",
+   "origin": "dev-validation",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "run"
+   }
+  },
+  {
+   "seq": 382,
+   "ts": "2026-12-29T10:50:04.359Z",
+   "source": 48,
+   "entry": "e3-recovery",
+   "origin": "dev-validation",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "run"
+   }
+  },
+  {
+   "seq": 383,
+   "ts": "2026-12-29T10:50:04.359Z",
+   "source": 48,
+   "entry": "e4-child",
+   "origin": "dev-validation",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "run"
+   }
+  },
+  {
+   "seq": 384,
+   "ts": "2026-12-29T10:50:42.723Z",
+   "source": 48,
+   "entry": "e2-approval",
+   "origin": "dev-validation",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "run"
+   }
+  },
+  {
+   "seq": 385,
+   "ts": "2026-12-29T10:50:42.723Z",
+   "source": 48,
+   "entry": "e4-child",
+   "origin": "retry",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "run"
+   }
+  },
+  {
+   "seq": 386,
+   "ts": "2026-12-29T10:53:44.420Z",
+   "source": 39,
+   "entry": "prepare-brief-super",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": null,
+    "failKind": null,
+    "base": "731c7a66ca816463c6253563c8c5164439d64620"
+   }
+  },
+  {
+   "seq": 387,
+   "ts": "2026-12-29T10:53:54.547Z",
+   "source": 9,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "verifier",
+    "issue": null,
+    "failKind": null
+   }
+  },
+  {
+   "seq": 388,
+   "ts": "2026-12-29T11:11:46.049Z",
+   "source": 9,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "merge_evidence",
+    "role": "verifier",
+    "issue": null,
+    "failKind": null
+   }
+  },
+  {
+   "seq": 389,
+   "ts": "2026-12-29T11:19:34.402Z",
+   "source": 9,
+   "entry": "delivery-gate",
+   "origin": "production",
+   "outcome": "fail",
+   "duration_ms": null,
+   "case": {
+    "kind": "prepare",
+    "scenario": "prepare_fail",
+    "checkOnly": false,
+    "flags": [],
+    "scale": "real"
+   }
+  },
+  {
+   "seq": 390,
+   "ts": "2026-12-29T11:20:18.900Z",
+   "source": 9,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "verifier",
+    "issue": null,
+    "failKind": null
+   }
+  },
+  {
+   "seq": 391,
+   "ts": "2026-12-29T11:32:09.896Z",
+   "source": 39,
+   "entry": "prepare-brief-super",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": null,
+    "failKind": null
+   }
+  },
+  {
+   "seq": 392,
+   "ts": "2026-12-29T11:36:54.885Z",
+   "source": 9,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "verifier",
+    "issue": null,
+    "failKind": null
+   }
+  },
+  {
+   "seq": 393,
+   "ts": "2026-12-29T11:37:21.273Z",
+   "source": 9,
+   "entry": "prepare-brief-super",
+   "origin": "retry",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "verifier",
+    "issue": null,
+    "failKind": null
+   }
+  },
+  {
+   "seq": 394,
+   "ts": "2026-12-29T11:47:55.899Z",
+   "source": 9,
+   "entry": "delivery-gate",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "prepare",
+    "scenario": "prepare_ok",
+    "checkOnly": false,
+    "flags": [
+     "--candidate-sha",
+     "--evidence",
+     "--repo",
+     "--issue",
+     "--config",
+     "--evidence-root"
+    ],
+    "scale": "real"
+   }
+  },
+  {
+   "seq": 395,
+   "ts": "2026-12-29T11:48:02.332Z",
+   "source": 9,
+   "entry": "delivery-gate",
+   "origin": "production",
+   "outcome": "fail",
+   "duration_ms": null,
+   "case": {
+    "kind": "merge",
+    "scenario": "merge_fail",
+    "checkOnly": true,
+    "flags": [
+     "--check-only",
+     "--candidate-sha",
+     "--evidence",
+     "--repo",
+     "--issue",
+     "--config",
+     "--evidence-root",
+     "--waive"
+    ],
+    "scale": "real"
+   }
+  },
+  {
+   "seq": 396,
+   "ts": "2026-12-29T11:48:13.632Z",
+   "source": 9,
+   "entry": "delivery-gate",
+   "origin": "retry",
+   "outcome": "uncertain",
+   "duration_ms": null,
+   "case": {
+    "kind": "merge",
+    "scenario": "merge_unknown",
+    "checkOnly": true,
+    "flags": [
+     "--check-only",
+     "--candidate-sha",
+     "--evidence",
+     "--repo",
+     "--issue",
+     "--config",
+     "--evidence-root"
+    ],
+    "scale": "real"
+   }
+  },
+  {
+   "seq": 397,
+   "ts": "2026-12-29T11:49:19.944Z",
+   "source": 9,
+   "entry": "delivery-gate",
+   "origin": "retry",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "merge",
+    "scenario": "merge_unknown",
+    "checkOnly": true,
+    "flags": [
+     "--check-only",
+     "--candidate-sha",
+     "--evidence",
+     "--repo",
+     "--issue",
+     "--config",
+     "--evidence-root"
+    ],
+    "scale": "real"
+   }
+  },
+  {
+   "seq": 398,
+   "ts": "2026-12-29T11:49:37.848Z",
+   "source": 9,
+   "entry": "delivery-gate",
+   "origin": "retry",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "merge",
+    "scenario": "merge_unknown",
+    "checkOnly": true,
+    "flags": [
+     "--check-only",
+     "--candidate-sha",
+     "--evidence",
+     "--repo",
+     "--issue",
+     "--config",
+     "--evidence-root"
+    ],
+    "scale": "real"
+   }
+  },
+  {
+   "seq": 399,
+   "ts": "2026-12-29T11:50:26.331Z",
+   "source": 39,
+   "entry": "prepare-brief-super",
+   "origin": "temp-fixture",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": null,
+    "failKind": null
+   }
+  },
+  {
+   "seq": 400,
+   "ts": "2026-12-29T11:52:51.225Z",
+   "source": 9,
+   "entry": "delivery-gate",
+   "origin": "retry",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "merge",
+    "scenario": "merge_unknown",
+    "checkOnly": false,
+    "flags": [
+     "--candidate-sha",
+     "--evidence",
+     "--repo",
+     "--issue",
+     "--config",
+     "--evidence-root"
+    ],
+    "scale": "real"
+   }
+  },
+  {
+   "seq": 401,
+   "ts": "2026-12-29T11:53:01.440Z",
+   "source": 9,
+   "entry": "delivery-gate",
+   "origin": "retry",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "merge",
+    "scenario": "merge_unknown",
+    "checkOnly": false,
+    "flags": [
+     "--approval",
+     "--candidate-sha",
+     "--evidence",
+     "--repo",
+     "--issue",
+     "--config",
+     "--evidence-root"
+    ],
+    "scale": "real"
+   }
+  },
+  {
+   "seq": 402,
+   "ts": "2026-12-29T12:03:45.153Z",
+   "source": 9,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": null,
+    "failKind": null
+   }
+  },
+  {
+   "seq": 403,
+   "ts": "2026-12-29T12:11:22.609Z",
+   "source": 33,
+   "entry": "prepare-brief-super",
+   "origin": "temp-fixture",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "merge_evidence",
+    "role": "verifier",
+    "issue": ".rope/issues/issue-2a97516c35/doc-8399716ac2.md",
+    "failKind": null
+   }
+  },
+  {
+   "seq": 404,
+   "ts": "2026-12-29T12:11:22.609Z",
+   "source": 33,
+   "entry": "prepare-brief-super",
+   "origin": "temp-fixture",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "external",
+    "role": "verifier",
+    "issue": ".rope/issues/issue-2a97516c35/doc-8399716ac2.md",
+    "failKind": null
+   }
+  },
+  {
+   "seq": 405,
+   "ts": "2026-12-29T12:14:02.973Z",
+   "source": 9,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "unknown",
+   "duration_ms": null,
+   "case": {
+    "kind": "merge_evidence",
+    "role": "verifier",
+    "issue": null,
+    "failKind": null
+   }
+  },
+  {
+   "seq": 406,
+   "ts": "2026-12-29T12:14:36.529Z",
+   "source": 9,
+   "entry": "prepare-brief-super",
+   "origin": "retry",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "merge_evidence",
+    "role": "verifier",
+    "issue": null,
+    "failKind": null
+   }
+  },
+  {
+   "seq": 407,
+   "ts": "2026-12-29T12:18:36.987Z",
+   "source": 9,
+   "entry": "delivery-gate",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "dry-run",
+    "scenario": "dry_ok",
+    "checkOnly": false,
+    "flags": [
+     "--repo"
+    ],
+    "scale": "real"
+   }
+  },
+  {
+   "seq": 408,
+   "ts": "2026-12-29T12:19:07.178Z",
+   "source": 9,
+   "entry": "delivery-gate",
+   "origin": "temp-fixture",
+   "outcome": "fail",
+   "duration_ms": null,
+   "case": {
+    "kind": "prepare",
+    "scenario": "prepare_fail",
+    "checkOnly": false,
+    "flags": [
+     "--candidate-sha",
+     "--evidence",
+     "--repo",
+     "--issue",
+     "--config",
+     "--evidence-root"
+    ],
+    "scale": "fixture"
+   }
+  },
+  {
+   "seq": 409,
+   "ts": "2026-12-29T12:19:28.892Z",
+   "source": 9,
+   "entry": "check_docs",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "default",
+    "scale": "super"
+   }
+  },
+  {
+   "seq": 410,
+   "ts": "2026-12-29T12:20:33.071Z",
+   "source": 9,
+   "entry": "prepare-brief-super",
+   "origin": "production",
+   "outcome": "pass",
+   "duration_ms": null,
+   "case": {
+    "kind": "plain",
+    "role": "executor",
+    "issue": null,
+    "failKind": null
+   }
+  }
+ ]
+}

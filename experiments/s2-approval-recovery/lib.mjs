@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { spawn, spawnSync } from "node:child_process";
+import { spawnAsync } from "../lib/concurrency.mjs";
 import {
   chmodSync,
   existsSync,
@@ -13,11 +13,12 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
-export const GATE = new URL("../../skills/rope-go/scripts/delivery-gate.mjs", import.meta.url).pathname;
+export const GATE = fileURLToPath(new URL("../../skills/rope-go/scripts/delivery-gate.mjs", import.meta.url));
 export const SLUG = "s2-approval-recovery";
 export const CONSENT = {
-  approvedBy: "user:svan",
+  approvedBy: "user:test-user",
   quote: "I approve this delivery action.",
   approvedAt: "2026-12-28T05:07:37Z",
 };
@@ -41,10 +42,9 @@ export function existsFile(path) {
   }
 }
 
-export function git(cwd, args, options = {}) {
-  const result = spawnSync("git", args, {
+export async function git(cwd, args, options = {}) {
+  const result = await spawnAsync("git", args, {
     cwd,
-    encoding: "utf8",
     env: {
       ...process.env,
       GIT_AUTHOR_NAME: "S2 Experiment",
@@ -56,7 +56,9 @@ export function git(cwd, args, options = {}) {
       ...(options.env ?? {}),
     },
   });
-  if (!options.allowFail && result.status !== 0) throw new Error(result.stderr || result.stdout);
+  if (!options.allowFail && result.status !== 0) {
+    throw new Error(result.stderr || result.stdout || result.error?.message || "");
+  }
   return {
     status: result.status,
     stdout: (result.stdout ?? "").trim(),
@@ -64,17 +66,16 @@ export function git(cwd, args, options = {}) {
   };
 }
 
-export function gitOut(cwd, args) {
-  return git(cwd, args).stdout;
+export async function gitOut(cwd, args) {
+  return (await git(cwd, args)).stdout;
 }
 
 function blobSha(text) {
   return createHash("sha1").update(`blob ${Buffer.byteLength(text)}\0${text}`).digest("hex");
 }
 
-export function gate(args, env = {}) {
-  const result = spawnSync(process.execPath, [GATE, ...args], {
-    encoding: "utf8",
+export async function gate(args, env = {}) {
+  const result = await spawnAsync(process.execPath, [GATE, ...args], {
     env: { ...process.env, ...env },
   });
   return {
@@ -86,36 +87,28 @@ export function gate(args, env = {}) {
   };
 }
 
-export function gateAsync(args, env = {}) {
-  return new Promise((resolve) => {
-    const child = spawn(process.execPath, [GATE, ...args], {
-      env: { ...process.env, ...env },
-    });
-    let stdout = "";
-    let stderr = "";
-    child.stdout.on("data", (chunk) => {
-      stdout += chunk;
-    });
-    child.stderr.on("data", (chunk) => {
-      stderr += chunk;
-    });
-    child.on("close", (status, signal) => resolve({ status, signal, stdout, stderr, output: `${stdout}${stderr}` }));
-  });
-}
-
 export function recoveryPayload(output) {
   const match = output.match(/^RECOVERY RECEIPT: (.+)$/m);
   if (!match) throw new Error(`missing RECOVERY RECEIPT line:\n${output}`);
   return match[1];
 }
 
-export function makeFixture({ removeDocPaths = false, addRemote = false, remoteSleepMs = 0, publishCommand = null } = {}) {
+export async function makeFixture({ removeDocPaths = false, addRemote = false, remoteSleepMs = 0, publishCommand = null } = {}) {
   const root = mkdtempSync(join(tmpdir(), "s2-experiment-"));
+  try {
+    return await buildFixture(root, { removeDocPaths, addRemote, remoteSleepMs, publishCommand });
+  } catch (error) {
+    rmSync(root, { recursive: true, force: true });
+    throw error;
+  }
+}
+
+async function buildFixture(root, { removeDocPaths, addRemote, remoteSleepMs, publishCommand }) {
   const coordinator = join(root, "coord");
   const candidate = join(root, "candidate");
   const issueDir = join(coordinator, ".rope", "issues", SLUG);
   mkdirSync(coordinator, { recursive: true });
-  git(coordinator, ["init", "-b", "main"]);
+  await git(coordinator, ["init", "-b", "main"]);
   const config = {
     check: 'node -e "process.exit(0)"',
     checkScripts: ["scripts/check.mjs"],
@@ -166,9 +159,9 @@ export function makeFixture({ removeDocPaths = false, addRemote = false, remoteS
     ].join("\n"),
   );
   write(join(coordinator, "src", "impl.js"), "export const value = 1;\n");
-  git(coordinator, ["add", "."]);
-  git(coordinator, ["commit", "-m", "base"]);
-  const baseSha = gitOut(coordinator, ["rev-parse", "HEAD"]).toLowerCase();
+  await git(coordinator, ["add", "."]);
+  await git(coordinator, ["commit", "-m", "base"]);
+  const baseSha = (await gitOut(coordinator, ["rev-parse", "HEAD"])).toLowerCase();
   write(
     join(issueDir, "manifest.json"),
     JSON.stringify({
@@ -217,18 +210,18 @@ export function makeFixture({ removeDocPaths = false, addRemote = false, remoteS
       "",
     ].join("\n"),
   );
-  git(coordinator, ["worktree", "add", "-b", "feature", candidate, "main"]);
+  await git(coordinator, ["worktree", "add", "-b", "feature", candidate, "main"]);
   write(join(candidate, "src", "impl.js"), "export const value = 2;\n");
-  git(candidate, ["add", "src/impl.js"]);
-  git(candidate, ["commit", "-m", "candidate change"]);
-  const candidateSha = gitOut(candidate, ["rev-parse", "HEAD"]).toLowerCase();
+  await git(candidate, ["add", "src/impl.js"]);
+  await git(candidate, ["commit", "-m", "candidate change"]);
+  const candidateSha = (await gitOut(candidate, ["rev-parse", "HEAD"])).toLowerCase();
 
   let remote = null;
   let remoteCounter = null;
   if (addRemote) {
     remote = join(root, "origin.git");
-    git(root, ["init", "--bare", "-b", "main", remote]);
-    git(coordinator, ["remote", "add", "origin", remote]);
+    await git(root, ["init", "--bare", "-b", "main", remote]);
+    await git(coordinator, ["remote", "add", "origin", remote]);
     remoteCounter = join(root, "remote-pre-receive-count.txt");
     write(
       join(remote, "hooks", "pre-receive"),
@@ -271,11 +264,11 @@ export function writeApproval(fixture, name, fields) {
   return path;
 }
 
-export function commitOn(cwd, rel, content, message = "update") {
+export async function commitOn(cwd, rel, content, message = "update") {
   write(join(cwd, rel), content);
-  git(cwd, ["add", rel]);
-  git(cwd, ["commit", "-m", message]);
-  return gitOut(cwd, ["rev-parse", "HEAD"]).toLowerCase();
+  await git(cwd, ["add", rel]);
+  await git(cwd, ["commit", "-m", message]);
+  return (await gitOut(cwd, ["rev-parse", "HEAD"])).toLowerCase();
 }
 
 export function writeVerdictAndDispatch(fixture, sha) {

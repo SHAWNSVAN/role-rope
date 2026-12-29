@@ -15,12 +15,13 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
-const GATE = new URL("../skills/rope-go/scripts/delivery-gate.mjs", import.meta.url).pathname;
+const GATE = fileURLToPath(new URL("../skills/rope-go/scripts/delivery-gate.mjs", import.meta.url));
 const SLUG = "s2-demo";
 const VERIFIER_HANDLE = "ver-1";
 const CONSENT = {
-  approvedBy: "user:svan",
+  approvedBy: "user:test-user",
   quote: "I approve this delivery action.",
   approvedAt: "2026-12-28T05:07:37Z",
 };
@@ -990,7 +991,7 @@ test("E3 concurrent push and publish execute external side effect once; publish 
       const badEvidence = join(fixture.root, "bad-release.json");
       write(badEvidence, JSON.stringify({
         action: "publish", sha: head, targetBranch: "main", version: "9.9.9", tag: "v1.2.3",
-        verifiedBy: "user:svan", verifiedAt: new Date().toISOString(),
+        verifiedBy: "user:test-user", verifiedAt: new Date().toISOString(),
         reason: "platform audit showed no publish", evidence: "publish log absent",
       }));
       const conflict = runGate([
@@ -1006,7 +1007,7 @@ test("E3 concurrent push and publish execute external side effect once; publish 
       const releaseEvidence = join(fixture.root, "release.json");
       const evidence = {
         action: "publish", sha: head, targetBranch: "main", version: "1.2.3", tag: "v1.2.3",
-        verifiedBy: "user:svan",
+        verifiedBy: "user:test-user",
         verifiedAt: new Date().toISOString(),
         reason: "fake publisher exited before recording release",
         evidence: "publisher audit log has no release record",
@@ -1117,7 +1118,7 @@ test("E3 merge receipt failure keeps accurate old ref intent, rejects false rele
     const releaseEvidence = join(fixture.root, "merge-release.json");
     write(releaseEvidence, JSON.stringify({
       action: "merge", sha: fixture.candidateSha, targetBranch: "main", previousSha: fixture.baseSha,
-      verifiedBy: "user:svan", verifiedAt: new Date().toISOString(),
+      verifiedBy: "user:test-user", verifiedAt: new Date().toISOString(),
       reason: "claim merge did not happen", evidence: "manual note",
     }));
     const falseRelease = runGate([
@@ -1201,7 +1202,7 @@ test("E3 process interruption after publish side effect leaves immutable pending
     write(payloadPath, JSON.stringify({
       action: "publish", sha: head, targetBranch: "main", version: "1.2.3", tag: "v1.2.3",
       completedAt: new Date(Date.parse(intent.createdAt) + 1000).toISOString(),
-      verifiedBy: "user:svan", evidence: "publisher audit log shows one completed release",
+      verifiedBy: "user:test-user", evidence: "publisher audit log shows one completed release",
     }));
     const recorded = runGate([
       "record-receipt", "--coordinator", fixture.coordinator, "--issue", SLUG,

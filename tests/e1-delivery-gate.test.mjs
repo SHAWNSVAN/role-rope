@@ -5,8 +5,9 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
-const GATE = new URL("../skills/rope-go/scripts/delivery-gate.mjs", import.meta.url).pathname;
+const GATE = fileURLToPath(new URL("../skills/rope-go/scripts/delivery-gate.mjs", import.meta.url));
 const SLUG = "e1-demo";
 const VERIFIER_HANDLE = "structworker_a4b22fb6-023a-4faf-bef0-b4b770d1dd49";
 const DISPATCH_ID = "ctx_3473ff410cfd";

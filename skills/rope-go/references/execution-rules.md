@@ -198,8 +198,17 @@ interface. Use the release brief's external flags (`--tool`, `--repo`,
 directly; full executable entries and recovery steps are in the role-kit
 config reference.
 
-**Summary-only consumption:** before approval, use `merge --check-only` once
-for branch checks; then run one delivery command for the approved action. Read
+**Summary-only consumption:** use `merge --check-only` once before approval only
+when a pre-approval branch-check preview is needed (waiting for user
+authorization, user explicitly requests check-only, or no valid approval
+exists); then run one delivery command for the approved action. When user
+approval (including early authorization) and prepared verifier evidence are
+already in hand, run the approved delivery command directly once: `merge`
+evaluates the same gates and persists intent or moves refs only after all pass.
+Do not run `merge --check-only` as a prerequisite to an already-approved
+action; it repeats the full gate evaluation without adding gate coverage (a G5
+PASS may still be reused from `check-cache.json` when its fingerprint matches,
+but approvals and acceptance are never cached). Read
 only the gate's printed PASS/FAIL check names, HINT repair guidance, and exit
 status. Do not read the
 gate source, recompute manifest/approval hashes, or duplicate dirty-tree/diff

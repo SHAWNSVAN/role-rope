@@ -1,0 +1,16 @@
+{
+  "issue": "x-34d2e9ea--------------",
+  "candidateSha": "x-5595144e------------------------------",
+  "manifestSha256": "x-8b780875------------------------------------------------------",
+  "handles": {
+    "executor": "x-bd6b88da------",
+    "verifier": "x-aba1a5f5------",
+    "orchestrator": null
+  },
+  "model": "x-eee86df7-----------",
+  "seats": {
+    "executor": "x-8325f3a4--------------",
+    "verifier": "x-81f399fe-----------"
+  },
+  "segment": "x-7b30b3d6---------------"
+}

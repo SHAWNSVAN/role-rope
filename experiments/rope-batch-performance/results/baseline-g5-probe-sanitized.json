@@ -1,0 +1,296 @@
+{
+  "schema": 1,
+  "ropeCommit": "6a6fbddf782d9ed247f1e165d8630a7f8aab9602",
+  "superCommit": "5ca06476f00c5d10c3062bcceb2a8906117fdf66",
+  "pinnedSuper": "5ca06476f00c5d10c3062bcceb2a8906117fdf66",
+  "system": {
+    "platform": "darwin",
+    "arch": "arm64",
+    "node": "v26.15.1",
+    "loadAvg": [
+      9.10107421875,
+      11.1669921875,
+      9.87158203125
+    ]
+  },
+  "trials": {
+    "ignoredBrief": {
+      "fixtureFileCount": 693,
+      "runs": [
+        {
+          "ms": 8601.012,
+          "status": 0,
+          "g5": "PASS G5: check command exited 0 (cache miss: ignored files present: AGENTS.override.md)",
+          "cacheHit": false,
+          "cachePresent": false,
+          "outputHead": "PASS G1: verdict verdict-412c53d2e254a4fd222b34f0c7f15b91e140f3dc.md has VERDICT: PASS | PASS G2: manifest sha256 matches dispatch (f8e25ac1be46b7c20433a1abc2cc362931586a87f47d4d0dd3a0ed9e2bdd682e) | PASS G3: 1 criteria blobs match"
+        },
+        {
+          "ms": 9320.552,
+          "status": 0,
+          "g5": "PASS G5: check command exited 0 (cache miss: ignored files present: AGENTS.override.md)",
+          "cacheHit": false,
+          "cachePresent": false,
+          "outputHead": "PASS G1: verdict verdict-412c53d2e254a4fd222b34f0c7f15b91e140f3dc.md has VERDICT: PASS | PASS G2: manifest sha256 matches dispatch (f8e25ac1be46b7c20433a1abc2cc362931586a87f47d4d0dd3a0ed9e2bdd682e) | PASS G3: 1 criteria blobs match"
+        },
+        {
+          "ms": 9169.01,
+          "status": 0,
+          "g5": "PASS G5: check command exited 0 (cache miss: ignored files present: AGENTS.override.md)",
+          "cacheHit": false,
+          "cachePresent": false,
+          "outputHead": "PASS G1: verdict verdict-412c53d2e254a4fd222b34f0c7f15b91e140f3dc.md has VERDICT: PASS | PASS G2: manifest sha256 matches dispatch (f8e25ac1be46b7c20433a1abc2cc362931586a87f47d4d0dd3a0ed9e2bdd682e) | PASS G3: 1 criteria blobs match"
+        }
+      ],
+      "componentsMs": {
+        "gitStatus": [
+          16.558,
+          15.423,
+          14.062
+        ],
+        "gitIgnored": [
+          11.834,
+          11.86,
+          11.66
+        ],
+        "projectCheck": [
+          8190.209,
+          8426.92,
+          13061.353
+        ],
+        "nodeStartup": [
+          92.152,
+          116.402,
+          96.155
+        ]
+      },
+      "ignoreListedByGit": "AGENTS.override.md"
+    },
+    "cleanCandidate": {
+      "runs": [
+        {
+          "ms": 16118.744,
+          "status": 0,
+          "g5": "PASS G5: check command exited 0 (cache miss: no cached project check PASS)",
+          "cacheHit": false,
+          "cachePresent": true,
+          "outputHead": "PASS G1: verdict verdict-412c53d2e254a4fd222b34f0c7f15b91e140f3dc.md has VERDICT: PASS | PASS G2: manifest sha256 matches dispatch (f8e25ac1be46b7c20433a1abc2cc362931586a87f47d4d0dd3a0ed9e2bdd682e) | PASS G3: 1 criteria blobs match"
+        },
+        {
+          "ms": 305.251,
+          "status": 0,
+          "g5": "PASS G5: project check PASS reused for 412c53d2e254a4fd222b34f0c7f15b91e140f3dc; command/config/scripts/execution directory/worktree/env/toolchain unchanged",
+          "cacheHit": true,
+          "cachePresent": true,
+          "outputHead": "PASS G1: verdict verdict-412c53d2e254a4fd222b34f0c7f15b91e140f3dc.md has VERDICT: PASS | PASS G2: manifest sha256 matches dispatch (f8e25ac1be46b7c20433a1abc2cc362931586a87f47d4d0dd3a0ed9e2bdd682e) | PASS G3: 1 criteria blobs match"
+        },
+        {
+          "ms": 296.783,
+          "status": 0,
+          "g5": "PASS G5: project check PASS reused for 412c53d2e254a4fd222b34f0c7f15b91e140f3dc; command/config/scripts/execution directory/worktree/env/toolchain unchanged",
+          "cacheHit": true,
+          "cachePresent": true,
+          "outputHead": "PASS G1: verdict verdict-412c53d2e254a4fd222b34f0c7f15b91e140f3dc.md has VERDICT: PASS | PASS G2: manifest sha256 matches dispatch (f8e25ac1be46b7c20433a1abc2cc362931586a87f47d4d0dd3a0ed9e2bdd682e) | PASS G3: 1 criteria blobs match"
+        }
+      ]
+    },
+    "detachedWorktree": {
+      "runs": [
+        {
+          "ms": 9156.336,
+          "status": 0,
+          "g5": "PASS G5: check command exited 0 (cache miss: no cached project check PASS)",
+          "cacheHit": false,
+          "cachePresent": true,
+          "outputHead": "PASS G1: verdict verdict-412c53d2e254a4fd222b34f0c7f15b91e140f3dc.md has VERDICT: PASS | PASS G2: manifest sha256 matches dispatch (f8e25ac1be46b7c20433a1abc2cc362931586a87f47d4d0dd3a0ed9e2bdd682e) | PASS G3: 1 criteria blobs match"
+        },
+        {
+          "ms": 435.547,
+          "status": 0,
+          "g5": "PASS G5: project check PASS reused for 412c53d2e254a4fd222b34f0c7f15b91e140f3dc; command/config/scripts/execution directory/worktree/env/toolchain unchanged",
+          "cacheHit": true,
+          "cachePresent": true,
+          "outputHead": "PASS G1: verdict verdict-412c53d2e254a4fd222b34f0c7f15b91e140f3dc.md has VERDICT: PASS | PASS G2: manifest sha256 matches dispatch (f8e25ac1be46b7c20433a1abc2cc362931586a87f47d4d0dd3a0ed9e2bdd682e) | PASS G3: 1 criteria blobs match"
+        },
+        {
+          "ms": 421.03,
+          "status": 0,
+          "g5": "PASS G5: project check PASS reused for 412c53d2e254a4fd222b34f0c7f15b91e140f3dc; command/config/scripts/execution directory/worktree/env/toolchain unchanged",
+          "cacheHit": true,
+          "cachePresent": true,
+          "outputHead": "PASS G1: verdict verdict-412c53d2e254a4fd222b34f0c7f15b91e140f3dc.md has VERDICT: PASS | PASS G2: manifest sha256 matches dispatch (f8e25ac1be46b7c20433a1abc2cc362931586a87f47d4d0dd3a0ed9e2bdd682e) | PASS G3: 1 criteria blobs match"
+        }
+      ],
+      "worktreeAdd": [
+        {
+          "addMs": 77.892,
+          "removeMs": 46.616
+        },
+        {
+          "addMs": 79.386,
+          "removeMs": 49.886
+        },
+        {
+          "addMs": 79.905,
+          "removeMs": 50.263
+        }
+      ]
+    }
+  },
+  "decomposition": {
+    "note": "Component timings are standalone subprocess measurements on the same fixture; total gate includes Node startup and all gate checks."
+  },
+  "safety": {
+    "briefMutation": [
+      {
+        "name": "baseline-cold",
+        "ms": 8783.653,
+        "status": 0,
+        "g5": "PASS G5: check command exited 0 (cache miss: no cached project check PASS)",
+        "cacheHit": false,
+        "cachePresent": true,
+        "outputHead": "PASS G1: verdict verdict-412c53d2e254a4fd222b34f0c7f15b91e140f3dc.md has VERDICT: PASS | PASS G2: manifest sha256 matches dispatch (f8e25ac1be46b7c20433a1abc2cc362931586a87f47d4d0dd3a0ed9e2bdd682e) | PASS G3: 1 criteria blobs match"
+      },
+      {
+        "name": "baseline-warm-hit",
+        "ms": 392.107,
+        "status": 0,
+        "g5": "PASS G5: project check PASS reused for 412c53d2e254a4fd222b34f0c7f15b91e140f3dc; command/config/scripts/execution directory/worktree/env/toolchain unchanged",
+        "cacheHit": true,
+        "cachePresent": true,
+        "outputHead": "PASS G1: verdict verdict-412c53d2e254a4fd222b34f0c7f15b91e140f3dc.md has VERDICT: PASS | PASS G2: manifest sha256 matches dispatch (f8e25ac1be46b7c20433a1abc2cc362931586a87f47d4d0dd3a0ed9e2bdd682e) | PASS G3: 1 criteria blobs match"
+      },
+      {
+        "name": "brief-content-changed",
+        "ms": 8794.895,
+        "status": 0,
+        "g5": "PASS G5: check command exited 0 (cache miss: worktree state changed)",
+        "cacheHit": false,
+        "cachePresent": true,
+        "outputHead": "PASS G1: verdict verdict-412c53d2e254a4fd222b34f0c7f15b91e140f3dc.md has VERDICT: PASS | PASS G2: manifest sha256 matches dispatch (f8e25ac1be46b7c20433a1abc2cc362931586a87f47d4d0dd3a0ed9e2bdd682e) | PASS G3: 1 criteria blobs match"
+      },
+      {
+        "name": "brief-file-to-symlink-same-content",
+        "ms": 313.415,
+        "status": 0,
+        "g5": "PASS G5: project check PASS reused for 412c53d2e254a4fd222b34f0c7f15b91e140f3dc; command/config/scripts/execution directory/worktree/env/toolchain unchanged",
+        "cacheHit": true,
+        "cachePresent": true,
+        "outputHead": "PASS G1: verdict verdict-412c53d2e254a4fd222b34f0c7f15b91e140f3dc.md has VERDICT: PASS | PASS G2: manifest sha256 matches dispatch (f8e25ac1be46b7c20433a1abc2cc362931586a87f47d4d0dd3a0ed9e2bdd682e) | PASS G3: 1 criteria blobs match",
+        "briefTypeAfter": "symlink"
+      },
+      {
+        "name": "brief-symlink-target-content-changed",
+        "ms": 8722.948,
+        "status": 0,
+        "g5": "PASS G5: check command exited 0 (cache miss: worktree state changed)",
+        "cacheHit": false,
+        "cachePresent": true,
+        "outputHead": "PASS G1: verdict verdict-412c53d2e254a4fd222b34f0c7f15b91e140f3dc.md has VERDICT: PASS | PASS G2: manifest sha256 matches dispatch (f8e25ac1be46b7c20433a1abc2cc362931586a87f47d4d0dd3a0ed9e2bdd682e) | PASS G3: 1 criteria blobs match"
+      },
+      {
+        "name": "brief-removed",
+        "ms": 10134.656,
+        "status": 0,
+        "g5": "PASS G5: check command exited 0 (cache miss: worktree state changed)",
+        "cacheHit": false,
+        "cachePresent": true,
+        "outputHead": "PASS G1: verdict verdict-412c53d2e254a4fd222b34f0c7f15b91e140f3dc.md has VERDICT: PASS | PASS G2: manifest sha256 matches dispatch (f8e25ac1be46b7c20433a1abc2cc362931586a87f47d4d0dd3a0ed9e2bdd682e) | PASS G3: 1 criteria blobs match"
+      },
+      {
+        "name": "brief-replaced-by-directory",
+        "ms": 365.868,
+        "status": 0,
+        "g5": "PASS G5: project check PASS reused for 412c53d2e254a4fd222b34f0c7f15b91e140f3dc; command/config/scripts/execution directory/worktree/env/toolchain unchanged",
+        "cacheHit": true,
+        "cachePresent": true,
+        "outputHead": "PASS G1: verdict verdict-412c53d2e254a4fd222b34f0c7f15b91e140f3dc.md has VERDICT: PASS | PASS G2: manifest sha256 matches dispatch (f8e25ac1be46b7c20433a1abc2cc362931586a87f47d4d0dd3a0ed9e2bdd682e) | PASS G3: 1 criteria blobs match"
+      },
+      {
+        "name": "other-ignored-file-added",
+        "ms": 8656.123,
+        "status": 0,
+        "g5": "PASS G5: check command exited 0 (cache miss: ignored files present: other-ignored.tmp)",
+        "cacheHit": false,
+        "cachePresent": false,
+        "outputHead": "PASS G1: verdict verdict-412c53d2e254a4fd222b34f0c7f15b91e140f3dc.md has VERDICT: PASS | PASS G2: manifest sha256 matches dispatch (f8e25ac1be46b7c20433a1abc2cc362931586a87f47d4d0dd3a0ed9e2bdd682e) | PASS G3: 1 criteria blobs match"
+      },
+      {
+        "name": "other-ignored-file-second-run",
+        "ms": 9752.151,
+        "status": 0,
+        "g5": "PASS G5: check command exited 0 (cache miss: ignored files present: other-ignored.tmp)",
+        "cacheHit": false,
+        "cachePresent": false,
+        "outputHead": "PASS G1: verdict verdict-412c53d2e254a4fd222b34f0c7f15b91e140f3dc.md has VERDICT: PASS | PASS G2: manifest sha256 matches dispatch (f8e25ac1be46b7c20433a1abc2cc362931586a87f47d4d0dd3a0ed9e2bdd682e) | PASS G3: 1 criteria blobs match"
+      },
+      {
+        "name": "other-ignored-file-removed",
+        "ms": 9481.657,
+        "status": 0,
+        "g5": "PASS G5: check command exited 0 (cache miss: no cached project check PASS)",
+        "cacheHit": false,
+        "cachePresent": true,
+        "outputHead": "PASS G1: verdict verdict-412c53d2e254a4fd222b34f0c7f15b91e140f3dc.md has VERDICT: PASS | PASS G2: manifest sha256 matches dispatch (f8e25ac1be46b7c20433a1abc2cc362931586a87f47d4d0dd3a0ed9e2bdd682e) | PASS G3: 1 criteria blobs match"
+      },
+      {
+        "name": "brief-ignored-normal-state",
+        "ms": 8541.744,
+        "status": 0,
+        "g5": "PASS G5: check command exited 0 (cache miss: ignored files present: AGENTS.override.md)",
+        "cacheHit": false,
+        "cachePresent": false,
+        "outputHead": "PASS G1: verdict verdict-412c53d2e254a4fd222b34f0c7f15b91e140f3dc.md has VERDICT: PASS | PASS G2: manifest sha256 matches dispatch (f8e25ac1be46b7c20433a1abc2cc362931586a87f47d4d0dd3a0ed9e2bdd682e) | PASS G3: 1 criteria blobs match"
+      },
+      {
+        "name": "brief-ignored-normal-state-second",
+        "ms": 12963.757,
+        "status": 0,
+        "g5": "PASS G5: check command exited 0 (cache miss: ignored files present: AGENTS.override.md)",
+        "cacheHit": false,
+        "cachePresent": false,
+        "outputHead": "PASS G1: verdict verdict-412c53d2e254a4fd222b34f0c7f15b91e140f3dc.md has VERDICT: PASS | PASS G2: manifest sha256 matches dispatch (f8e25ac1be46b7c20433a1abc2cc362931586a87f47d4d0dd3a0ed9e2bdd682e) | PASS G3: 1 criteria blobs match"
+      }
+    ],
+    "externalInputAndEnv": {
+      "steps": [
+        {
+          "name": "external-input-ok-cold",
+          "ms": 920.745,
+          "status": 0,
+          "g5": "PASS G5: check command exited 0 (cache miss: no cached project check PASS)",
+          "cacheHit": false
+        },
+        {
+          "name": "external-input-ok-warm",
+          "ms": 791.071,
+          "status": 0,
+          "g5": "PASS G5: project check PASS reused for ac364f98784c707ad939eadc87d4b8d3f0f31b1d; command/config/scripts/execution directory/worktree/env/toolchain unchanged",
+          "cacheHit": true
+        },
+        {
+          "name": "external-input-changed-to-bad-cache-check",
+          "ms": 711.041,
+          "status": 0,
+          "g5": "PASS G5: project check PASS reused for ac364f98784c707ad939eadc87d4b8d3f0f31b1d; command/config/scripts/execution directory/worktree/env/toolchain unchanged",
+          "cacheHit": true
+        },
+        {
+          "name": "network/env-var-change",
+          "ms": 815.881,
+          "status": 0,
+          "g5": "PASS G5: project check PASS reused for ac364f98784c707ad939eadc87d4b8d3f0f31b1d; command/config/scripts/execution directory/worktree/env/toolchain unchanged",
+          "cacheHit": true
+        },
+        {
+          "name": "env-var-changed",
+          "ms": 1087.786,
+          "status": 1,
+          "g5": "FAIL G5: check command failed (exit 1) (cache miss: environment variables changed)",
+          "cacheHit": false
+        }
+      ],
+      "note": "Config check reads an external file; fingerprint only hashes repository/env/toolchain state."
+    }
+  }
+}

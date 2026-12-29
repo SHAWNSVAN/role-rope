@@ -295,8 +295,11 @@ until explicit approval.
   configured main branch; rejects non-main targets. Preserves candidate
   HEAD/clean/temp-worktree checks, G1-G5, H1, F1, waivers, manifest handling,
   and fast-forward-only merge (no merge commit). `--check-only` stops after
-  checks without requiring approval or merging and is the normal pre-approval
-  check. Otherwise `--approval` must be a valid approval with `action:"merge"`,
+  checks without requiring approval or merging and is for pre-approval previews
+  when needed (waiting for authorization or explicitly requested); `merge` does
+  not require or record a prior `--check-only` run. A run with `--approval`
+  evaluates the same gates and persists intent or moves refs only after all
+  pass. Otherwise `--approval` must be a valid approval with `action:"merge"`,
   `sha` equal to the candidate SHA, and `targetBranch` matching the main
   branch; only then ff-merge. The gate caches only a G5 project-check PASS in
   `.rope/issues/<slug>/check-cache.json`, keyed by candidate SHA, resolved

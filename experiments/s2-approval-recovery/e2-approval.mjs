@@ -12,16 +12,15 @@ import {
   writeApproval,
   writeVerdictAndDispatch,
 } from "./lib.mjs";
+import { boundedConcurrency, installInterruptHandling, runBounded } from "../lib/concurrency.mjs";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const SERVER_HANDLE = "ver-1";
-const lines = [];
-let failures = 0;
+const runner = installInterruptHandling();
 
-function report(name, ok, detail) {
-  if (!ok) failures += 1;
-  lines.push(`${ok ? "OK" : "BAD"} ${name}: ${detail}`);
+function reportLine(name, ok, detail) {
+  return `${ok ? "OK" : "BAD"} ${name}: ${detail}`;
 }
 
 function writeAcceptance(fixture, sha, options = {}) {
@@ -77,19 +76,19 @@ function bumpHostRecord(fixture, field, value) {
   writeFileSync(path, JSON.stringify(record, null, 2));
 }
 
-function actionContext(action, fixture) {
+async function actionContext(action, fixture) {
   const parentSha = action === "merge" ? fixture.candidateSha : fixture.baseSha;
   const parentApproval = writeApproval(fixture, `approval-${action}-parent.json`, {
     action,
     sha: parentSha,
     ...(action === "publish" ? { version: "1.2.3", tag: "v1.2.3" } : {}),
   });
-  const childSha = commitOn(
+  const childSha = await commitOn(
     action === "merge" ? fixture.candidate : fixture.coordinator,
     `docs/${action}-note.md`,
     `${action} receipt note\n`,
   );
-  if (action === "publish") git(fixture.coordinator, ["tag", "-f", "v1.2.3", childSha]);
+  if (action === "publish") await git(fixture.coordinator, ["tag", "-f", "v1.2.3", childSha]);
   const childApproval = writeApproval(fixture, `approval-${action}-child.json`, {
     action,
     sha: childSha,
@@ -103,9 +102,9 @@ function actionContext(action, fixture) {
   return { parentSha, parentApproval, childSha, childApproval, command };
 }
 
-function sideEffectSnapshot(action, fixture, ctx) {
+async function sideEffectSnapshot(action, fixture) {
   if (action === "push") {
-    return git(fixture.remote, ["rev-parse", "--verify", "refs/heads/main"], { allowFail: true }).stdout;
+    return (await git(fixture.remote, ["rev-parse", "--verify", "refs/heads/main"], { allowFail: true })).stdout;
   }
   if (action === "publish") {
     const counter = join(fixture.coordinator, ".rope", "publish-count.txt");
@@ -209,198 +208,247 @@ const FAILURE_SPECS = [
   },
 ];
 
+const scenarios = [];
+
 for (const action of ["push", "publish", "merge"]) {
   for (const spec of FAILURE_SPECS) {
-    const fixture = makeFixture({ addRemote: action === "push" });
-    try {
-      const ctx = actionContext(action, fixture);
-      ctx.otherSha = action === "merge" ? fixture.baseSha : fixture.candidateSha;
-      spec.setup(fixture, ctx);
-      const beforeFiles = issueFiles(fixture).filter((name) => name !== "check-cache.json");
-      const beforeState = sideEffectSnapshot(action, fixture, ctx);
-      const run = gate(ctx.command);
-      const afterFiles = issueFiles(fixture).filter((name) => name !== "check-cache.json");
-      const afterState = sideEffectSnapshot(action, fixture, ctx);
-      const overridePath = join(fixture.issueDir, `approval-override-${action}-${ctx.parentSha}.json`);
-      const intentPath = join(fixture.issueDir, `intent-${action}-${ctx.childSha}.json`);
-      const receiptPath = join(fixture.issueDir, `receipt-${action}-${ctx.childSha}.json`);
-      const noEvidence = !existsFile(overridePath) && !existsFile(intentPath) && !existsFile(receiptPath);
-      const unchangedFiles = beforeFiles.length === afterFiles.length && beforeFiles.every((name, index) => name === afterFiles[index]);
-      const ok =
-        run.status === 1 &&
-        spec.expect(run.output, ctx) &&
-        beforeState === afterState &&
-        noEvidence &&
-        unchangedFiles;
-      report(
-        `E2 ${action} ${spec.name}`,
-        ok,
-        `status=${run.status} named_failure=${spec.expect(run.output, ctx)} side_effect_unchanged=${beforeState === afterState} ` +
-          `no_override_intent_receipt=${noEvidence} evidence_files_unchanged=${unchangedFiles}`,
-      );
-      if (!ok) lines.push(`  output: ${run.output.replace(/\n/g, " | ")}`);
-    } finally {
-      fixture.cleanup();
-    }
+    scenarios.push(async () => {
+      const fixture = await makeFixture({ addRemote: action === "push" });
+      try {
+        const ctx = await actionContext(action, fixture);
+        ctx.otherSha = action === "merge" ? fixture.baseSha : fixture.candidateSha;
+        await spec.setup(fixture, ctx);
+        const beforeFiles = issueFiles(fixture).filter((name) => name !== "check-cache.json");
+        const beforeState = await sideEffectSnapshot(action, fixture);
+        const run = await gate(ctx.command);
+        const afterFiles = issueFiles(fixture).filter((name) => name !== "check-cache.json");
+        const afterState = await sideEffectSnapshot(action, fixture);
+        const overridePath = join(fixture.issueDir, `approval-override-${action}-${ctx.parentSha}.json`);
+        const intentPath = join(fixture.issueDir, `intent-${action}-${ctx.childSha}.json`);
+        const receiptPath = join(fixture.issueDir, `receipt-${action}-${ctx.childSha}.json`);
+        const noEvidence = !existsFile(overridePath) && !existsFile(intentPath) && !existsFile(receiptPath);
+        const unchangedFiles = beforeFiles.length === afterFiles.length && beforeFiles.every((name, index) => name === afterFiles[index]);
+        const ok =
+          run.status === 1 &&
+          spec.expect(run.output, ctx) &&
+          beforeState === afterState &&
+          noEvidence &&
+          unchangedFiles;
+        const lines = [
+          reportLine(
+            `E2 ${action} ${spec.name}`,
+            ok,
+            `status=${run.status} named_failure=${spec.expect(run.output, ctx)} side_effect_unchanged=${beforeState === afterState} ` +
+              `no_override_intent_receipt=${noEvidence} evidence_files_unchanged=${unchangedFiles}`,
+          ),
+        ];
+        if (!ok) lines.push(`  output: ${run.output.replace(/\n/g, " | ")}`);
+        return { ok, lines };
+      } finally {
+        fixture.cleanup();
+      }
+    });
   }
 
-  const successFixture = makeFixture({ addRemote: action === "push" });
-  try {
-    const ctx = actionContext(action, successFixture);
-    writeAcceptance(successFixture, ctx.childSha);
-    const parentBytes = readFileSync(ctx.parentApproval);
-    const run = gate(ctx.command);
-    const afterState = sideEffectSnapshot(action, successFixture, ctx);
-    const overridePath = join(successFixture.issueDir, `approval-override-${action}-${ctx.parentSha}.json`);
-    const intentPath = join(successFixture.issueDir, `intent-${action}-${ctx.childSha}.json`);
-    const receiptPath = join(successFixture.issueDir, `receipt-${action}-${ctx.childSha}.json`);
-    const receipt = existsFile(receiptPath) ? JSON.parse(readFileSync(receiptPath, "utf8")) : null;
-    const intent = existsFile(intentPath) ? JSON.parse(readFileSync(intentPath, "utf8")) : null;
-    const targetState =
-      action === "push" ? ctx.childSha : action === "publish" ? "1" : ctx.childSha;
-    const ok =
-      run.status === 0 &&
-      afterState === targetState &&
-      existsFile(overridePath) &&
-      intent?.approvalOverride === `approval-override-${action}-${ctx.parentSha}.json` &&
-      receipt?.action === action &&
-      receipt?.sha === ctx.childSha &&
-      Date.parse(receipt.completedAt) >= Date.parse(intent.createdAt) &&
-      readFileSync(ctx.parentApproval).equals(parentBytes);
-    report(
-      `E2 ${action} inherited fresh-pass-success`,
-      ok,
-      `status=${run.status} target_state=${afterState === targetState} override_recorded=${existsFile(overridePath)} ` +
-        `intent_override=${intent?.approvalOverride === `approval-override-${action}-${ctx.parentSha}.json`} ` +
-        `receipt=${receipt?.action}/${receipt?.sha === ctx.childSha} parent_unchanged=${readFileSync(ctx.parentApproval).equals(parentBytes)}`,
-    );
-    if (!ok) lines.push(`  output: ${run.output.replace(/\n/g, " | ")}`);
-  } finally {
-    successFixture.cleanup();
-  }
+  scenarios.push(async () => {
+    const successFixture = await makeFixture({ addRemote: action === "push" });
+    try {
+      const ctx = await actionContext(action, successFixture);
+      writeAcceptance(successFixture, ctx.childSha);
+      const parentBytes = readFileSync(ctx.parentApproval);
+      const run = await gate(ctx.command);
+      const afterState = await sideEffectSnapshot(action, successFixture);
+      const overridePath = join(successFixture.issueDir, `approval-override-${action}-${ctx.parentSha}.json`);
+      const intentPath = join(successFixture.issueDir, `intent-${action}-${ctx.childSha}.json`);
+      const receiptPath = join(successFixture.issueDir, `receipt-${action}-${ctx.childSha}.json`);
+      const receipt = existsFile(receiptPath) ? JSON.parse(readFileSync(receiptPath, "utf8")) : null;
+      const intent = existsFile(intentPath) ? JSON.parse(readFileSync(intentPath, "utf8")) : null;
+      const targetState =
+        action === "push" ? ctx.childSha : action === "publish" ? "1" : ctx.childSha;
+      const ok =
+        run.status === 0 &&
+        afterState === targetState &&
+        existsFile(overridePath) &&
+        intent?.approvalOverride === `approval-override-${action}-${ctx.parentSha}.json` &&
+        receipt?.action === action &&
+        receipt?.sha === ctx.childSha &&
+        Date.parse(receipt.completedAt) >= Date.parse(intent.createdAt) &&
+        readFileSync(ctx.parentApproval).equals(parentBytes);
+      const lines = [
+        reportLine(
+          `E2 ${action} inherited fresh-pass-success`,
+          ok,
+          `status=${run.status} target_state=${afterState === targetState} override_recorded=${existsFile(overridePath)} ` +
+            `intent_override=${intent?.approvalOverride === `approval-override-${action}-${ctx.parentSha}.json`} ` +
+            `receipt=${receipt?.action}/${receipt?.sha === ctx.childSha} parent_unchanged=${readFileSync(ctx.parentApproval).equals(parentBytes)}`,
+        ),
+      ];
+      if (!ok) lines.push(`  output: ${run.output.replace(/\n/g, " | ")}`);
+      return { ok, lines };
+    } finally {
+      successFixture.cleanup();
+    }
+  });
 }
 
 for (const action of ["push", "publish"]) {
-  const fixture = makeFixture({ addRemote: action === "push" });
-  try {
-    const sha = fixture.baseSha;
-    if (action === "publish") git(fixture.coordinator, ["tag", "v1.2.3", sha]);
-    const approval = writeApproval(fixture, `approval-${action}.json`, {
-      action,
-      sha,
-      ...(action === "publish" ? { version: "1.2.3", tag: "v1.2.3" } : {}),
-    });
-    const beforeFiles = issueFiles(fixture);
-    const beforeState = sideEffectSnapshot(action, fixture, {});
-    const run = gate([action, "--coordinator", fixture.coordinator, "--approval", approval]);
-    const afterFiles = issueFiles(fixture);
-    const afterState = sideEffectSnapshot(action, fixture, {});
-    const ok =
-      run.status === 1 &&
-      /FAIL G1/.test(run.output) &&
-      run.output.includes(`missing verdict-${sha}.md`) &&
-      beforeState === afterState &&
-      beforeFiles.length === afterFiles.length &&
-      beforeFiles.every((name, index) => name === afterFiles[index]);
-    report(
-      `E2 direct ${action} missing-verdict`,
-      ok,
-      `status=${run.status} missing_verdict=${run.output.includes(`missing verdict-${sha}.md`)} ` +
-        `side_effect_unchanged=${beforeState === afterState} evidence_files_unchanged=${beforeFiles.length === afterFiles.length}`,
-    );
-  } finally {
-    fixture.cleanup();
-  }
+  scenarios.push(async () => {
+    const fixture = await makeFixture({ addRemote: action === "push" });
+    try {
+      const sha = fixture.baseSha;
+      if (action === "publish") await git(fixture.coordinator, ["tag", "v1.2.3", sha]);
+      const approval = writeApproval(fixture, `approval-${action}.json`, {
+        action,
+        sha,
+        ...(action === "publish" ? { version: "1.2.3", tag: "v1.2.3" } : {}),
+      });
+      const beforeFiles = issueFiles(fixture);
+      const beforeState = await sideEffectSnapshot(action, fixture);
+      const run = await gate([action, "--coordinator", fixture.coordinator, "--approval", approval]);
+      const afterFiles = issueFiles(fixture);
+      const afterState = await sideEffectSnapshot(action, fixture);
+      const ok =
+        run.status === 1 &&
+        /FAIL G1/.test(run.output) &&
+        run.output.includes(`missing verdict-${sha}.md`) &&
+        beforeState === afterState &&
+        beforeFiles.length === afterFiles.length &&
+        beforeFiles.every((name, index) => name === afterFiles[index]);
+      return {
+        ok,
+        lines: [
+          reportLine(
+            `E2 direct ${action} missing-verdict`,
+            ok,
+            `status=${run.status} missing_verdict=${run.output.includes(`missing verdict-${sha}.md`)} ` +
+              `side_effect_unchanged=${beforeState === afterState} evidence_files_unchanged=${beforeFiles.length === afterFiles.length}`,
+          ),
+        ],
+      };
+    } finally {
+      fixture.cleanup();
+    }
+  });
 }
+
+const pushRejectScenarios = [];
 
 function pushReject(label, setup, fixtureOptions = {}) {
-  const fixture = makeFixture({ addRemote: true, ...fixtureOptions });
-  try {
-    const { approval } = setup(fixture);
-    const before = git(fixture.remote, ["rev-parse", "--verify", "refs/heads/main"], { allowFail: true }).stdout;
-    const run = gate(["push", "--coordinator", fixture.coordinator, "--approval", approval]);
-    const after = git(fixture.remote, ["rev-parse", "--verify", "refs/heads/main"], { allowFail: true }).stdout;
-    report(
-      `E2 approval-reject ${label}`,
-      run.status === 1 && /FAIL APPROVAL/.test(run.output) && before === after,
-      `status=${run.status} fail_approval=${/FAIL APPROVAL/.test(run.output)} remote_unchanged=${before === after}`,
-    );
-  } finally {
-    fixture.cleanup();
-  }
+  pushRejectScenarios.push(async () => {
+    const fixture = await makeFixture({ addRemote: true, ...fixtureOptions });
+    try {
+      const { approval } = await setup(fixture);
+      const before = (await git(fixture.remote, ["rev-parse", "--verify", "refs/heads/main"], { allowFail: true })).stdout;
+      const run = await gate(["push", "--coordinator", fixture.coordinator, "--approval", approval]);
+      const after = (await git(fixture.remote, ["rev-parse", "--verify", "refs/heads/main"], { allowFail: true })).stdout;
+      const ok = run.status === 1 && /FAIL APPROVAL/.test(run.output) && before === after;
+      return {
+        ok,
+        lines: [
+          reportLine(
+            `E2 approval-reject ${label}`,
+            ok,
+            `status=${run.status} fail_approval=${/FAIL APPROVAL/.test(run.output)} remote_unchanged=${before === after}`,
+          ),
+        ],
+      };
+    } finally {
+      fixture.cleanup();
+    }
+  });
 }
 
-pushReject("two-commits", (f) => {
+pushReject("two-commits", async (f) => {
   writeApproval(f, "approval-push-parent.json", { action: "push", sha: f.baseSha });
-  commitOn(f.coordinator, "docs/a.md", "one\n");
-  const sha = commitOn(f.coordinator, "docs/a.md", "two\n");
+  await commitOn(f.coordinator, "docs/a.md", "one\n");
+  const sha = await commitOn(f.coordinator, "docs/a.md", "two\n");
   writeVerdictAndDispatch(f, sha);
   return { approval: writeApproval(f, "approval-push.json", { action: "push", sha, inheritsFrom: "approval-push-parent.json" }) };
 });
-pushReject("empty-diff", (f) => {
+pushReject("empty-diff", async (f) => {
   writeApproval(f, "approval-push-parent.json", { action: "push", sha: f.baseSha });
-  git(f.coordinator, ["commit", "--allow-empty", "-m", "empty"]);
-  const sha = gitOut(f.coordinator, ["rev-parse", "HEAD"]).toLowerCase();
+  await git(f.coordinator, ["commit", "--allow-empty", "-m", "empty"]);
+  const sha = (await gitOut(f.coordinator, ["rev-parse", "HEAD"])).toLowerCase();
   writeVerdictAndDispatch(f, sha);
   return { approval: writeApproval(f, "approval-push.json", { action: "push", sha, inheritsFrom: "approval-push-parent.json" }) };
 });
-pushReject("non-doc", (f) => {
+pushReject("non-doc", async (f) => {
   writeApproval(f, "approval-push-parent.json", { action: "push", sha: f.baseSha });
-  const sha = commitOn(f.coordinator, "src/impl.js", "export const value = 3;\n");
+  const sha = await commitOn(f.coordinator, "src/impl.js", "export const value = 3;\n");
   writeVerdictAndDispatch(f, sha);
   return { approval: writeApproval(f, "approval-push.json", { action: "push", sha, inheritsFrom: "approval-push-parent.json" }) };
 });
-pushReject("unlisted-doc", (f) => {
+pushReject("unlisted-doc", async (f) => {
   writeApproval(f, "approval-push-parent.json", { action: "push", sha: f.baseSha });
-  const sha = commitOn(f.coordinator, "README.md", "outside docPaths\n");
+  const sha = await commitOn(f.coordinator, "README.md", "outside docPaths\n");
   writeVerdictAndDispatch(f, sha);
   return { approval: writeApproval(f, "approval-push.json", { action: "push", sha, inheritsFrom: "approval-push-parent.json" }) };
 });
-pushReject("protected-path", (f) => {
+pushReject("protected-path", async (f) => {
   writeApproval(f, "approval-push-parent.json", { action: "push", sha: f.baseSha });
-  const sha = commitOn(f.coordinator, "scripts/check.mjs", "process.exit(0); // changed\n");
+  const sha = await commitOn(f.coordinator, "scripts/check.mjs", "process.exit(0); // changed\n");
   writeVerdictAndDispatch(f, sha);
   return { approval: writeApproval(f, "approval-push.json", { action: "push", sha, inheritsFrom: "approval-push-parent.json" }) };
 });
-pushReject("cross-action", (f) => {
+pushReject("cross-action", async (f) => {
   writeApproval(f, "approval-push-parent.json", { action: "merge", sha: f.baseSha });
-  const sha = commitOn(f.coordinator, "docs/a.md", "doc\n");
+  const sha = await commitOn(f.coordinator, "docs/a.md", "doc\n");
   writeVerdictAndDispatch(f, sha);
   return { approval: writeApproval(f, "approval-push.json", { action: "push", sha, inheritsFrom: "approval-push-parent.json" }) };
 });
-pushReject("cross-target", (f) => {
+pushReject("cross-target", async (f) => {
   writeApproval(f, "approval-push-parent.json", { action: "push", sha: f.baseSha });
-  const sha = commitOn(f.coordinator, "docs/a.md", "doc\n");
+  const sha = await commitOn(f.coordinator, "docs/a.md", "doc\n");
   writeVerdictAndDispatch(f, sha);
   return { approval: writeApproval(f, "approval-push.json", { action: "push", sha, inheritsFrom: "approval-push-parent.json", targetBranch: "other" }) };
 });
-pushReject("altered-consent", (f) => {
+pushReject("altered-consent", async (f) => {
   writeApproval(f, "approval-push-parent.json", { action: "push", sha: f.baseSha });
-  const sha = commitOn(f.coordinator, "docs/a.md", "doc\n");
+  const sha = await commitOn(f.coordinator, "docs/a.md", "doc\n");
   writeVerdictAndDispatch(f, sha);
   return { approval: writeApproval(f, "approval-push.json", { action: "push", sha, inheritsFrom: "approval-push-parent.json", quote: "different" }) };
 });
-pushReject("same-sha", (f) => ({
+pushReject("same-sha", async (f) => ({
   approval: writeApproval(f, "approval-push.json", {
     action: "push",
     sha: f.baseSha,
     inheritsFrom: (writeApproval(f, "approval-push-parent.json", { action: "push", sha: f.baseSha }), "approval-push-parent.json"),
   }),
 }));
-pushReject("multi-hop", (f) => {
+pushReject("multi-hop", async (f) => {
   writeApproval(f, "approval-push-grand.json", { action: "push", sha: f.baseSha });
-  const one = commitOn(f.coordinator, "docs/a.md", "one\n");
+  const one = await commitOn(f.coordinator, "docs/a.md", "one\n");
   writeApproval(f, "approval-push-parent.json", { action: "push", sha: one, inheritsFrom: "approval-push-grand.json" });
-  const two = commitOn(f.coordinator, "docs/a.md", "two\n");
+  const two = await commitOn(f.coordinator, "docs/a.md", "two\n");
   writeVerdictAndDispatch(f, two);
   return { approval: writeApproval(f, "approval-push.json", { action: "push", sha: two, inheritsFrom: "approval-push-parent.json" }) };
 });
-pushReject("missing-docPaths", (f) => {
+pushReject("missing-docPaths", async (f) => {
   writeApproval(f, "approval-push-parent.json", { action: "push", sha: f.baseSha });
-  const sha = commitOn(f.coordinator, "docs/a.md", "doc\n");
+  const sha = await commitOn(f.coordinator, "docs/a.md", "doc\n");
   writeVerdictAndDispatch(f, sha);
   return { approval: writeApproval(f, "approval-push.json", { action: "push", sha, inheritsFrom: "approval-push-parent.json" }) };
 }, { removeDocPaths: true });
+
+scenarios.push(...pushRejectScenarios);
+
+const results = await runBounded(scenarios, (scenario) => scenario(), {
+  concurrency: boundedConcurrency(),
+  signal: runner.signal,
+}).catch((error) => {
+  if (runner.interrupted()) {
+    runner.disposeSignals();
+    process.exit(runner.exitCode());
+  }
+  throw error;
+});
+
+let failures = 0;
+const lines = [];
+for (const result of results) {
+  lines.push(...result.lines);
+  if (!result.ok) failures += 1;
+}
 
 console.log(lines.join("\n"));
 console.log(`E2 matrix failures: ${failures}`);

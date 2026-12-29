@@ -4,8 +4,9 @@ import { access, chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 
-const ROOT = new URL("..", import.meta.url).pathname;
+const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const DETECT = join(ROOT, "skills", "rope-init", "scripts", "detect-harness.mjs");
 
 async function withMockOrca(scriptBody, fn) {

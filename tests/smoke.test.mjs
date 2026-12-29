@@ -14,8 +14,9 @@ import { join, dirname, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import { fileURLToPath } from "node:url";
 
-const ROOT = new URL("..", import.meta.url).pathname;
+const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const ROLE_KIT = join(ROOT, "skills", "rope-init", "references", "role-kit");
 const ROLE_NAMES = ["coordinator", "orchestrator", "executor", "verifier"];
 const LEGACY_DEFAULTS = [

@@ -4,8 +4,9 @@ import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises"
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 
-const ROOT = new URL("..", import.meta.url).pathname;
+const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const INSTALLER = join(ROOT, "skills", "rope-init", "scripts", "install-roles.mjs");
 const ROLE_NAMES = ["coordinator", "orchestrator", "executor", "verifier"];
 const VALID_CONFIG = {

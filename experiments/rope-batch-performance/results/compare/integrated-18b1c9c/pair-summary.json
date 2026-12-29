@@ -1,0 +1,393 @@
+{
+  "schema": 2,
+  "status": "accepted fixed synthetic 410-step batch performance result (user-approved scope); not a complete real batch; core functionality pending independent verification; full content equivalence not claimed",
+  "hostCommits": {
+    "baseline": "40c7700d4bc1d4c4ca65a86dc24a591b33ab67fd",
+    "candidate": "18b1c9c68f335356f16c951f69f613ffb53aebd1",
+    "superCodePinned": "5ca06476f00c5d10c3062bcceb2a8906117fdf66",
+    "fixedInputTraceSha256": "334ecb966ae2448df963b3da500f992aa0718de5d21935133a53eabf052b4c71",
+    "fixturesSha256": "da08dd38a5e9735525b07ffd19e99550d35c5771131fa1c0b570c03f2d4d4ab4"
+  },
+  "pairs": [
+    {
+      "pair": 1,
+      "order": [
+        "baseline",
+        "candidate"
+      ],
+      "baselineWallMs": 452845.719,
+      "candidateWallMs": 209643.291,
+      "baselineCommandMs": 441265.955,
+      "candidateCommandMs": 197185.31,
+      "wallDeltaPct": -53.71,
+      "wallRatio": 2.16,
+      "commandDeltaPct": -55.31,
+      "baselineCounts": {
+        "steps": 410,
+        "pass": 333,
+        "fail": 77,
+        "unknown": 0,
+        "comparable": 275,
+        "matched": 264,
+        "substituted": 24
+      },
+      "candidateCounts": {
+        "steps": 410,
+        "pass": 333,
+        "fail": 77,
+        "unknown": 0,
+        "comparable": 275,
+        "matched": 264,
+        "substituted": 24
+      },
+      "baselineLoad": {
+        "loadAvgStart": [
+          4.96044921875,
+          4.06103515625,
+          4.70703125
+        ],
+        "loadAvgEnd": [
+          4.09765625,
+          3.46240234375,
+          4.083984375
+        ]
+      },
+      "candidateLoad": {
+        "loadAvgStart": [
+          2.1201171875,
+          3.07275390625,
+          3.86328125
+        ],
+        "loadAvgEnd": [
+          5.7294921875,
+          4.31005859375,
+          4.20703125
+        ]
+      },
+      "baselineProduction": {
+        "steps": 183,
+        "commandMs": 24219.897,
+        "stepMs": 27373.043,
+        "pass": 149,
+        "fail": 34,
+        "substituted": 7,
+        "comparable": 152,
+        "matched": 149
+      },
+      "candidateProduction": {
+        "steps": 183,
+        "commandMs": 21454.081,
+        "stepMs": 24927.97,
+        "pass": 149,
+        "fail": 34,
+        "substituted": 7,
+        "comparable": 152,
+        "matched": 149
+      },
+      "baselineVerified": {
+        "steps": 282,
+        "commandMs": 414696.463,
+        "stepMs": 417395.69,
+        "pass": 273,
+        "fail": 9,
+        "substituted": 0,
+        "comparable": 211,
+        "matched": 201
+      },
+      "candidateVerified": {
+        "steps": 282,
+        "commandMs": 173149.672,
+        "stepMs": 175908.403,
+        "pass": 273,
+        "fail": 9,
+        "substituted": 0,
+        "comparable": 211,
+        "matched": 201
+      }
+    },
+    {
+      "pair": 2,
+      "order": [
+        "candidate",
+        "baseline"
+      ],
+      "baselineWallMs": 461495.035,
+      "candidateWallMs": 205025.594,
+      "baselineCommandMs": 448656.228,
+      "candidateCommandMs": 192849.431,
+      "wallDeltaPct": -55.57,
+      "wallRatio": 2.251,
+      "commandDeltaPct": -57.02,
+      "baselineCounts": {
+        "steps": 410,
+        "pass": 333,
+        "fail": 77,
+        "unknown": 0,
+        "comparable": 275,
+        "matched": 264,
+        "substituted": 24
+      },
+      "candidateCounts": {
+        "steps": 410,
+        "pass": 333,
+        "fail": 77,
+        "unknown": 0,
+        "comparable": 275,
+        "matched": 264,
+        "substituted": 24
+      },
+      "baselineLoad": {
+        "loadAvgStart": [
+          7.2373046875,
+          5.07421875,
+          4.26953125
+        ],
+        "loadAvgEnd": [
+          2.595703125,
+          3.5791015625,
+          3.87451171875
+        ]
+      },
+      "candidateLoad": {
+        "loadAvgStart": [
+          3.16064453125,
+          3.17041015625,
+          3.57666015625
+        ],
+        "loadAvgEnd": [
+          5.615234375,
+          4.3486328125,
+          3.9765625
+        ]
+      },
+      "baselineProduction": {
+        "steps": 183,
+        "commandMs": 22542.564,
+        "stepMs": 26088.177,
+        "pass": 149,
+        "fail": 34,
+        "substituted": 7,
+        "comparable": 152,
+        "matched": 149
+      },
+      "candidateProduction": {
+        "steps": 183,
+        "commandMs": 24874.34,
+        "stepMs": 28324.82,
+        "pass": 149,
+        "fail": 34,
+        "substituted": 7,
+        "comparable": 152,
+        "matched": 149
+      },
+      "baselineVerified": {
+        "steps": 282,
+        "commandMs": 423631.621,
+        "stepMs": 426390.326,
+        "pass": 273,
+        "fail": 9,
+        "substituted": 0,
+        "comparable": 211,
+        "matched": 201
+      },
+      "candidateVerified": {
+        "steps": 282,
+        "commandMs": 165615.465,
+        "stepMs": 168306.005,
+        "pass": 273,
+        "fail": 9,
+        "substituted": 0,
+        "comparable": 211,
+        "matched": 201
+      }
+    },
+    {
+      "pair": 3,
+      "order": [
+        "baseline",
+        "candidate"
+      ],
+      "baselineWallMs": 445355.867,
+      "candidateWallMs": 199291.798,
+      "baselineCommandMs": 433585.265,
+      "candidateCommandMs": 187172.529,
+      "wallDeltaPct": -55.25,
+      "wallRatio": 2.235,
+      "commandDeltaPct": -56.83,
+      "baselineCounts": {
+        "steps": 410,
+        "pass": 333,
+        "fail": 77,
+        "unknown": 0,
+        "comparable": 275,
+        "matched": 264,
+        "substituted": 24
+      },
+      "candidateCounts": {
+        "steps": 410,
+        "pass": 333,
+        "fail": 77,
+        "unknown": 0,
+        "comparable": 275,
+        "matched": 264,
+        "substituted": 24
+      },
+      "baselineLoad": {
+        "loadAvgStart": [
+          3.1826171875,
+          3.43310546875,
+          3.75341796875
+        ],
+        "loadAvgEnd": [
+          3.36279296875,
+          3.15966796875,
+          3.4404296875
+        ]
+      },
+      "candidateLoad": {
+        "loadAvgStart": [
+          2.1962890625,
+          2.857421875,
+          3.30810546875
+        ],
+        "loadAvgEnd": [
+          6.091796875,
+          4.37158203125,
+          3.83984375
+        ]
+      },
+      "baselineProduction": {
+        "steps": 183,
+        "commandMs": 24611.238,
+        "stepMs": 27837.019,
+        "pass": 149,
+        "fail": 34,
+        "substituted": 7,
+        "comparable": 152,
+        "matched": 149
+      },
+      "candidateProduction": {
+        "steps": 183,
+        "commandMs": 21249.651,
+        "stepMs": 24515.979,
+        "pass": 149,
+        "fail": 34,
+        "substituted": 7,
+        "comparable": 152,
+        "matched": 149
+      },
+      "baselineVerified": {
+        "steps": 282,
+        "commandMs": 406799.662,
+        "stepMs": 409437.826,
+        "pass": 273,
+        "fail": 9,
+        "substituted": 0,
+        "comparable": 211,
+        "matched": 201
+      },
+      "candidateVerified": {
+        "steps": 282,
+        "commandMs": 163411.702,
+        "stepMs": 166110.01,
+        "pass": 273,
+        "fail": 9,
+        "substituted": 0,
+        "comparable": 211,
+        "matched": 201
+      }
+    }
+  ],
+  "aggregate": {
+    "baselineWallMs": [
+      452845.719,
+      461495.035,
+      445355.867
+    ],
+    "candidateWallMs": [
+      209643.291,
+      205025.594,
+      199291.798
+    ],
+    "meanBaselineWallMs": 453232.207,
+    "meanCandidateWallMs": 204653.561,
+    "meanWallRatio": 2.215,
+    "meanBaselineCommandMs": 441169.149,
+    "meanCandidateCommandMs": 192402.423,
+    "allRunsOutcomeCountsEqual": true,
+    "productionBaselineMeanMs": 23791.233,
+    "productionCandidateMeanMs": 22526.024,
+    "verifiedBaselineMeanMs": 415042.582,
+    "verifiedCandidateMeanMs": 167392.28
+  },
+  "verifiedSubsetDefinition": "de-identified trace + synthetic fixtures; self-contained experiments/check_docs/bin rope/install-roles/rope_inventory_batch; prepare-brief mapped shape-preserving evidence or explicit usage/missing failure; non-fixture inventory/dispatch with known slug; excludes delivery-gate fixtures/detect-harness external Orca/merge-evidence/external/demo issues; NOT content-level equivalence proof",
+  "loadObservationsFile": "load-observations.json",
+  "equivalenceBoundary": {
+    "status": "blocked_for_full_real_batch_equivalence",
+    "tiers": [
+      {
+        "tier": "non_waiver_json_presence_only",
+        "count": 23,
+        "conclusion": "provably equivalent for presence-only use"
+      },
+      {
+        "tier": "waiver_diff_directories",
+        "count": 5,
+        "conclusion": "record values differ; status/exit/count/timing scale equivalent; text content not equivalent"
+      },
+      {
+        "tier": "dispatch_diagnostics",
+        "count": 11,
+        "conclusion": "does not read shapeDelta JSON"
+      },
+      {
+        "tier": "task_md_evidence",
+        "count": 152,
+        "conclusion": "only requires non-empty file embedded verbatim; 5 CLI pairs prove exit and timing scale, content necessarily not equivalent"
+      },
+      {
+        "tier": "shape_delta_json_files",
+        "count": 30,
+        "totalFiles": 116,
+        "conclusion": "3 tiers above cover usage; content-level full equivalence not proven"
+      },
+      {
+        "tier": "substituted_calls",
+        "count": 24,
+        "breakdown": {
+          "inventory": 7,
+          "dispatch-diagnostics": 9,
+          "prepare-brief-super": 8
+        },
+        "conclusion": "no real evidence equivalence"
+      },
+      {
+        "tier": "historical_outcome_unresolved",
+        "unknown": 133,
+        "uncertain": 2,
+        "conclusion": "no fabricated outcome"
+      }
+    ],
+    "conclusion": "Fixed synthetic input replay shows stable wall/command reduction and identical exit/result distribution across 3 pairs; cannot claim full real-batch equivalence, real content equivalence, or 60% acceptance."
+  },
+  "acceptanceScope": {
+    "approvedByUser": true,
+    "scope": "fixed recorded synthetic 410-step batch performance acceptance: 3 interleaved cold pairs, baseline vs candidate 18b1c9c, same fixed trace/fixtures/super 5ca06476 and isolated copies",
+    "disclosures": {
+      "substitutedCalls": 24,
+      "substitutedByEntry": {
+        "inventory": 7,
+        "dispatch-diagnostics": 9,
+        "prepare-brief-super": 8
+      },
+      "historicalMissingOutcomes": 135,
+      "historicalUnknown": 133,
+      "historicalUncertain": 2,
+      "productionSubset": "no reliable net speedup: pair deltas -11.41%/+10.34%/-13.66%, mean -5.32% (23.791->22.526s); direction inconsistent; pass/fail 149/34 unchanged",
+      "coreFunctionality": "still requires independent acceptance; not covered by performance replay",
+      "notCompleteRealBatch": true,
+      "contentEquivalence": "not claimed; 23 presence-only JSON equivalent, 5 waiver dirs scale/status only (text differs), dispatch 11 unaffected by shapeDelta, 152 task.md non-empty/verbatim embed only with content necessarily different"
+    },
+    "evidence": "de-identified trace, synthetic fixtures, 6 sanitized run results, load observations and tiered semantic audit in this directory"
+  }
+}

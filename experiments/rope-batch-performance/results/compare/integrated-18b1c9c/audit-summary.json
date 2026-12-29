@@ -1,0 +1,218 @@
+{
+  "schema": 1,
+  "traceSteps": 410,
+  "substitutions": {
+    "baselineOriginal": 108,
+    "currentSyntheticRun": 24,
+    "resolvedBySyntheticShapeFixtures": 85,
+    "currentByEntry": {
+      "inventory": 7,
+      "dispatch-diagnostics": 9,
+      "prepare-brief-super": 8
+    },
+    "currentSeqs": [
+      119,
+      121,
+      122,
+      124,
+      151,
+      164,
+      165,
+      166,
+      167,
+      187,
+      200,
+      208,
+      209,
+      210,
+      211,
+      258,
+      294,
+      319,
+      388,
+      402,
+      403,
+      404,
+      405,
+      406
+    ],
+    "note": "Raw evidence used only in local ignored directory in earlier preliminary runs; committed synthetic fixtures preserve byte/line shape but semantic equivalence is not proven."
+  },
+  "historicalOutcome": {
+    "pass": 222,
+    "fail": 53,
+    "unknown": 133,
+    "uncertain": 2
+  },
+  "replayMatches": {
+    "steps": 410,
+    "pass": 333,
+    "fail": 77,
+    "unknown": 0,
+    "comparable": 275,
+    "matched": 264,
+    "substituted": 24
+  },
+  "mismatchByEntryAndHistoryReplay": [
+    {
+      "entry": "prepare-brief-rope",
+      "historical": "fail",
+      "replay": "pass",
+      "count": 2
+    },
+    {
+      "entry": "bin/rope.js",
+      "historical": "fail",
+      "replay": "pass",
+      "count": 1
+    },
+    {
+      "entry": "inventory",
+      "historical": "fail",
+      "replay": "pass",
+      "count": 1
+    },
+    {
+      "entry": "check_docs",
+      "historical": "fail",
+      "replay": "pass",
+      "count": 2
+    },
+    {
+      "entry": "e2-approval",
+      "historical": "fail",
+      "replay": "pass",
+      "count": 3
+    },
+    {
+      "entry": "e3-recovery",
+      "historical": "fail",
+      "replay": "pass",
+      "count": 1
+    },
+    {
+      "entry": "e4-child",
+      "historical": "fail",
+      "replay": "pass",
+      "count": 1
+    }
+  ],
+  "mismatchAudit": [
+    {
+      "category": "compound/pipeline attribution artifact",
+      "count": 4,
+      "seqs": [
+        15,
+        18,
+        54,
+        115
+      ]
+    },
+    {
+      "category": "old worktree doc-state failure not present in pinned snapshot",
+      "count": 2,
+      "seqs": [
+        306,
+        307
+      ]
+    },
+    {
+      "category": "pre-commit dev-validation experiment-version failures",
+      "count": 5,
+      "seqs": [
+        343,
+        344,
+        345,
+        356,
+        373
+      ]
+    }
+  ],
+  "experimentAudit": {
+    "invocations": 32,
+    "origins": {
+      "dev-validation": 21,
+      "retry": 11,
+      "production": 0,
+      "temp-fixture": 0
+    },
+    "baselineReplayAllPass": true,
+    "historicalExplicitFailureSeqs": [
+      343,
+      344,
+      345,
+      356,
+      373
+    ],
+    "versionContext": [
+      {
+        "worktree": "s2",
+        "failLocalDate": "2026-12-29T16:11+08:00",
+        "fixedCommit": "4b962ac93fbefc8b7c1b1a4d8c769c62f9085a4f",
+        "fixedAt": "16:16+08:00"
+      },
+      {
+        "worktree": "s3",
+        "failLocalDate": "2026-12-29T16:53+08:00",
+        "fixedCommit": "988a2bf1905d87ea691658d7f52928b8e58f1725",
+        "fixedAt": "17:05+08:00"
+      },
+      {
+        "worktree": "fix1",
+        "failLocalDate": "2026-12-29T18:28+08:00",
+        "fixedCommit": "6a6fbdf782d9ed247f1e165d8630a7f8aab9602",
+        "fixedAt": "18:46+08:00"
+      }
+    ]
+  },
+  "timingComposition": {
+    "baselineExperimentSharePct": 89.39,
+    "productionSubsetCommandSharePct": 5.49,
+    "productionSubsetSteps": 183
+  },
+  "semanticEquivalenceTiers": [
+    {
+      "tier": "non_waiver_json_presence_only",
+      "count": 23,
+      "conclusion": "provably equivalent for presence-only use"
+    },
+    {
+      "tier": "waiver_diff_directories",
+      "count": 5,
+      "conclusion": "record values differ; status/exit/count/timing scale equivalent; text content not equivalent"
+    },
+    {
+      "tier": "dispatch_diagnostics",
+      "count": 11,
+      "conclusion": "does not read shapeDelta JSON"
+    },
+    {
+      "tier": "task_md_evidence",
+      "count": 152,
+      "conclusion": "only requires non-empty file embedded verbatim; 5 CLI pairs prove exit and timing scale, content necessarily not equivalent"
+    },
+    {
+      "tier": "shape_delta_json_files",
+      "count": 30,
+      "totalFiles": 116,
+      "conclusion": "3 tiers above cover usage; content-level full equivalence not proven"
+    },
+    {
+      "tier": "substituted_calls",
+      "count": 24,
+      "breakdown": {
+        "inventory": 7,
+        "dispatch-diagnostics": 9,
+        "prepare-brief-super": 8
+      },
+      "conclusion": "no real evidence equivalence"
+    },
+    {
+      "tier": "historical_outcome_unresolved",
+      "unknown": 133,
+      "uncertain": 2,
+      "conclusion": "no fabricated outcome"
+    }
+  ],
+  "semanticConclusion": "Fixed synthetic input replay shows stable wall/command reduction and identical exit/result distribution across 3 pairs; user-approved acceptance scope is the fixed synthetic 410-step batch only. Not a complete real batch, content equivalence not claimed, production subset has no reliable net speedup, and core functionality still requires independent acceptance."
+}

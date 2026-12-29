@@ -1,0 +1,23 @@
+{
+  "handles": {
+    "executor": "x-72de605e------",
+    "orchestrator": null,
+    "verifier": "x-96168258------"
+  },
+  "seats": {
+    "executor": "x-7f73f7d7--------------",
+    "verifier": "x-93d7cfff-----------"
+  },
+  "model": "x-6ad1846f-----------",
+  "segment": "x-2b1bf198---------------",
+  "verdictFile": "x-f61f7123---------------------------------------------------------------------------------------------",
+  "authorization": {
+    "actions": [
+      "xxxxx",
+      "xxxx"
+    ],
+    "approvedBy": "xxxxxxxxx",
+    "quote": "xxxxxx",
+    "approvedAt": "x-5aefab9b----------"
+  }
+}

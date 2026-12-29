@@ -1,0 +1,14 @@
+{
+  "handles": {
+    "executor": "x-fa7c8a0d-------------------------------",
+    "orchestrator": "x-ddea38c5---------------------------",
+    "verifier": "x-1b0cba65-------------------------------"
+  },
+  "seats": {
+    "executor": 1,
+    "verifier": 1
+  },
+  "model": "x-fb4af360------",
+  "segment": "x-ec995288------------",
+  "verdictFile": "x-a5c42b4e---------------------"
+}
