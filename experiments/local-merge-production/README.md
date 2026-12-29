@@ -107,3 +107,12 @@ TIMEFORMAT='%R'
 - 因此各项检查的“真实拦截事故”证据质量均为 **未知 / 要求决策**（需 Coordinator 决定是否补充逐项事故证据）；不把复现、豁免或测试通过算作生产事故。候选 SHA 精确、dirty/staged/untracked 拒绝、fast-forward、最终 HEAD/branch 复核等是**用户明确要求的安全不变量**，已由真实 Git 回归与本次真实候选运行验证，但不据此声称它们曾拦住真实事故。
 - 旧计时包含本地 merge 的完整门禁与真实 `npm run test:all`；新计时只覆盖已定位为本地放置动作的精确 SHA fast-forward，独立验收/测试成本仍在 merge 前发生且不在该窗口内。两者不是完整交付工作范围差，**不得外推为生产全生命周期收益**；也不外推到其他仓库、主机、并发或生产批次。旧入口 3 次中的 `110.426s` 波动如实保留，未重试或调参。
 - 本次只记录隔离真实克隆中的测量证据，真实验收标准、push/publish 与硬覆盖门禁、旧意图恢复均保留在实现中；真实主检出与远程未被写入，无 push/publish。
+
+## 最终候选 52e7a1eaae25d288018658c51b5b47c2141f0133 独立复测（config.check 移至 prepare）
+
+- 脚本身份：被测生产脚本 `skills/rope-go/scripts/delivery-gate.mjs@52e7a1eaae25d288018658c51b5b47c2141f0133`，SHA-256 `df7a39ab7a16298f5487aa44c99675685fb33f431be69c819ab11260133dc11d`（Git blob SHA-1 `c03418b7dc341d3d16103013ce0fb583c74a78e7`，与 52e7a1e 树中 blob 逐字节相同）。本小节只绑定该候选；上面 65eea2b/`6443ddb0…` 与 eac2335/0.173s 数据保留为历史，不与本候选混用。
+- 独立席位任务：本候选测量由独立验收席位执行，任务 `task_4563dcc9a540` / dispatch `ctx_a5353cd91c9c`（首轮 `task_056039e920c6` / `ctx_243a2c7ded90`；续派仅修正证据 header，未改测量与 PASS 结论）；不记录会话标识、handle 或用户名。
+- 隔离真实克隆：目标基于 `6a6fbddf782d9ed247f1e165d8630a7f8aab9602`，从 `main` fast-forward 到真实候选 `166cff8d2e36802f99e9d3af0607f6729225fcdf`；单条操作员命令为 `node <gate> merge --repo <clone> --target-branch main --candidate-sha 166cff8d2e36802f99e9d3af0607f6729225fcdf`，无并发、无重试。
+- 计时口径：与旧基线/上一轮相同的对称点击后口径——门内成功路径恰 5 个 git 子进程（pre-status、exact commit `rev-parse`、`merge-base --is-ancestor`、`merge --ff-only --no-overwrite-ignore`、final status）加外部 1 次确认的 2 个 git 命令（`rev-parse HEAD`、`status --short`，复核 final SHA/干净），共 7 个 git 子进程、顶层 3 条命令，含 node 启动。
+- 三次实测：`0.175s`、`0.164s`、`0.184s`，exit 0，final HEAD 均为 `166cff8d2e36802f99e9d3af0607f6729225fcdf`、branch `main`、工作树干净；median `0.175s`。相对旧中位 `94.921s` 比例 `0.175 / 94.921 ≈ 0.00184`（约 1/542）；该比例只适用于相同点击后本地动作口径，不可外推整体成本。
+- 口径变更披露：旧 G5 `config.check`（基线为 `npm run test:all`，约 95–110s）已从 merge 计时内移出，改由点击合并前的独立验收 `prepare` 在精确候选 SHA 的隔离 detached worktree 完整执行并记录 `projectCheck`；检查仍完整执行，未减少工作量或验收标准。因此 `0.175s` 是合并点击后耗时，**不是**验收到完成的全程，也绝不能被表述为整体交付工作量下降；独立验收/配置检查/测试成本仍在 merge 前发生。
