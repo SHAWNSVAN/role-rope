@@ -16,11 +16,15 @@
     "agent": "<dispatch-agent>",
     "promptPrefix": "Read AGENTS.override.md first.",
     "closeCommand": "<worker-close-command>",
-    "resumeCommand": "none"
+    "resumeCommand": "none",
+    "verifyReceiptCommand": "<read-only host receipt lookup; <dispatch_id>, <task_id>, <handle> placeholders>"
   },
   "delivery": {
     "mainBranch": "main",
     "remote": "origin",
+    "versionCommand": "<version-command>",
+    "publishCommand": "<publish-command>",
+    "tagPrefix": "v",
     "docPaths": ["docs/"]
   }
 }

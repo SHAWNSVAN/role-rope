@@ -56,6 +56,23 @@ use this gate. Obtain user consent before merging, pushing, or publishing the
 main branch. Approval evidence, `delivery.*` config keys, and push/publish
 contracts are in
 [role-kit config reference](../rope-init/references/role-kit-config.md).
+**External child repositories:** default same-repo calls keep using
+`<repo>/.rope/config.json` and `<repo>/.rope/issues/<slug>/`. For a target repo
+without `.rope`, pass `--repo <target-repo> --config <config-file>
+--evidence-root <root>` together on every evidence-touching command
+(`dry-run`, `preflight`, `prepare`, `merge`/`--check-only`, `push`, `publish`,
+`record-receipt`, `release-intent`); `--config` and `--evidence-root` are
+paired and never inherit parent/coordinator config. Evidence lives only under
+`<root>/.rope/issues/<slug>/`; do not create `<target>/.rope`. Git/ref/check/
+push/publish always use the target repo. `prepare` writes `repo-binding.json`
+with `repoCommonDir` (canonical realpath of local Git common-dir) and
+`configSha256` (sha256 of actual config bytes); all external commands plus
+check/action cache and intents verify that binding. Same-repo worktrees share
+the binding; moving/recloning the target, changing config bytes, or swapping
+config/evidence across repos fails named `BINDING`. To rebind, archive old
+issue evidence, re-accept with an independent Verifier, and re-prepare fresh
+evidence; never copy old evidence across repos/config. Trust boundary is the
+local trusted Coordinator and host interface, not cryptographic attestation.
 Consume only the gate's named PASS/FAIL summary and exit status; do not read the
 gate source or duplicate its manifest/approval/diff checks by hand in the normal
 flow. Collect long-running review or verification through the host-injected

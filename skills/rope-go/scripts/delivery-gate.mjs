@@ -336,6 +336,8 @@ function parseArgs(argv) {
     "--payload-file",
     "--evidence-file",
     "--intent",
+    "--config",
+    "--evidence-root",
   ]);
   for (let index = 0; index < rest.length; index += 1) {
     const flag = rest[index];
@@ -383,6 +385,12 @@ function parseArgs(argv) {
       case "--intent":
         opts.intent = value;
         break;
+      case "--config":
+        opts.config = value;
+        break;
+      case "--evidence-root":
+        opts.evidenceRoot = value;
+        break;
       case "--waive": {
         const id = value.trim().toUpperCase();
         if (!CHECK_IDS.includes(id)) throw new Error(`unknown check id for --waive: ${value}`);
@@ -411,13 +419,43 @@ function requireOpt(opts, name) {
   return opts[name];
 }
 
+function resolveExternalFlags(opts) {
+  const hasConfig = opts.config !== undefined;
+  const hasEvidenceRoot = opts.evidenceRoot !== undefined;
+  if (hasConfig !== hasEvidenceRoot) {
+    throw new Error("external mode requires --config <file> and --evidence-root <root> together");
+  }
+  return hasConfig;
+}
+
 function resolveRepo(opts) {
   const value = opts.coordinator ?? opts.repo;
   if (!value) throw new Error("missing required argument --coordinator <path> (or --repo <path>)");
   return resolve(value);
 }
 
-function resolveIssueContext(opts, coordinator, extraPath = null) {
+function resolveContext(opts) {
+  const external = resolveExternalFlags(opts);
+  const value = opts.coordinator ?? opts.repo;
+  if (!value) {
+    if (external) throw new Error("external mode requires explicit target repository --repo <path>");
+    throw new Error("missing required argument --coordinator <path> (or --repo <path>)");
+  }
+  const repo = resolve(value);
+  const configPath = external ? resolve(opts.config) : join(repo, ".rope", "config.json");
+  const evidenceRoot = external ? resolve(opts.evidenceRoot) : repo;
+  return {
+    external,
+    repo,
+    configPath,
+    evidenceRoot,
+    issueDir(slug) {
+      return join(evidenceRoot, ".rope", "issues", slug);
+    },
+  };
+}
+
+function resolveIssueContext(opts, context, extraPath = null) {
   let slug = opts.issue ?? null;
   if (!slug && extraPath) {
     const resolved = resolve(extraPath).replace(/\\/g, "/");
@@ -425,7 +463,7 @@ function resolveIssueContext(opts, coordinator, extraPath = null) {
     if (match) slug = match[1];
   }
   if (!slug) {
-    const issuesDir = join(coordinator, ".rope", "issues");
+    const issuesDir = join(context.evidenceRoot, ".rope", "issues");
     try {
       const candidates = readdirSync(issuesDir, { withFileTypes: true })
         .filter((entry) => entry.isDirectory() && existsSync(join(issuesDir, entry.name, "manifest.json")))
@@ -436,18 +474,19 @@ function resolveIssueContext(opts, coordinator, extraPath = null) {
     }
   }
   if (!slug) return { slug: null, issueDir: null };
-  return { slug, issueDir: join(coordinator, ".rope", "issues", slug) };
+  return { slug, issueDir: context.issueDir(slug) };
 }
 
-function loadConfig(coordinator) {
-  const path = join(coordinator, ".rope", "config.json");
+function loadConfig(context) {
+  const path = context.configPath;
+  const label = context.external ? `config ${path}` : ".rope/config.json";
   const bytes = readBuffer(path);
-  if (bytes === null) return { ok: false, error: "missing .rope/config.json", path };
+  if (bytes === null) return { ok: false, error: `missing ${label}`, path };
   let value;
   try {
     value = JSON.parse(bytes.toString("utf8"));
   } catch (error) {
-    return { ok: false, error: `invalid JSON in .rope/config.json: ${error.message}`, path };
+    return { ok: false, error: `invalid JSON in ${label}: ${error.message}`, path };
   }
   const validated = validateConfig(value);
   if (!validated.ok) return { ok: false, error: validated.error, path };
@@ -462,10 +501,151 @@ function loadConfig(coordinator) {
 
 function createConfigLoader() {
   let cached = null;
-  return (coordinator) => {
-    if (cached === null) cached = loadConfig(coordinator);
+  return (context) => {
+    if (cached === null) cached = loadConfig(context);
     return cached;
   };
+}
+
+function gitCommonDir(repo) {
+  const result = git(["rev-parse", "--git-common-dir"], repo);
+  if (result.status !== 0 || !result.stdout) {
+    throw new Error(`cannot resolve git common-dir for ${repo}: ${result.stderr || result.error || result.stdout}`);
+  }
+  const raw = result.stdout;
+  const absolute = isAbsolute(raw) ? raw : resolve(repo, raw);
+  return realpathSync(absolute);
+}
+
+function computeBindingIdentity(context, config) {
+  return {
+    repoCommonDir: gitCommonDir(context.repo),
+    configSha256: config.ok ? config.fingerprint.sha256 : null,
+  };
+}
+
+function bindingPathFor(issueDir) {
+  return join(issueDir, "repo-binding.json");
+}
+
+function readRepoBinding(issueDir) {
+  const path = bindingPathFor(issueDir);
+  if (!existsSync(path)) return { ok: true, exists: false, path };
+  const loaded = loadJson(path, "repository binding");
+  if (!loaded.ok || !isObject(loaded.value)) {
+    return {
+      ok: false,
+      exists: true,
+      path,
+      error: `invalid repository binding ${path}: ${loaded.ok ? "not an object" : loaded.error}`,
+    };
+  }
+  const value = loaded.value;
+  if (
+    value.schema !== 1 ||
+    !isNonEmptyString(value.repoCommonDir) ||
+    typeof value.configSha256 !== "string" ||
+    !HEX64.test(value.configSha256)
+  ) {
+    return {
+      ok: false,
+      exists: true,
+      path,
+      error: `invalid repository binding ${path}: expected schema 1, repoCommonDir, and 64-hex configSha256`,
+    };
+  }
+  return {
+    ok: true,
+    exists: true,
+    path,
+    binding: {
+      schema: 1,
+      repoCommonDir: value.repoCommonDir,
+      configSha256: value.configSha256.toLowerCase(),
+    },
+  };
+}
+
+function bindingBytes(identity) {
+  return Buffer.from(
+    JSON.stringify(
+      {
+        schema: 1,
+        repoCommonDir: identity.repoCommonDir,
+        configSha256: identity.configSha256,
+      },
+      null,
+      2,
+    ) + "\n",
+    "utf8",
+  );
+}
+
+function verifyEvidenceBinding(context, config, issueDir, { required = false } = {}) {
+  if (!context.external) return { ok: true, identity: null, exists: false };
+  if (!config.ok) {
+    return {
+      ok: false,
+      error: `cannot verify repository/config binding without valid config: ${config.error}`,
+      hint: "fix the configured config file and re-run in external mode",
+      identity: null,
+    };
+  }
+  const identity = computeBindingIdentity(context, config);
+  const loaded = readRepoBinding(issueDir);
+  if (!loaded.ok) {
+    return {
+      ok: false,
+      error: loaded.error,
+      hint: "repair or archive the issue repository binding, then re-prepare evidence in external mode",
+      identity,
+    };
+  }
+  if (!loaded.exists) {
+    if (required) {
+      return {
+        ok: false,
+        error: `missing repository/config binding ${loaded.path} for target ${identity.repoCommonDir} and config ${identity.configSha256}`,
+        hint: "run prepare in external mode after fresh Verifier acceptance, or archive old issue evidence and re-prepare",
+        identity,
+      };
+    }
+    return { ok: true, identity, exists: false };
+  }
+  if (
+    loaded.binding.repoCommonDir !== identity.repoCommonDir ||
+    loaded.binding.configSha256 !== identity.configSha256
+  ) {
+    return {
+      ok: false,
+      error: `repository/config binding mismatch: evidence is bound to ${loaded.binding.repoCommonDir} config ${loaded.binding.configSha256}, current target is ${identity.repoCommonDir} config ${identity.configSha256}`,
+      hint: "old evidence is rejected after repo move/reclone or config byte change; archive old evidence, re-accept with an independent Verifier, and re-run prepare in external mode",
+      identity,
+    };
+  }
+  return { ok: true, identity, exists: true };
+}
+
+function bindingFields(identity) {
+  return identity
+    ? { repoBinding: { repoCommonDir: identity.repoCommonDir, configSha256: identity.configSha256 } }
+    : {};
+}
+
+function verifyIntentBinding(intent, identity) {
+  if (!identity) return { ok: true };
+  const recorded = intent?.repoBinding;
+  if (
+    !isObject(recorded) ||
+    recorded.repoCommonDir !== identity.repoCommonDir ||
+    recorded.configSha256 !== identity.configSha256
+  ) {
+    return {
+      ok: false,
+      error: `intent repository/config binding does not match current target ${identity.repoCommonDir} config ${identity.configSha256}`,
+    };
+  }
+  return { ok: true };
 }
 
 function uniqueJoin(values) {
@@ -473,8 +653,8 @@ function uniqueJoin(values) {
 }
 
 function runDryRun(opts, getConfig) {
-  const repo = resolveRepo(opts);
-  const config = getConfig(repo);
+  const context = resolveContext(opts);
+  const config = getConfig(context);
   let failed = false;
   if (!config.ok) {
     console.log(`FAIL config: ${config.error}`);
@@ -494,7 +674,7 @@ function runDryRun(opts, getConfig) {
   if (opts.issue) {
     slugs.push(opts.issue);
   } else {
-    const issuesDir = join(repo, ".rope", "issues");
+    const issuesDir = join(context.evidenceRoot, ".rope", "issues");
     try {
       for (const entry of readdirSync(issuesDir, { withFileTypes: true })) {
         if (!entry.isDirectory()) continue;
@@ -508,7 +688,16 @@ function runDryRun(opts, getConfig) {
   }
 
   for (const slug of slugs) {
-    const manifestPath = join(repo, ".rope", "issues", slug, "manifest.json");
+    if (context.external && config.ok) {
+      const binding = verifyEvidenceBinding(context, config, context.issueDir(slug), { required: false });
+      if (!binding.ok) {
+        console.log(`FAIL BINDING: ${binding.error}`);
+        console.log(`HINT BINDING: ${binding.hint}`);
+        failed = true;
+        continue;
+      }
+    }
+    const manifestPath = context.issueDir(slug) + "/manifest.json";
     const validated = validateOne(slug, manifestPath);
     if (!validated.ok) {
       console.log(`FAIL manifest ${slug}: ${validated.error}`);
@@ -888,7 +1077,7 @@ function normalizeVerifiedDispatch(value) {
   };
 }
 
-function verifyVerifierReceiptWithHost(coordinator, config, receipt) {
+function verifyVerifierReceiptWithHost(lookupCwd, config, receipt) {
   const template = config?.ok ? config.config.dispatch?.verifyReceiptCommand : undefined;
   if (!isNonEmptyString(template)) {
     return {
@@ -912,7 +1101,7 @@ function verifyVerifierReceiptWithHost(coordinator, config, receipt) {
     .replaceAll("<dispatch_id>", receipt.dispatchId)
     .replaceAll("<task_id>", receipt.taskId)
     .replaceAll("<handle>", receipt.handle);
-  const run = spawnSync(command, { cwd: coordinator, shell: true, encoding: "utf8" });
+  const run = spawnSync(command, { cwd: lookupCwd, shell: true, encoding: "utf8" });
   if (run.status !== 0) {
     const output = `${run.stdout ?? ""}${run.stderr ?? ""}`.trim();
     const tail = output.length > 300 ? output.slice(-300) : output;
@@ -1249,7 +1438,7 @@ function checkWorktreeFingerprint(candidateDir) {
   };
 }
 
-function collectCheckFingerprint({ config, coordinator, candidateSha, candidateDir, runDir }) {
+function collectCheckFingerprint({ config, coordinator, candidateSha, candidateDir, runDir, binding }) {
   const worktree = checkWorktreeFingerprint(candidateDir);
   const checkScriptFiles = config.config.checkScripts.map((rel) => ({
     path: rel,
@@ -1273,6 +1462,7 @@ function collectCheckFingerprint({ config, coordinator, candidateSha, candidateD
         coordinator: config.fingerprint ?? fileFingerprint(config.path),
         execution: fileFingerprint(join(runDir, ".rope", "config.json")),
       },
+      binding: binding ?? null,
       checkScriptFiles,
       worktreeState: worktree,
       environment: environmentFingerprint(),
@@ -1301,6 +1491,9 @@ function cacheMismatchReason(record, fingerprint) {
   const old = record.fingerprint;
   if (old.candidateSha !== fingerprint.candidateSha) return "candidate SHA changed";
   if (old.checkCommand !== fingerprint.checkCommand) return "resolved check command changed";
+  if (stableSerialize(old.binding ?? null) !== stableSerialize(fingerprint.binding ?? null)) {
+    return "repository/config binding changed";
+  }
   if (stableSerialize(old.execution) !== stableSerialize(fingerprint.execution)) {
     return "execution directory changed";
   }
@@ -1351,13 +1544,14 @@ function clearCheckCache(path) {
 }
 
 async function evaluate(opts, options = {}) {
-  const coordinator = resolveRepo(opts);
+  const context = resolveContext(opts);
+  const coordinator = context.repo;
   const slug = requireOpt(opts, "issue");
-  const issueDir = join(coordinator, ".rope", "issues", slug);
+  const issueDir = context.issueDir(slug);
   const manifestPath = join(issueDir, "manifest.json");
   const dispatchPath = join(issueDir, "dispatch.json");
   const config =
-    options.config ?? (options.getConfig ? options.getConfig(coordinator) : loadConfig(coordinator));
+    options.config ?? (options.getConfig ? options.getConfig(context) : loadConfig(context));
   const candidateCtx = resolveCandidateContext(opts, coordinator);
   const candidateSha = candidateCtx.candidateSha ?? null;
   const candidateDir = candidateCtx.candidateDir ?? null;
@@ -1370,6 +1564,15 @@ async function evaluate(opts, options = {}) {
       ...meta,
     });
   };
+  let bindingIdentity = null;
+  if (context.external) {
+    const bindingCheck = verifyEvidenceBinding(context, config, issueDir, { required: true });
+    if (!bindingCheck.ok) {
+      addAggregate("BINDING", [bindingCheck.error], [bindingCheck.hint]);
+    } else {
+      bindingIdentity = bindingCheck.identity;
+    }
+  }
 
   if (!candidateCtx.ok) {
     add("CANDIDATE", false, candidateCtx.error, {
@@ -1696,6 +1899,7 @@ async function evaluate(opts, options = {}) {
             candidateSha,
             candidateDir,
             runDir,
+            binding: bindingIdentity,
           });
           const cached = readCheckCache(cachePath);
           const hit =
@@ -1785,7 +1989,7 @@ async function evaluate(opts, options = {}) {
           reasons.push("cannot verify verifierReceipt against authoritative host dispatch records because .rope/config.json is invalid");
           hints.push("fix .rope/config.json including dispatch.verifyReceiptCommand, then re-run the gate");
         } else {
-          const hostVerified = verifyVerifierReceiptWithHost(coordinator, config, receiptValidated.receipt);
+          const hostVerified = verifyVerifierReceiptWithHost(context.evidenceRoot, config, receiptValidated.receipt);
           if (!hostVerified.ok) {
             reasons.push(hostVerified.error);
             hints.push(hostVerified.hint);
@@ -2640,10 +2844,29 @@ function normalizeReceiptPayload(value, intent) {
   return { ok: true, receipt, manual, expectedName };
 }
 
-function resolveIssueDirFromPath(filePath, opts, label) {
+function resolveIssueDirFromPath(filePath, opts, label, context = null) {
   const resolved = resolve(filePath);
-  if (opts.coordinator && opts.issue) {
-    const coordinator = resolve(opts.coordinator);
+  const forward = resolved.replace(/\\/g, "/");
+  if (context?.external) {
+    let slug = opts.issue ?? null;
+    if (!slug) {
+      const match = /\/\.rope\/issues\/([^/]+)\/[^/]+$/.exec(forward);
+      if (match) slug = match[1];
+    }
+    if (!slug) {
+      return { ok: false, error: `${label} path ${resolved} must be under <evidence-root>/.rope/issues/<slug>/` };
+    }
+    const issueDir = context.issueDir(slug);
+    if (dirname(resolved) !== issueDir) {
+      return {
+        ok: false,
+        error: `${label} path ${resolved} must be inside external issue evidence directory ${issueDir}`,
+      };
+    }
+    return { ok: true, issueDir, coordinator: context.repo, slug, filePath: resolved };
+  }
+  if ((opts.coordinator || opts.repo) && opts.issue) {
+    const coordinator = resolveRepo(opts);
     const issueDir = join(coordinator, ".rope", "issues", opts.issue);
     if (dirname(resolved) !== issueDir) {
       return {
@@ -2653,7 +2876,6 @@ function resolveIssueDirFromPath(filePath, opts, label) {
     }
     return { ok: true, issueDir, coordinator, slug: opts.issue, filePath: resolved };
   }
-  const forward = resolved.replace(/\\/g, "/");
   const match = /^(.*)\/\.rope\/issues\/([^/]+)\/[^/]+$/.exec(forward);
   if (!match) {
     return { ok: false, error: `${label} path ${resolved} must be under .rope/issues/<slug>/` };
@@ -2717,11 +2939,35 @@ function writeManualResolution({ intentPath, intent, receipt, receiptName, recei
 function runRecordReceipt(opts) {
   const fileArg = requireOpt(opts, "file");
   const payloadArg = requireOpt(opts, "payloadFile");
-  const resolved = resolveIssueDirFromPath(fileArg, opts, "receipt");
+  let context = null;
+  let bindingIdentity = null;
+  try {
+    if (resolveExternalFlags(opts)) context = resolveContext(opts);
+  } catch (error) {
+    console.log(`FAIL RECORD RECEIPT: ${error.message}`);
+    console.log("HINT RECORD RECEIPT: pass --repo <target-repo> --config <file> --evidence-root <root> together in external mode");
+    return 1;
+  }
+  const resolved = resolveIssueDirFromPath(fileArg, opts, "receipt", context);
   if (!resolved.ok) {
     console.log(`FAIL RECORD RECEIPT: ${resolved.error}`);
     console.log("HINT RECORD RECEIPT: pass --file <issueDir>/receipt-<action>-<sha>.json or --coordinator/--issue with the exact path");
     return 1;
+  }
+  if (context?.external) {
+    const config = loadConfig(context);
+    if (!config.ok) {
+      console.log(`FAIL CONFIG: ${config.error}`);
+      console.log("HINT RECORD RECEIPT: fix the configured config file and re-run in external mode");
+      return 1;
+    }
+    const binding = verifyEvidenceBinding(context, config, resolved.issueDir, { required: true });
+    if (!binding.ok) {
+      console.log(`FAIL BINDING: ${binding.error}`);
+      console.log(`HINT BINDING: ${binding.hint}`);
+      return 1;
+    }
+    bindingIdentity = binding.identity;
   }
   const receiptName = basename(resolved.filePath);
   const receiptMatch = RECEIPT_FILE_RE.exec(receiptName);
@@ -2743,6 +2989,16 @@ function runRecordReceipt(opts) {
     console.log(`FAIL RECOVERY: ${intents.error}`);
     console.log("HINT RECOVERY: inspect the issue intent evidence; do not overwrite audited records");
     return 1;
+  }
+  if (bindingIdentity) {
+    for (const entry of intents.matches) {
+      const check = verifyIntentBinding(entry.intent, bindingIdentity);
+      if (!check.ok) {
+        console.log(`FAIL BINDING: ${check.error}`);
+        console.log("HINT BINDING: keep intent and receipt evidence bound to the same target repository and config bytes; re-accept and re-prepare after changes");
+        return 1;
+      }
+    }
   }
   if (intents.matches.length === 0) {
     console.log(`FAIL RECOVERY: no persisted intent exists for ${action} ${sha}; refusing to backfill an action receipt`);
@@ -2863,8 +3119,51 @@ function runReleaseIntent(opts) {
   let coordinator = null;
   let intentPath = null;
   let resolvedIssue = null;
-  if (opts.coordinator && opts.issue) {
-    coordinator = resolve(opts.coordinator);
+  let context = null;
+  let bindingIdentity = null;
+  let external = false;
+  try {
+    external = resolveExternalFlags(opts);
+    if (external) context = resolveContext(opts);
+  } catch (error) {
+    console.log(`FAIL RELEASE INTENT: ${error.message}`);
+    console.log("HINT RELEASE INTENT: pass --repo <target-repo> --config <file> --evidence-root <root> together in external mode");
+    return 1;
+  }
+  if (external) {
+    if (opts.issue) {
+      issueDir = context.issueDir(opts.issue);
+      intentPath = isAbsolute(intentArg) ? resolve(intentArg) : resolve(issueDir, intentArg);
+    } else if (isAbsolute(intentArg)) {
+      resolvedIssue = resolveIssueDirFromPath(intentArg, opts, "intent", context);
+      if (!resolvedIssue.ok) {
+        console.log(`FAIL RELEASE INTENT: ${resolvedIssue.error}`);
+        console.log("HINT RELEASE INTENT: pass --repo/--config/--evidence-root and --issue with the issue intent file");
+        return 1;
+      }
+      issueDir = resolvedIssue.issueDir;
+      intentPath = resolvedIssue.filePath;
+    } else {
+      console.log("FAIL RELEASE INTENT: missing required --issue or absolute intent path");
+      console.log("HINT RELEASE INTENT: pass --repo <target-repo> --config <file> --evidence-root <root> --issue <slug> --intent <intent-...json>");
+      return 1;
+    }
+    const config = loadConfig(context);
+    if (!config.ok) {
+      console.log(`FAIL CONFIG: ${config.error}`);
+      console.log("HINT RELEASE INTENT: fix the configured config file and re-run in external mode");
+      return 1;
+    }
+    const binding = verifyEvidenceBinding(context, config, issueDir, { required: true });
+    if (!binding.ok) {
+      console.log(`FAIL BINDING: ${binding.error}`);
+      console.log(`HINT BINDING: ${binding.hint}`);
+      return 1;
+    }
+    bindingIdentity = binding.identity;
+    coordinator = context.repo;
+  } else if ((opts.coordinator || opts.repo) && opts.issue) {
+    coordinator = resolveRepo(opts);
     issueDir = join(coordinator, ".rope", "issues", opts.issue);
     intentPath = isAbsolute(intentArg) ? resolve(intentArg) : resolve(issueDir, intentArg);
   } else if (isAbsolute(intentArg)) {
@@ -2904,6 +3203,14 @@ function runReleaseIntent(opts) {
     console.log("FAIL RELEASE INTENT: intent file name does not match its recorded action/SHA");
     console.log("HINT RELEASE INTENT: inspect the original intent; do not rename or rewrite audited intent facts");
     return 1;
+  }
+  if (bindingIdentity) {
+    const check = verifyIntentBinding(intent, bindingIdentity);
+    if (!check.ok) {
+      console.log(`FAIL BINDING: ${check.error}`);
+      console.log("HINT BINDING: keep intent evidence bound to the same target repository and config bytes; re-accept and re-prepare after changes");
+      return 1;
+    }
   }
   const resolutionPath = intentResolutionPath(intentPath);
   const evidenceBytes = readBuffer(resolve(evidenceArg));
@@ -3371,19 +3678,45 @@ function validatePrepareEvidence(value) {
 }
 
 function runPrepare(opts, getConfig) {
-  const coordinator = resolveRepo(opts);
+  const context = resolveContext(opts);
+  const coordinator = context.repo;
   const slug = requireOpt(opts, "issue");
   const candidateArg = requireOpt(opts, "candidateSha");
   const evidencePathArg = requireOpt(opts, "evidence");
+  const issueDir = context.issueDir(slug);
   const failures = [];
   const addFailure = (label, message, hint) => failures.push({ label, message, hint });
-  const config = getConfig(coordinator);
+  const config = getConfig(context);
   if (!config.ok) {
     addFailure(
       "CONFIG",
       config.error,
       "fix .rope/config.json fields named in the error, then re-run prepare",
     );
+  }
+  let bindingIdentity = null;
+  if (context.external && config.ok) {
+    const identity = computeBindingIdentity(context, config);
+    const existingBinding = readRepoBinding(issueDir);
+    if (!existingBinding.ok) {
+      addFailure(
+        "BINDING",
+        existingBinding.error,
+        "repair or archive the issue repository binding, then re-prepare evidence in external mode",
+      );
+    } else if (
+      existingBinding.exists &&
+      (existingBinding.binding.repoCommonDir !== identity.repoCommonDir ||
+        existingBinding.binding.configSha256 !== identity.configSha256)
+    ) {
+      addFailure(
+        "BINDING",
+        `repository/config binding mismatch: evidence is bound to ${existingBinding.binding.repoCommonDir} config ${existingBinding.binding.configSha256}, current target is ${identity.repoCommonDir} config ${identity.configSha256}`,
+        "old evidence is rejected after repo move/reclone or config byte change; archive old evidence, re-accept with an independent Verifier, and re-prepare in external mode",
+      );
+    } else {
+      bindingIdentity = identity;
+    }
   }
 
   let evidence = null;
@@ -3416,13 +3749,12 @@ function runPrepare(opts, getConfig) {
   }
 
   if (evidence && config.ok) {
-    const hostVerified = verifyVerifierReceiptWithHost(coordinator, config, evidence.verifierReceipt);
+    const hostVerified = verifyVerifierReceiptWithHost(context.evidenceRoot, config, evidence.verifierReceipt);
     if (!hostVerified.ok) {
       addFailure("VERIFIER_RECEIPT", hostVerified.error, hostVerified.hint);
     }
   }
 
-  const issueDir = join(coordinator, ".rope", "issues", slug);
   const manifestPath = join(issueDir, "manifest.json");
   const manifestBytes = readBuffer(manifestPath);
   const loadedManifest = loadJson(manifestPath, "manifest.json");
@@ -3719,6 +4051,14 @@ function runPrepare(opts, getConfig) {
       outputs.push(...approvalOutputs);
     }
   }
+  if (context.external && bindingIdentity) {
+    const bindingPath = bindingPathFor(issueDir);
+    const bytes = bindingBytes(bindingIdentity);
+    const existing = existsSync(bindingPath) ? readBuffer(bindingPath) : null;
+    if (existing === null || existing.equals(bytes)) {
+      outputs.push({ path: bindingPath, bytes });
+    }
+  }
 
   const pending = [];
   for (const output of outputs) {
@@ -3829,8 +4169,9 @@ function printSimpleResults(results) {
 }
 
 async function runMerge(opts, getConfig) {
-  const coordinator = resolveRepo(opts);
-  const config = getConfig(coordinator);
+  const context = resolveContext(opts);
+  const coordinator = context.repo;
+  const config = getConfig(context);
   const mainBranch = config.ok ? config.config.delivery.mainBranch : "main";
   const targetBranch = opts.targetBranch ?? mainBranch;
   const branchFailure =
@@ -3874,7 +4215,17 @@ async function runMerge(opts, getConfig) {
     return 1;
   }
   const slug = requireOpt(opts, "issue");
-  const issueDir = join(coordinator, ".rope", "issues", slug);
+  const issueDir = context.issueDir(slug);
+  let bindingIdentity = null;
+  if (context.external) {
+    const binding = verifyEvidenceBinding(context, config, issueDir, { required: true });
+    if (!binding.ok) {
+      console.log(`FAIL BINDING: ${binding.error}`);
+      console.log(`HINT BINDING: ${binding.hint}`);
+      return 1;
+    }
+    bindingIdentity = binding.identity;
+  }
   const approvalPath = resolve(opts.approval);
   const approvalBytes = readBuffer(approvalPath);
   const intentPlan = beginActionIntent({
@@ -3885,6 +4236,7 @@ async function runMerge(opts, getConfig) {
       previousSha: targetCommit.stdout.toLowerCase(),
       targetBranch: mainBranch,
       targetRef,
+      ...bindingFields(bindingIdentity),
       approvalFile: basename(approvalPath),
       ...(approvalBytes !== null ? { approvalSha256: sha256(approvalBytes) } : {}),
     },
@@ -3918,9 +4270,10 @@ async function runMerge(opts, getConfig) {
 }
 
 function runPreflight(opts, getConfig) {
-  const coordinator = resolveRepo(opts);
+  const context = resolveContext(opts);
+  const coordinator = context.repo;
   const slug = requireOpt(opts, "issue");
-  const config = getConfig(coordinator);
+  const config = getConfig(context);
   let failed = false;
   if (!config.ok) {
     console.log(`FAIL config: ${config.error}`);
@@ -3929,13 +4282,24 @@ function runPreflight(opts, getConfig) {
   } else {
     console.log("PASS config");
   }
+  const issueDir = context.issueDir(slug);
+  if (context.external && config.ok) {
+    const binding = verifyEvidenceBinding(context, config, issueDir, {
+      required: existsSync(join(issueDir, "dispatch.json")),
+    });
+    if (!binding.ok) {
+      console.log(`FAIL BINDING: ${binding.error}`);
+      console.log(`HINT BINDING: ${binding.hint}`);
+      return 1;
+    }
+  }
 
   const issueRel = `.rope/issues/${slug}/manifest.json`;
   if (config.ok) {
     const protectedPaths = [".rope/config.json", issueRel, ...config.config.checkScripts];
     console.log(`PASS PROTECTED: precheck ${protectedPaths.join(", ")}`);
   }
-  const actualManifestPath = join(coordinator, ".rope", "issues", slug, "manifest.json");
+  const actualManifestPath = join(issueDir, "manifest.json");
   const loaded = loadJson(actualManifestPath, issueRel);
   if (!loaded.ok) {
     console.log(`FAIL MANIFEST ${slug}: ${loaded.error}`);
@@ -3964,15 +4328,17 @@ function runPreflight(opts, getConfig) {
 }
 
 function runPush(opts, getConfig) {
-  const repo = resolveRepo(opts);
-  const issueContext = resolveIssueContext(opts, repo, opts.approval ? resolve(opts.approval) : null);
+  const context = resolveContext(opts);
+  const repo = context.repo;
+  const issueContext = resolveIssueContext(opts, context, opts.approval ? resolve(opts.approval) : null);
   const slug = issueContext.slug;
   const issueDir = issueContext.issueDir;
-  const config = getConfig(repo);
+  const config = getConfig(context);
   const results = [];
   const formatNotices = [];
   let approvalLineage = null;
   let intentPlan = null;
+  let bindingIdentity = null;
   if (!config.ok) {
     results.push({
       id: "CONFIG",
@@ -3980,6 +4346,23 @@ function runPush(opts, getConfig) {
       reason: config.error,
       hint: "fix .rope/config.json fields named in the error, then re-run push",
     });
+  }
+  if (context.external && config.ok) {
+    if (!issueDir) {
+      results.push({
+        id: "BINDING",
+        ok: false,
+        reason: "cannot verify repository/config binding without issue evidence directory",
+        hint: "pass --issue <slug> or --approval under <evidence-root>/.rope/issues/<slug>/",
+      });
+    } else {
+      const binding = verifyEvidenceBinding(context, config, issueDir, { required: true });
+      if (!binding.ok) {
+        results.push({ id: "BINDING", ok: false, reason: binding.error, hint: binding.hint });
+      } else {
+        bindingIdentity = binding.identity;
+      }
+    }
   }
   const mainBranch = config.ok ? config.config.delivery.mainBranch : "main";
   results.push(...collectMainCheckoutResults(repo, mainBranch));
@@ -4056,6 +4439,7 @@ function runPush(opts, getConfig) {
         remote,
         targetBranch: mainBranch,
         previousSha: headSha,
+        ...bindingFields(bindingIdentity),
         ...(approvalPath ? { approvalFile: basename(approvalPath) } : {}),
         ...(approvalBytes !== null ? { approvalSha256: sha256(approvalBytes) } : {}),
       },
@@ -4096,15 +4480,17 @@ function runPush(opts, getConfig) {
 }
 
 function runPublish(opts, getConfig) {
-  const repo = resolveRepo(opts);
-  const issueContext = resolveIssueContext(opts, repo, opts.approval ? resolve(opts.approval) : null);
+  const context = resolveContext(opts);
+  const repo = context.repo;
+  const issueContext = resolveIssueContext(opts, context, opts.approval ? resolve(opts.approval) : null);
   const slug = issueContext.slug;
   const issueDir = issueContext.issueDir;
-  const config = getConfig(repo);
+  const config = getConfig(context);
   const results = [];
   const formatNotices = [];
   let approvalLineage = null;
   let intentPlan = null;
+  let bindingIdentity = null;
   if (!config.ok) {
     results.push({
       id: "CONFIG",
@@ -4112,6 +4498,23 @@ function runPublish(opts, getConfig) {
       reason: config.error,
       hint: "fix .rope/config.json fields named in the error, then re-run publish",
     });
+  }
+  if (context.external && config.ok) {
+    if (!issueDir) {
+      results.push({
+        id: "BINDING",
+        ok: false,
+        reason: "cannot verify repository/config binding without issue evidence directory",
+        hint: "pass --issue <slug> or --approval under <evidence-root>/.rope/issues/<slug>/",
+      });
+    } else {
+      const binding = verifyEvidenceBinding(context, config, issueDir, { required: true });
+      if (!binding.ok) {
+        results.push({ id: "BINDING", ok: false, reason: binding.error, hint: binding.hint });
+      } else {
+        bindingIdentity = binding.identity;
+      }
+    }
   }
   const mainBranch = config.ok ? config.config.delivery.mainBranch : "main";
   results.push(...collectMainCheckoutResults(repo, mainBranch));
@@ -4318,6 +4721,7 @@ function runPublish(opts, getConfig) {
         previousSha: headSha,
         version: approvedVersion,
         tag: approvedTag,
+        ...bindingFields(bindingIdentity),
         ...(approvalPath ? { approvalFile: basename(approvalPath) } : {}),
         ...(approvalBytes !== null ? { approvalSha256: sha256(approvalBytes) } : {}),
       },

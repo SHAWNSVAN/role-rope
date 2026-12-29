@@ -175,6 +175,28 @@ merge requires fresh candidate acceptance, and the consumed override plus
 human semantic-review obligation are recorded once (see role-kit config
 reference Approval Inheritance).
 
+**External child repositories:** the same-repo default keeps
+`<repo>/.rope/config.json` and `<repo>/.rope/issues/<slug>/`. External mode
+requires explicit target repo plus paired `--config <file>` and
+`--evidence-root <root>` on every command that reads or writes delivery
+evidence (`dry-run`, `preflight`, `prepare`, `merge`/`--check-only`, `push`,
+`publish`, `record-receipt`, `release-intent`). Evidence lives only under
+`<root>/.rope/issues/<slug>/`; never inherit a parent/coordinator config and
+never create `<target>/.rope`. Git/ref/check/push/publish always run against
+the target repo; `dispatch.verifyReceiptCommand` runs from the evidence root.
+`prepare` writes `repo-binding.json` (`schema:1`, canonical realpath of
+`git rev-parse --git-common-dir` as `repoCommonDir`, sha256 of actual read
+config bytes as `configSha256`); delivery commands, check-cache fingerprints,
+and action intents verify it. Same-repo worktrees share a binding; repo
+move/reclone, config byte changes, swapped config/evidence, and same
+SHA/slug in another repo fail `BINDING` without side effects. Re-binding
+requires archiving old evidence, fresh independent acceptance, and fresh
+`prepare`; trust is limited to the local trusted Coordinator and host
+interface. Use the release brief's external flags (`--tool`, `--repo`,
+`--config`, `--evidence-root`) to write the canonical Verifier verdict path
+directly; full executable entries and recovery steps are in the role-kit
+config reference.
+
 **Summary-only consumption:** before approval, use `merge --check-only` once
 for branch checks; then run one delivery command for the approved action. Read
 only the gate's printed PASS/FAIL check names, HINT repair guidance, and exit

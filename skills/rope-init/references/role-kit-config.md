@@ -124,6 +124,107 @@ exit status, and do not duplicate the gate's evidence or diff checks by hand;
 see `rope-go/references/execution-rules.md` Delivery gate for the summary-only
 consumption contract.
 
+### External Child Repository Delivery (M5/C4)
+
+Default same-repo calls keep using `<repo>/.rope/config.json` and evidence under
+`<repo>/.rope/issues/<slug>/`. External child mode is explicit: pass target
+repository `--repo <target-repo>` plus paired `--config <config-file>` and
+`--evidence-root <root>` on every command that reads or writes delivery
+evidence (including `dry-run`, `preflight`, `prepare`, `merge`/`--check-only`,
+`push`, `publish`, `record-receipt`, and `release-intent`). Passing only one of
+`--config`/`--evidence-root` fails; a child repo without `.rope` never inherits
+the parent/coordinator config and the gate never creates `<target>/.rope`.
+Evidence is written and read only under `<root>/.rope/issues/<slug>/`.
+Git refs/checks, push, version and publish commands always use the target
+repository; `dispatch.verifyReceiptCommand` runs from the evidence root
+(`<root>`) so management scripts can use evidence-root-relative paths or
+absolute paths. Config `check`/`checkScripts` remain target-repository-relative.
+
+Executable same-repo entry (ordinary project with `.rope/`):
+
+```bash
+node .rope/scripts/delivery-gate.mjs preflight --coordinator <repo> --issue <slug>
+node .rope/scripts/delivery-gate.mjs prepare --coordinator <repo> --issue <slug> \
+  --candidate-sha <sha> --evidence <evidence.json>
+node .rope/scripts/delivery-gate.mjs merge --check-only --coordinator <repo> \
+  --issue <slug> --candidate-sha <sha>
+node .rope/scripts/delivery-gate.mjs merge --coordinator <repo> --issue <slug> \
+  --candidate-sha <sha> --approval .rope/issues/<slug>/approval-merge.json
+node .rope/scripts/delivery-gate.mjs push --coordinator <repo> --issue <slug> \
+  --approval .rope/issues/<slug>/approval-push.json
+node .rope/scripts/delivery-gate.mjs publish --coordinator <repo> --issue <slug> \
+  --approval .rope/issues/<slug>/approval-publish.json
+```
+
+Executable external entry for a `.rope`-less child repository (management
+directory stores config and evidence; target repository has no `.rope`):
+
+```bash
+GATE=<installed-role-kit>/.rope/scripts/delivery-gate.mjs
+MGMT=<management-root>
+CHILD=<target-child-repo>
+SLUG=<issue-slug>
+node "$GATE" preflight --repo "$CHILD" --config "$MGMT/config.json" \
+  --evidence-root "$MGMT" --issue "$SLUG"
+node "$GATE" prepare --repo "$CHILD" --config "$MGMT/config.json" \
+  --evidence-root "$MGMT" --issue "$SLUG" \
+  --candidate-sha <sha> --evidence "$MGMT/evidence.json"
+node "$GATE" merge --check-only --repo "$CHILD" --config "$MGMT/config.json" \
+  --evidence-root "$MGMT" --issue "$SLUG" --candidate-sha <sha>
+node "$GATE" merge --repo "$CHILD" --config "$MGMT/config.json" \
+  --evidence-root "$MGMT" --issue "$SLUG" --candidate-sha <sha> \
+  --approval "$MGMT/.rope/issues/$SLUG/approval-merge.json"
+node "$GATE" push --repo "$CHILD" --config "$MGMT/config.json" \
+  --evidence-root "$MGMT" --issue "$SLUG" \
+  --approval "$MGMT/.rope/issues/$SLUG/approval-push.json"
+node "$GATE" publish --repo "$CHILD" --config "$MGMT/config.json" \
+  --evidence-root "$MGMT" --issue "$SLUG" \
+  --approval "$MGMT/.rope/issues/$SLUG/approval-publish.json"
+```
+
+Binding and isolation: `prepare` writes
+`<root>/.rope/issues/<slug>/repo-binding.json` with `schema: 1`,
+`repoCommonDir` = canonical realpath of `git -C <target> rev-parse
+--git-common-dir` (shared by all worktrees of the same clone), and
+`configSha256` = sha256 of the actual bytes read from the configured file.
+Every external command that reads or writes evidence verifies this binding;
+the check-cache fingerprint and action intents (`repoBinding`) carry the same
+identity. Swapping configs or evidence between repos, changing config bytes,
+moving or re-cloning the target, or reusing the same SHA/slug in another repo
+fails named (`FAIL BINDING` / `BINDING`) without side effects. Same-repo
+worktrees keep the same common-dir binding. This identity does not prove
+authorship cryptographically; the trust boundary is the local trusted
+Coordinator and host interface.
+
+Re-binding and re-preparing old evidence: old evidence bound to another
+common-dir/config digest is rejected, not auto-rebound. Preserve/archive the
+old `<root>/.rope/issues/<slug>/` directory outside the active evidence tree,
+create a fresh issue directory with the same or new manifest and canonical
+Verifier verdict, obtain fresh host-verified acceptance evidence, then run
+`prepare` to write the new `repo-binding.json`. Historical same-repo evidence
+without `repo-binding.json` may continue only when the same report bytes can be
+rebound by re-running `prepare` in external mode against the authoritative
+host receipt and existing output bytes agree; a legacy dispatch lacking
+`verifierReceipt` still fails by name. Never copy old approvals, dispatch,
+verdict, binding, intents, receipts, or resolutions between repos/configs.
+
+When an action result is unknown, the manual recovery rules remain
+`record-receipt` and `release-intent`; in external mode add the same explicit
+`--repo <target> --config <file> --evidence-root <root>` context (plus
+`--issue <slug>` for ambiguous paths). Recovery rejects `FAIL BINDING` if the
+target/config/evidence binding changed; restore the exact target/config identity
+or re-accept and re-prepare fresh evidence before recording any receipt or
+release. Never edit or move old intent files.
+
+For a real host configuration example (including the host-preset dispatch
+commands and read-only receipt lookup), see the package README. Keep
+`dispatch.verifyReceiptCommand` as the host's read-only authoritative lookup
+configured by `detect-harness.mjs`; it must require `ok:true` plus a completed/
+succeeded dispatch, worker, and projection record matching the task/dispatch/
+handle and configured verifier seat. Project `check`, `versionCommand`, and
+`publishCommand` remain project- and management-defined and non-destructive
+until explicit approval.
+
 - `dry-run --repo <path>`: validate config and issue manifests without git or
   checks, aggregating independent config and manifest failures.
 - `preflight --coordinator <path> --issue <slug>`: validate config and the
@@ -340,7 +441,10 @@ is unknown. Per-issue evidence files under `.rope/issues/<slug>/`:
 - Manual recovery after crash, exit, receipt failure, restart, or unknown
   outcome: run `record-receipt --file <issueDir>/receipt-<action>-<sha>.json
   --payload-file <json>` (`--coordinator/--issue` optional when the file path
-  supplies the issue location). The payload must match the persisted intent's
+  supplies the issue location; in external mode pass `--repo <target-repo>
+  --config <file> --evidence-root <root>` together, plus `--issue <slug>` when
+  the path is ambiguous, and the gate verifies the evidence and intent
+  `repoBinding`). The payload must match the persisted intent's
   action, SHA, target object, and a valid `completedAt` not earlier than intent
   creation. Registration writes the receipt and completed audit resolution,
   leaves the original intent untouched, and is idempotent when repeated with
@@ -348,7 +452,9 @@ is unknown. Per-issue evidence files under `.rope/issues/<slug>/`:
   missing intent, or conflicting resolution is rejected (`FAIL RECOVERY`).
 - Only with evidence proving no effect may a human release an unresolved
   intent: `release-intent --coordinator <path> --issue <slug> --intent
-  <intent-...json> --evidence-file <json>`. Evidence requires `verifiedBy`
+  <intent-...json> --evidence-file <json>` (external mode uses `--repo
+  <target-repo> --config <file> --evidence-root <root> --issue <slug>` and
+  enforces the same binding). Evidence requires `verifiedBy`
   (non-wildcard), valid ISO `verifiedAt`, `reason`, and concrete `evidence`;
   optional `action`/`sha`/target fields must match the intent. Merge release
   rejects when the target ref equals the intent SHA or moved away from the old
@@ -451,7 +557,26 @@ node .rope/scripts/prepare-worktree-brief.mjs <worktree> <role> <issue-file> [ba
 
 Run it from the project checkout root that contains the installed
 `.rope/scripts/`; pass the destination worktree and an absolute issue-file
-path. Resolve the current shell's worktree selector with the host's selector
+path. For external child delivery, pass all four delivery flags together:
+
+```bash
+node <installed-role-kit>/.rope/scripts/prepare-worktree-brief.mjs <worktree> <role> <issue-file> [base] \
+  --tool <delivery-gate.mjs> --repo <target-repo> --config <config-file> --evidence-root <root> \
+  [--issue <slug>] [--candidate-sha <sha>]
+```
+
+`--tool` is the executable `delivery-gate.mjs` path; `--repo`, `--config`, and
+`--evidence-root` are the target repository, explicit single config file, and
+evidence root used by the gate. The four flags are paired and validated. The
+brief embeds `Delivery tool:`, `Target repo:`, `Delivery config:`, `Evidence
+root:`, and `Issue slug:` lines; for the Verifier role it directly prints the
+canonical `Merge evidence: write the final independent verdict directly to
+\`<root>/.rope/issues/<slug>/verdict-<candidateSha>.md\` for candidate
+\`<candidateSha>\`.` line (candidate from `--candidate-sha` or the Verifier
+worktree HEAD). The legacy `--merge-evidence <coordinator-worktree> <slug>
+<candidate-sha>` entry remains available for ordinary same-repo projects. The
+ordinary positional invocation without flags is unchanged and remains the
+same-repo entry for projects that contain `.rope`. Resolve the current shell's worktree selector with the host's selector
 query instead of parsing paths or listing all worktrees. The destination
 worktree may lack uncommitted `.rope/` files.
 

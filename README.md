@@ -90,6 +90,63 @@ acceptance or authorization. Rope does not run a Monitor or polling observer.
 Orca's preset uses native orchestration for supervised worker launch, release,
 and follow-up; its bundled orchestration skill is not started to replace Rope.
 
+For a child repository without its own `.rope/`, the coordinator can run the
+same gate in external mode with explicit target repo, single config file, and
+paired child evidence root; evidence stays in the management root, the child
+stays free of Rope files, and repository/config identity binds the evidence and
+delivery action caches. The release brief accepts matching external flags and
+prints the canonical Verifier verdict path directly. See the role-kit config
+reference for executable entries, binding rules, re-preparing old evidence, and
+manual recovery steps.
+
+Real Orca external management config example (passed with `--config <file>`;
+`dispatch` uses the Orca host preset commands and read-only receipt lookup):
+
+```json
+{
+  "check": "npm test",
+  "checkScripts": [],
+  "worktreeSetup": "host-managed",
+  "agents": {
+    "executor": { "host": "pi", "model": "group/executor", "thinking": "high" },
+    "executorText": { "host": "codebuddy", "model": "hy4.1-flash-paid", "thinking": "medium" },
+    "orchestrator": { "host": "pi", "model": "group/orchestrator", "thinking": "high" },
+    "verifier": [{ "host": "pi", "model": "group/verifier", "thinking": "high" }]
+  },
+  "dispatch": {
+    "command": "orca orchestration worker-start --environment local",
+    "agent": "pi",
+    "promptPrefix": "[AGENT-DISPATCH] 先读当前工作区根目录 AGENTS.override.md",
+    "closeCommand": "orca orchestration worker-release --dispatch <dispatch_id>",
+    "resumeCommand": "orca orchestration send --to dispatch:<dispatch_id> --subject '<follow-up>' --body-file <path>",
+    "verifyReceiptCommand": "orca orchestration worker-show --dispatch <dispatch_id> --json --full"
+  },
+  "delivery": {
+    "mainBranch": "main",
+    "remote": "origin",
+    "versionCommand": "node -p \"require('./package.json').version\"",
+    "publishCommand": "npm publish",
+    "tagPrefix": "v",
+    "docPaths": ["docs/"]
+  }
+}
+```
+
+Brief entry contract for release and total-repo local wiring:
+
+```bash
+node <installed-role-kit>/.rope/scripts/prepare-worktree-brief.mjs <worktree> <role> <issue-file> [base] \
+  --tool <delivery-gate.mjs> --repo <target-repo> --config <config-file> --evidence-root <root> \
+  [--issue <slug>] [--candidate-sha <sha>]
+```
+
+The four delivery flags are paired; For Verifier the brief prints the canonical
+`Merge evidence: write the final independent verdict directly to
+\`<root>/.rope/issues/<slug>/verdict-<candidateSha>.md\` for candidate
+\`<candidateSha>\`.` path. The ordinary same-repo positional form and legacy
+`--merge-evidence <coordinator-worktree> <slug> <candidate-sha>` remain
+compatible.
+
 ## What makes it different
 
 | Idea | What it buys you |

@@ -14,8 +14,11 @@ actual clean main-checkout fast-forward-only merge, precondition-safe skipped
 checks, advisory-only report formatting, single documentation follow-up
 approval inheritance with one-use override records, and immutable action
 intents/receipts/resolutions with manual recovery conflict rules), shared read-only dispatch, and
-the worktree `AGENTS.override.md` generation contract. Update the canonical
-file first; this spec stays a pointer.
+external child-repository delivery with explicit target repo/config/evidence
+root, Git common-dir plus actual config-byte binding for evidence and
+check/action caches, cross-repo isolation, and the release brief external
+flags/canonical Verifier verdict path, and the worktree `AGENTS.override.md`
+generation contract. Update the canonical file first; this spec stays a pointer.
 
 ## Closeout and pruning
 

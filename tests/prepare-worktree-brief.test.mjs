@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -206,6 +206,51 @@ test("prepare-worktree-brief excludes the override in shared local git exclude",
     assert.equal(git(fixture.project, ["diff", "--name-only"]), "");
     assert.equal(git(fixture.project, ["status", "--porcelain"]), projectBefore);
     assert.equal(readFileSync(join(fixture.worktree, "AGENTS.md"), "utf8"), AGENTS_TEXT);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test("prepare-worktree-brief external delivery context renders canonical Verifier verdict path", () => {
+  const fixture = makeFixture();
+  try {
+    const configFile = join(fixture.project, "delivery-config.json");
+    write(configFile, "{}\n");
+    const head = git(fixture.worktree, ["rev-parse", "HEAD"]);
+    const realProject = realpathSync(fixture.project);
+    const realWorktree = realpathSync(fixture.worktree);
+    const realConfig = realpathSync(configFile);
+    const args = [
+      fixture.worktree,
+      "verifier",
+      fixture.issueFile,
+      "--tool",
+      BRIEF_SOURCE,
+      "--repo",
+      fixture.worktree,
+      "--config",
+      configFile,
+      "--evidence-root",
+      fixture.project,
+    ];
+    const result = runBrief(fixture, args);
+    assert.equal(result.status, 0, result.output);
+    const override = readFileSync(join(fixture.worktree, "AGENTS.override.md"), "utf8");
+    assert.ok(override.includes(`Delivery tool: \`${BRIEF_SOURCE}\``));
+    assert.ok(override.includes(`Target repo: \`${realWorktree}\``));
+    assert.ok(override.includes(`Delivery config: \`${realConfig}\``));
+    assert.ok(override.includes(`Evidence root: \`${realProject}\``));
+    assert.ok(override.includes(`Issue slug: \`demo\``));
+    const verdict = join(realProject, ".rope", "issues", "demo", `verdict-${head}.md`);
+    assert.ok(
+      override.includes(
+        `Merge evidence: write the final independent verdict directly to \`${verdict}\` for candidate \`${head}\`.`,
+      ),
+    );
+
+    const partial = runBrief(fixture, args.slice(0, -2));
+    assert.equal(partial.status, 1, partial.output);
+    assert.match(partial.output, /--tool, --repo, --config, and --evidence-root must be passed together/);
   } finally {
     fixture.cleanup();
   }
