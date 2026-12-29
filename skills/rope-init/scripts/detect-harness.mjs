@@ -10,6 +10,8 @@ const ORCA_DISPATCH = {
   closeCommand: "orca orchestration worker-release --dispatch <dispatch_id>",
   resumeCommand:
     "orca orchestration send --to dispatch:<dispatch_id> --subject '<follow-up>' --body-file <path>",
+  verifyReceiptCommand:
+    "orca orchestration worker-show --dispatch <dispatch_id> --json --full",
 };
 
 function runProcess(command, args, env, timeout = 15000) {
@@ -611,7 +613,7 @@ function printReadable(result) {
     console.log(`Detected host preset: ${preset.id}`);
     console.log(`  binary: ${preset.binary}`);
     console.log("  dispatch preset values (confirm with the user before writing):");
-    for (const field of ["command", "agent", "promptPrefix", "closeCommand", "resumeCommand"]) {
+    for (const field of ["command", "agent", "promptPrefix", "closeCommand", "resumeCommand", "verifyReceiptCommand"]) {
       const value = preset.values[field];
       if (field === "agent" && value === null) {
         console.log("    agent: <from selected executor.host>");

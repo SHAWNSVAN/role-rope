@@ -66,13 +66,23 @@ instead of inventing identifiers or signals.
 - `dry-run --repo <path>` validates `.rope/config.json` (and manifest if
   present) without git or checks; failure means malformed configuration or
   manifest, not branch content.
+- `preflight --coordinator <path> --issue <slug>` validates config and the
+  coordinator-side manifest without checks or authorization, rejects
+  protected manifests tracked in HEAD/index or target main branch, prints
+  protected paths and freezes the manifest sha256; unrelated historical
+  branches do not block. Any `.rope/issues/*/manifest.json` committed in
+  HEAD/index, target branch, or candidate blocks the corresponding
+  `preflight`/`prepare`/`merge`/`push`/`publish` entrypoint with `FAIL
+  MANIFEST`.
 - `merge` accepts `--candidate <path>` or `--candidate-sha <sha>` (at least
   one; both require HEAD match), targets only the configured main branch, and
   requires `--approval <file>` matching `action:"merge"` and candidate SHA;
   `--check-only` checks without approval or merging. Candidate cleanliness,
   HEAD matching, temporary detached-worktree handling, five checks + H1 + F1,
   and waivers are specified in `references/execution-rules.md` Delivery gate;
-  only fast-forward merge is allowed, never a merge commit. An empty
+  only fast-forward merge is allowed, never a merge commit, and only from a
+  real clean checkout of the configured target main branch (detached or dirty
+  checkouts fail F1 with no ref/index change; no direct `update-ref` path). An empty
   `config.check` reports `未配置项目检查` and continues without a G5 PASS or
   cache reuse; missing/non-string or failing configured checks still fail.
   When merge approval is missing/invalid, the target branch precondition
@@ -97,10 +107,18 @@ instead of inventing identifiers or signals.
   the Verifier cannot write that path cannot produce machine-bound local merge
   evidence, so Coordinator reports `blocked` instead of saving on the Verifier's
   behalf or supplying a report file. Legacy headed evidence without a digest
-  remains readable through matching metadata headers. Provenance is limited to
-  coordinator-side file location, candidate/manifest/handle facts, and digest
-  integrity; the gate does not authenticate authorship or prevent a deliberate
-  Coordinator from writing that path, and claims no host attestation. Independently evaluable failures
+  remains readable through matching metadata headers only with a host-verified
+  `verifierReceipt` matching `handles.verifier`; historical evidence continues
+  only when the same report bytes can be rebound via prepare to the host
+  receipt, never by promoting an old conclusion. The Verifier writes the
+  verdict and settles first, then prepare runs; host lookup requires `ok:true`
+  and completed/succeeded dispatch, worker, projection, dispatch/task/handle
+  match, and a configured verifier seat, rejecting running/failed/stopped/
+  unknown records and missing `dispatch.verifyReceiptCommand` by name.
+  Provenance is limited to coordinator-side file location,
+  candidate/manifest/handle facts, host dispatch lookup, and digest integrity;
+  the gate does not authenticate authorship or prevent a deliberate Coordinator
+  from writing that path, and claims no host attestation. Independently evaluable failures
   are aggregated in one run with named `FAIL <id>` checks and actionable
   `HINT <id>` repair guidance; failures that cannot be evaluated remain named,
   and no ref moves while any blocking failure remains. Main advanced or dirty
@@ -109,7 +127,8 @@ instead of inventing identifiers or signals.
   Git-state invariants and blocking facts are reported before
   `FORMAT (advisory)` formatting advice; format-only defects stay non-blocking.
 - `push` and `publish` require current branch = main branch, clean worktree,
-  HEAD = approval `sha`, and matching approval action; `publish` also
+  no committed protected manifest in HEAD/index or target branch, HEAD =
+  approval `sha`, and matching approval action; `publish` also
   checks version/tag and config `check` against `delivery.versionCommand` and
   runs `delivery.publishCommand` only on all-pass; an empty config `check`
   reports `未配置项目检查` and continues without a check PASS.

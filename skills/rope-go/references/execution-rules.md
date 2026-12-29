@@ -197,13 +197,34 @@ partial verdict reuse remains unadopted.
 - `dry-run --repo <path>` validates `.rope/config.json` (and the issue
   manifest when present) without git or checks. Failure means malformed
   config/manifest, not branch behavior.
+- `preflight --coordinator <path> --issue <slug>` validates config and the
+  coordinator-side issue manifest without running checks or authorizing
+  delivery, prints `PASS PROTECTED` paths (`.rope/config.json`, the issue
+  `manifest.json`, config `checkScripts`), freezes `PASS MANIFEST <slug>:
+  coordinator-side sha256=<hex>`, and rejects a protected manifest tracked in
+  coordinator HEAD/index or committed on the target main branch. Unrelated
+  historical branches are never scanned, so deleting the tracked manifest from
+  the target while keeping an evidence copy and re-verifying needs no old-ref
+  deletion.
 - `prepare --coordinator <path> --issue <slug> --candidate-sha <sha>
   --evidence <json>` resolves the candidate commit, validates the frozen
-  manifest criteria blobs, evidence, and optional explicit authorization, and
-  writes existing-format dispatch and per-action approval evidence without
-  delivering. The independent Verifier owns direct creation of the canonical
+  manifest criteria blobs, evidence including `verifierReceipt`, the
+  host-verified completed/succeeded verifier dispatch and configured verifier
+  seat, and optional explicit authorization, and writes existing-format
+  dispatch and per-action approval evidence without delivering. The Verifier
+  writes the canonical verdict and settles with the host first; prepare runs
+  afterward. Running, failed, stopped, unknown, and `ok:false` host records
+  never pass; missing `verifierReceipt` fields fail by full path
+  (`evidence.verifierReceipt.<field>`), and a missing or failing
+  `dispatch.verifyReceiptCommand` fails closed as `VERIFIER_RECEIPT`/`H1`
+  rather than trusting caller-filled receipt JSON. Any protected
+  `.rope/issues/*/manifest.json` committed in coordinator HEAD/index, target
+  branch, or candidate tree blocks prepare with a named `MANIFEST` failure. The independent Verifier owns direct creation of the canonical
   merge evidence file `.rope/issues/<slug>/verdict-<candidateSha>.md`; the path
-  is candidate-bound. `prepare` rejects `evidence.verdictFile` when present,
+  is candidate-bound. Historical evidence may continue only when the same
+  existing report bytes can be rebound through prepare to the authoritative
+  host receipt; an old conclusion or legacy dispatch without `verifierReceipt`
+  is never promoted to new acceptance. `prepare` rejects `evidence.verdictFile` when present,
   never accepts coordinator-supplied report paths, never creates, copies,
   wraps, or rewrites the verdict file, and never synthesizes metadata headers.
   It requires the canonical handoff to already exist, validates its conclusion
@@ -225,7 +246,11 @@ partial verdict reuse remains unadopted.
   checks without approval or merging. It rejects a dirty worktree or index
   (untracked included; the gate always ignores untracked worktree-root
   `AGENTS.override.md`, no git exclude needed), a HEAD mismatch, or the
-  coordinator main worktree before running any check. With only
+  coordinator main worktree before running any check. Merge only runs when the
+  configured main branch is actually checked out in the coordinator main
+  worktree, tracked state is clean, and the candidate is fast-forwardable;
+  detached or dirty checkouts fail F1 without changing any ref or index, and
+  there is no direct `update-ref` path. With only
   `--candidate-sha`, gate uses a temporary detached worktree at the SHA and
   removes it even on failure.
 - The gate runs the five checks plus handle and F1 (target branch HEAD is an
@@ -235,9 +260,13 @@ partial verdict reuse remains unadopted.
   failure prints `FAIL <id>` with actionable `HINT <id>` repair guidance, and
   failures that cannot be evaluated stay named failures. Missing or
   contradictory facts, real authorization, independent Verifier seat, exact
-  candidate, manifest binding, clean tree, fast-forwardability, and protected
-  paths all block; no ref moves while any remains. An advanced or dirty main
-  branch fails F1 and requires rebasing the candidate and re-verifying.
+  candidate, manifest binding, clean tree, fast-forwardability, protected
+  paths, and committed protected manifests all block; no ref moves while any
+  remains. Any issue's `.rope/issues/*/manifest.json` committed in coordinator
+  HEAD/index, target main branch, or candidate tree blocks merge/push/publish
+  with a named `MANIFEST` failure, while unrelated historical branches do not
+  participate. An advanced or dirty main branch fails F1 and requires rebasing
+  the candidate and re-verifying.
   Git-state invariants and blocking facts are evaluated before formatting
   advice. The coordinator `.rope/config.json` is loaded and validated once per
   CLI invocation across dry-run, prepare, merge, push, and publish. The check
@@ -264,10 +293,11 @@ partial verdict reuse remains unadopted.
   non-string, or failing configured checks keep the existing safety contract.
 - `push` requires current branch = main branch, clean worktree (only local
   `.rope/` content and untracked `AGENTS.override.md` are allowed untracked),
-  HEAD = approval `sha`, and `action:"push"`/matching branch, then runs
+  no protected manifest committed in HEAD/index or target branch, HEAD =
+  approval `sha`, and `action:"push"`/matching branch, then runs
   `git push <delivery.remote|origin> <mainBranch>`. Branch, clean-tree, HEAD,
   and approval failures aggregate as named `FAIL`/`HINT` lines before any push.
-  `publish` requires the same branch/clean/SHA/action checks, approval
+  `publish` requires the same branch/clean/manifest/SHA/action checks, approval
   `version`/`tag` matching `delivery.versionCommand` output and a tag at HEAD
   (`tagPrefix` default `v`), non-empty `delivery.publishCommand`, and a
   configured config `check` passing; static failures aggregate before any
@@ -286,11 +316,13 @@ partial verdict reuse remains unadopted.
   authorship authentication or prevention of deliberate bypass.
 - `dispatch.json` records `issue`, `candidateSha` (the SHA to merge),
   `manifestSha256` (sha256 of the coordinator-side `manifest.json`),
-  `handles.{executor,orchestrator,verifier}`, plus `model`, `seats`,
-  `segment`, and `verdictSha256` (sha256 of the existing canonical verdict
-  bytes).
-  The gate reads `manifestSha256` as its manifest-hash anchor and requires
-  `handles.verifier` to differ from the executor and orchestrator handles.
+  `handles.{executor,orchestrator,verifier}`, `verifierReceipt`
+  (`dispatchId`, `taskId`, `handle`, optional host/agent/model/effort), plus
+  `model`, `seats`, `segment`, and `verdictSha256` (sha256 of the existing
+  canonical verdict bytes).
+  The gate reads `manifestSha256` as its manifest-hash anchor, requires
+  `handles.verifier` to differ from the executor and orchestrator handles, and
+  requires `handles.verifier === verifierReceipt.handle`.
 - `verdict-<candidateSha>.md` is named after the candidate SHA. When local
   merge evidence is required, the independent Verifier writes this canonical
   handoff report directly with its raw report bytes; `prepare` never creates
@@ -312,6 +344,10 @@ partial verdict reuse remains unadopted.
   only when `dispatch.json` records a `verdictSha256` digest matching its bytes
   and dispatch candidate, manifest, and handle facts are valid; legacy headed
   evidence without a digest remains readable through matching header lines.
+  H1 and prepare also require a host-verified `verifierReceipt` whose dispatch
+  lookup shows `ok:true`, completed dispatch, succeeded worker/projection,
+  matching dispatch/task/handle, and a configured verifier seat; otherwise
+  they fail named instead of promoting an old conclusion.
   The gate compares the verdict's `Candidate-SHA`, `Manifest-SHA256`, and
   `Verifier-Handle` header lines against the candidate and dispatch anchor;
   conflicting present metadata lines, headerless reports without a digest,
@@ -319,7 +355,8 @@ partial verdict reuse remains unadopted.
   text is never metadata and a verdict-reported hash is never trusted as
   authority. Provenance limitation: these files are coordinator-side local
   files; the gate verifies canonical handoff location, candidate/manifest/
-  handle facts, and digest integrity, but it cannot cryptographically
+  handle facts, host dispatch completion/seat lookup, and digest integrity,
+  but it cannot cryptographically
   authenticate the file author or prevent a deliberate Coordinator from
   writing that path, and it claims no host attestation. Stronger machine proof
   requires a separately approved host-attestation or signed-artifact contract.

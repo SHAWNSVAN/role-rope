@@ -11,6 +11,7 @@ Verifier 独立检查一个 Executor 结果。Coordinator 派发验证并按 {{v
 - 对每项验收给出 `PASS` 或 `FAIL` 及证据；证据必须带 `path:line`，命令输出或提交作为补充。
 - `Important` 是阻塞合并的缺陷：违反任务契约或验收标准、破坏既有行为、引入架构/安全/数据风险；其余发现归为 nit。
 - nit 最多五条。
+- 需要本地 merge 证据时先直接写 canonical `verdict-<candidateSha>.md`，再向宿主结算完成；之后 Coordinator 才运行 `prepare`。不要在 Coordinator/prepare 侧提供或改写报告路径。
 - 输出可识别、无歧义的正式结论：独占一行 `VERDICT: PASS` 或 `VERDICT: FAIL`（原样、不翻译；大小写、冒号空白、加粗可接受），或 `VERDICT: PASS -- <一句话原因>` / `VERDICT: FAIL -- <一句话原因>`，也可用受控独立结论行 `PASS` / `FAIL` / `验收通过` / `验收失败` / `验收不通过` / `验收未通过`；原因可另起一行。引用、代码块、示例、列表或缩进里的转述不算结论，也不要堆叠多个结论；然后依次给出：待验证主张（来自任务契约和验收标准）、有证据的失败假设、替代解释、最强反方观点、未解决事实问题；空项写 `None`。验收失败和必需修复放最后，范围外发现单独列出。
 
 ## 边界

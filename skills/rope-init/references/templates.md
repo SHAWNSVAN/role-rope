@@ -111,7 +111,8 @@ rendering, and legacy compatibility are in [role-kit-config.md](role-kit-config.
     "agent": "<selected executor.host>",
     "promptPrefix": "[AGENT-DISPATCH] 先读当前工作区根目录 AGENTS.override.md",
     "closeCommand": "<host preset close/release command>",
-    "resumeCommand": "<host preset resume/follow-up command>"
+    "resumeCommand": "<host preset resume/follow-up command>",
+    "verifyReceiptCommand": "<read-only host lookup command; <dispatch_id>, <task_id>, <handle> placeholders; requires ok===true and completed/succeeded dispatch, worker, and projection records>"
   },
   "delivery": {
     "mainBranch": "main",
@@ -159,7 +160,8 @@ only trigger collection or a parent decision; they are neither acceptance nor
 authorization, and a native completion is not automatically a Rope `ready` or
 verdict. A manually launched Coordinator has no worker preamble; it reads its
 Coordinator role document for host orchestration using the rendered
-`dispatch.command`, `dispatch.closeCommand`, and `dispatch.resumeCommand`.
+`dispatch.command`, `dispatch.closeCommand`, `dispatch.resumeCommand`, and
+`dispatch.verifyReceiptCommand`.
 Host-dispatched roles use only the host-injected native orchestration protocol
 as the communication entry for dispatch follow-up, delivery confirmation,
 questions, escalation, completion, waiting, and recovery; it owns the exact

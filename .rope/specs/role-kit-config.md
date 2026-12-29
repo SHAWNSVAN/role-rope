@@ -7,11 +7,13 @@ That reference ships with the `rope-init` skill and defines `.rope/config.json`
 fields, init detection preview (including CI entrypoint provenance without
 execution), installed project scripts, main-branch delivery (including
 delivery-gate aggregated failures, repair hints, canonical Verifier handoff
-binding with digest integrity (not author authentication), precondition-safe
-skipped checks, and advisory-only report
-formatting), shared read-only dispatch, and the worktree `AGENTS.override.md`
-generation contract. Update the canonical file first; this spec stays a
-pointer.
+binding with digest integrity (not author authentication), preflight manifest
+freeze, host-verified completed/succeeded verifier receipts with dispatch/task/
+handle/seat matching, protected-manifest blocking for HEAD/index/target/candidate,
+actual clean main-checkout fast-forward-only merge, precondition-safe skipped
+checks, and advisory-only report formatting), shared read-only dispatch, and
+the worktree `AGENTS.override.md` generation contract. Update the canonical
+file first; this spec stays a pointer.
 
 ## Closeout and pruning
 

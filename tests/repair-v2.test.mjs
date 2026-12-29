@@ -22,6 +22,7 @@ const AGENT_CONFIG = {
     promptPrefix: "Read AGENTS.override.md first.",
     closeCommand: "test-close --handle <id>",
     resumeCommand: "test-resume --stopped",
+    verifyReceiptCommand: "node .rope/host-verify.mjs <dispatch_id> <task_id> <handle>",
   },
 };
 
@@ -89,9 +90,51 @@ function makeFixture({ check = 'node -e "process.exit(0)"', delivery = null } = 
     acceptance: ["merge gate passes"],
     budget: { maxRounds: 2 },
   };
-  write(manifestPath, JSON.stringify(manifest, null, 2));
   git(coordinator, ["add", "."]);
   git(coordinator, ["commit", "-m", "base"]);
+  write(manifestPath, JSON.stringify(manifest, null, 2));
+  write(
+    join(coordinator, ".rope", "host-record.json"),
+    JSON.stringify(
+      {
+        ok: true,
+        result: {
+          dispatch: {
+            id: "ctx-ver-1",
+            taskId: "task-ver-1",
+            assigneeHandle: "ver-1",
+            status: "completed",
+            failureCount: 0,
+            lastFailure: null,
+            terminationReason: null,
+          },
+          worker: {
+            dispatchId: "ctx-ver-1",
+            state: "succeeded",
+            stage: "settled",
+            agentTerminalHandle: "ver-1",
+            startOptions: {
+              launch: {
+                effective: { agent: "verify-a", model: "provider/verifier-a", effort: "medium" },
+              },
+            },
+          },
+          projection: { stage: { worker: "succeeded", dispatch: "completed" }, outcome: "succeeded" },
+        },
+      },
+      null,
+      2,
+    ),
+  );
+  write(
+    join(coordinator, ".rope", "host-verify.mjs"),
+    [
+      'import { readFileSync } from "node:fs";',
+      'const record = JSON.parse(readFileSync(new URL("./host-record.json", import.meta.url), "utf8"));',
+      "process.stdout.write(JSON.stringify(record));",
+      "",
+    ].join("\n"),
+  );
   git(coordinator, ["worktree", "add", "-b", "feature", candidate, "main"]);
   write(join(candidate, "src", "impl.js"), "export const value = 2;\n");
   git(candidate, ["add", "src/impl.js"]);
@@ -103,6 +146,15 @@ function makeFixture({ check = 'node -e "process.exit(0)"', delivery = null } = 
     candidateSha,
     manifestSha256: manifestSha,
     handles: { executor: "exec-1", orchestrator: "orch-1", verifier: "ver-1" },
+    verifierReceipt: {
+      dispatchId: "ctx-ver-1",
+      taskId: "task-ver-1",
+      handle: "ver-1",
+      host: "verify-a",
+      agent: "verify-a",
+      model: "provider/verifier-a",
+      effort: "medium",
+    },
     model: "test-model",
     seats: { executor: 1, verifier: 1 },
     segment: "slice-1",
@@ -192,6 +244,15 @@ function writePrepareEvidence(fixture, overrides = {}) {
   const { authorization, ...rest } = overrides;
   const evidence = {
     handles: { executor: "exec-1", orchestrator: "orch-1", verifier: "ver-1" },
+    verifierReceipt: {
+      dispatchId: "ctx-ver-1",
+      taskId: "task-ver-1",
+      handle: "ver-1",
+      host: "verify-a",
+      agent: "verify-a",
+      model: "provider/verifier-a",
+      effort: "medium",
+    },
     seats: { executor: 1, verifier: 1 },
     model: "test-model",
     segment: "slice-1",

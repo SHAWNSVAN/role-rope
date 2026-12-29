@@ -93,6 +93,8 @@ test("detect-harness fills the orca preset from mock PATH and JSON output", asyn
       closeCommand: "orca orchestration worker-release --dispatch <dispatch_id>",
       resumeCommand:
         "orca orchestration send --to dispatch:<dispatch_id> --subject '<follow-up>' --body-file <path>",
+      verifyReceiptCommand:
+        "orca orchestration worker-show --dispatch <dispatch_id> --json --full",
     });
     assert.deepEqual(
       preset.agents.map((agent) => agent.id),
@@ -132,6 +134,7 @@ test("detect-harness prints readable candidates without choosing model or effort
     assert.match(result.output, /command: orca orchestration worker-start --environment local/);
     assert.match(result.output, /closeCommand: orca orchestration worker-release --dispatch <dispatch_id>/);
     assert.match(result.output, /resumeCommand: orca orchestration send --to dispatch:<dispatch_id>/);
+    assert.match(result.output, /verifyReceiptCommand: orca orchestration worker-show --dispatch <dispatch_id> --json --full/);
     assert.doesNotMatch(result.output, /host provides no supported resume command/);
     assert.match(result.output, /provider\/model-a/);
     assert.match(result.output, /efforts: low, high/);

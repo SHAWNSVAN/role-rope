@@ -23,6 +23,7 @@ const CHECK_CACHE_FILE = "check-cache.json";
 const CHECK_CACHE_SCHEMA = 1;
 const HEX64 = /^[a-f0-9]{64}$/i;
 const HEX_OBJECT = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i;
+const ISSUE_MANIFEST_RE = /^\.rope\/issues\/[^/]+\/manifest\.json$/;
 const ISO_TIME = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
 
 function parseIsoTime(value) {
@@ -99,6 +100,9 @@ function validateDispatchShape(dispatch) {
     if (!isNonEmptyString(dispatch[field])) {
       return `config.dispatch.${field} must be a non-empty string`;
     }
+  }
+  if (dispatch.verifyReceiptCommand !== undefined && !isNonEmptyString(dispatch.verifyReceiptCommand)) {
+    return "config.dispatch.verifyReceiptCommand must be a non-empty string when present";
   }
   return null;
 }
@@ -540,6 +544,387 @@ function localUntrackedLine(line) {
   const rel = untrackedPath(line);
   if (!rel) return false;
   return rel === WORKTREE_OVERRIDE || rel === ".rope" || rel.startsWith(".rope/");
+}
+
+function issueManifestPathsFromList(output) {
+  if (!output) return [];
+  return [
+    ...new Set(
+      output
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter((line) => ISSUE_MANIFEST_RE.test(line)),
+    ),
+  ];
+}
+
+function manifestTreePaths(repo, rev) {
+  const listed = git(["ls-tree", "-r", "--name-only", rev, "--", ".rope/issues"], repo);
+  if (listed.status !== 0) {
+    return { ok: false, error: listed.stderr || listed.error || listed.stdout };
+  }
+  return { ok: true, paths: issueManifestPathsFromList(listed.stdout) };
+}
+
+function manifestIndexPaths(repo) {
+  const listed = git(["ls-files", "--", ".rope/issues"], repo);
+  if (listed.status !== 0) {
+    return { ok: false, error: listed.stderr || listed.error || listed.stdout };
+  }
+  return { ok: true, paths: issueManifestPathsFromList(listed.stdout) };
+}
+
+function checkManifestInvariant(repo, { mainBranch = null, candidateSha = null } = {}) {
+  const reasons = [];
+  const hints = [];
+  const add = (reason, hint) => {
+    if (reason) reasons.push(reason);
+    if (hint) hints.push(hint);
+  };
+  const untrackedHint =
+    "keep .rope/issues/<slug>/manifest.json coordinator-side and untracked; remove committed copies from target and candidate history, then re-verify";
+  const index = manifestIndexPaths(repo);
+  if (!index.ok) {
+    add(
+      `cannot inspect Git index for protected manifests: ${index.error}`,
+      "verify the coordinator repository index is readable, then re-run the gate",
+    );
+  } else if (index.paths.length > 0) {
+    add(`coordinator Git index tracks protected manifest path(s): ${index.paths.join(", ")}`, untrackedHint);
+  }
+  const head = manifestTreePaths(repo, "HEAD");
+  if (!head.ok) {
+    add(
+      `cannot inspect HEAD tree for protected manifests: ${head.error}`,
+      "verify the coordinator HEAD commit is readable, then re-run the gate",
+    );
+  } else if (head.paths.length > 0) {
+    add(`HEAD commits protected manifest path(s): ${head.paths.join(", ")}`, untrackedHint);
+  }
+  if (mainBranch) {
+    const target = git(["rev-parse", "--verify", `refs/heads/${mainBranch}^{commit}`], repo);
+    if (target.status === 0 && HEX_OBJECT.test(target.stdout)) {
+      const tree = manifestTreePaths(repo, target.stdout.toLowerCase());
+      if (!tree.ok) {
+        add(
+          `cannot inspect target branch ${mainBranch} for protected manifests: ${tree.error}`,
+          "verify the configured main branch is readable, then re-run the gate",
+        );
+      } else if (tree.paths.length > 0) {
+        add(`target branch ${mainBranch} commits protected manifest path(s): ${tree.paths.join(", ")}`, untrackedHint);
+      }
+    }
+  }
+  if (candidateSha) {
+    const candidate = manifestTreePaths(repo, candidateSha);
+    if (!candidate.ok) {
+      add(
+        `cannot inspect candidate ${candidateSha} for protected manifests: ${candidate.error}`,
+        "verify the candidate commit is reachable, then re-run the gate",
+      );
+    } else if (candidate.paths.length > 0) {
+      add(
+        `candidate ${candidateSha} contains protected manifest path(s): ${candidate.paths.join(", ")}`,
+        "remove .rope/issues/*/manifest.json from candidate commits, rebase on the cleaned target, and re-verify the exact new candidate SHA",
+      );
+    }
+  }
+  return { ok: reasons.length === 0, reasons, hints };
+}
+
+function validateVerifierReceipt(value, label = "evidence.verifierReceipt") {
+  if (!isObject(value)) {
+    return { ok: false, error: `${label} must be an object copied from the host verifier dispatch receipt` };
+  }
+  const receipt = {};
+  for (const field of ["dispatchId", "taskId", "handle"]) {
+    if (!isNonEmptyString(value[field])) {
+      return { ok: false, error: `${label}.${field} must be a non-empty string from the host verifier dispatch receipt` };
+    }
+    receipt[field] = value[field].trim();
+  }
+  for (const field of ["host", "agent", "model", "effort"]) {
+    if (value[field] === undefined || value[field] === null) continue;
+    if (!isNonEmptyString(value[field])) {
+      return { ok: false, error: `${label}.${field} must be a non-empty string when present` };
+    }
+    receipt[field] = value[field].trim();
+  }
+  return { ok: true, receipt };
+}
+
+function normalizeVerifiedDispatch(value) {
+  if (!isObject(value)) {
+    return { ok: false, error: "authoritative host dispatch lookup did not return a JSON object" };
+  }
+  if (value.ok !== true) {
+    const detail =
+      isObject(value.error) && typeof value.error.message === "string"
+        ? `: ${value.error.message}`
+        : typeof value.error === "string"
+          ? `: ${value.error}`
+          : "";
+    return {
+      ok: false,
+      error: `authoritative host dispatch lookup returned ok=${JSON.stringify(value.ok)}${detail}`,
+      hint: "query a real, host-settled verifier dispatch through the read-only host lookup command",
+    };
+  }
+  const result = isObject(value.result) ? value.result : {};
+  const dispatch = isObject(result.dispatch) ? result.dispatch : isObject(value.dispatch) ? value.dispatch : {};
+  const worker = isObject(result.worker) ? result.worker : isObject(value.worker) ? value.worker : {};
+  const projection = isObject(result.projection)
+    ? result.projection
+    : isObject(value.projection)
+      ? value.projection
+      : null;
+  const dispatchId = isNonEmptyString(dispatch.id)
+    ? dispatch.id.trim()
+    : isNonEmptyString(dispatch.dispatchId)
+      ? dispatch.dispatchId.trim()
+      : isNonEmptyString(result.dispatchId)
+        ? result.dispatchId.trim()
+        : isNonEmptyString(value.dispatchId)
+          ? value.dispatchId.trim()
+          : null;
+  const taskId = isNonEmptyString(dispatch.taskId)
+    ? dispatch.taskId.trim()
+    : isNonEmptyString(dispatch.task_id)
+      ? dispatch.task_id.trim()
+      : isNonEmptyString(result.taskId)
+        ? result.taskId.trim()
+        : isNonEmptyString(result.task_id)
+          ? result.task_id.trim()
+          : isNonEmptyString(value.taskId)
+            ? value.taskId.trim()
+            : null;
+  const handle = isNonEmptyString(worker.agentTerminalHandle)
+    ? worker.agentTerminalHandle.trim()
+    : isNonEmptyString(dispatch.assigneeHandle)
+      ? dispatch.assigneeHandle.trim()
+      : isNonEmptyString(worker.handle)
+        ? worker.handle.trim()
+        : isNonEmptyString(result.agentTerminalHandle)
+          ? result.agentTerminalHandle.trim()
+          : isNonEmptyString(result.handle)
+            ? result.handle.trim()
+            : isNonEmptyString(value.handle)
+              ? value.handle.trim()
+              : null;
+  const launch = isObject(worker.startOptions) && isObject(worker.startOptions.launch)
+    ? worker.startOptions.launch
+    : isObject(result.startOptions) && isObject(result.startOptions.launch)
+      ? result.startOptions.launch
+      : isObject(value.startOptions) && isObject(value.startOptions.launch)
+        ? value.startOptions.launch
+        : isObject(result.launch)
+          ? result.launch
+          : isObject(value.launch)
+            ? value.launch
+            : null;
+  const effective = launch && isObject(launch.effective)
+    ? launch.effective
+    : isObject(result.effective)
+      ? result.effective
+      : isObject(value.effective)
+        ? value.effective
+        : null;
+  const agent = effective && isNonEmptyString(effective.agent)
+    ? effective.agent.trim()
+    : isNonEmptyString(result.agent)
+      ? result.agent.trim()
+      : null;
+  const model = effective && isNonEmptyString(effective.model)
+    ? effective.model.trim()
+    : isNonEmptyString(result.model)
+      ? result.model.trim()
+      : null;
+  const effort = effective && isNonEmptyString(effective.effort)
+    ? effective.effort.trim()
+    : isNonEmptyString(result.effort)
+      ? result.effort.trim()
+      : null;
+  const dispatchStatus = dispatch.status ?? result.status ?? value.status;
+  const failureCount = dispatch.failureCount ?? result.failureCount ?? value.failureCount;
+  const lastFailure = dispatch.lastFailure ?? result.lastFailure ?? value.lastFailure;
+  const terminationReason =
+    dispatch.terminationReason ?? result.terminationReason ?? value.terminationReason;
+  const workerState =
+    worker.state ?? result.workerState ?? result.state ?? value.workerState ?? value.state;
+  const stage = projection && isObject(projection.stage) ? projection.stage : null;
+  const stageWorker = stage && typeof stage.worker === "string" ? stage.worker : null;
+  const stageDispatch = stage && typeof stage.dispatch === "string" ? stage.dispatch : null;
+  const outcome = projection && typeof projection.outcome === "string" ? projection.outcome : null;
+
+  if (!dispatchId || !taskId || !handle) {
+    return {
+      ok: false,
+      error: "authoritative host dispatch lookup record is missing dispatchId, taskId, or host handle",
+      hint: "emit the host dispatch id, task id, and issued worker handle from the read-only lookup",
+    };
+  }
+  if (dispatchStatus !== "completed") {
+    return {
+      ok: false,
+      error: `authoritative host dispatch status is ${JSON.stringify(dispatchStatus ?? null)}, not completed`,
+      hint: "only a host-completed and settled verifier dispatch may back acceptance",
+    };
+  }
+  if (failureCount !== undefined && failureCount !== null && failureCount !== 0) {
+    return {
+      ok: false,
+      error: `authoritative host dispatch has failureCount=${JSON.stringify(failureCount)}`,
+      hint: "running, failed, stopped, or unknown dispatch records cannot back acceptance",
+    };
+  }
+  if (lastFailure !== undefined && lastFailure !== null && lastFailure !== "") {
+    return {
+      ok: false,
+      error: `authoritative host dispatch records lastFailure=${JSON.stringify(lastFailure)}`,
+      hint: "running, failed, stopped, or unknown dispatch records cannot back acceptance",
+    };
+  }
+  if (terminationReason !== undefined && terminationReason !== null && terminationReason !== "") {
+    return {
+      ok: false,
+      error: `authoritative host dispatch records terminationReason=${JSON.stringify(terminationReason)}`,
+      hint: "running, failed, stopped, or unknown dispatch records cannot back acceptance",
+    };
+  }
+  if (workerState !== "succeeded") {
+    return {
+      ok: false,
+      error: `authoritative host worker state is ${JSON.stringify(workerState ?? null)}, not succeeded`,
+      hint: "wait for host completion and settlement before binding acceptance",
+    };
+  }
+  if (!projection || stageWorker !== "succeeded" || stageDispatch !== "completed" || outcome !== "succeeded") {
+    return {
+      ok: false,
+      error: `authoritative host dispatch projection is not completed/succeeded (worker=${JSON.stringify(stageWorker)}, dispatch=${JSON.stringify(stageDispatch)}, outcome=${JSON.stringify(outcome)})`,
+      hint: "query a host-completed dispatch after its worker settles; running, failed, stopped, or unknown records cannot pass",
+    };
+  }
+  if (!agent || !model || !effort) {
+    return {
+      ok: false,
+      error: "authoritative host dispatch lookup record is missing launched agent, model, or effort identity",
+      hint: "require the read-only host lookup to return the launched effective seat identity so the verifier seat can be checked",
+    };
+  }
+  return {
+    ok: true,
+    record: {
+      dispatchId,
+      taskId,
+      handle,
+      agent,
+      model,
+      effort,
+      dispatchStatus,
+      workerState,
+      projectionOutcome: outcome,
+    },
+  };
+}
+
+function verifyVerifierReceiptWithHost(coordinator, config, receipt) {
+  const template = config?.ok ? config.config.dispatch?.verifyReceiptCommand : undefined;
+  if (!isNonEmptyString(template)) {
+    return {
+      ok: false,
+      error:
+        "config.dispatch.verifyReceiptCommand is not configured; verifierReceipt cannot be verified against authoritative host dispatch records",
+      hint:
+        "configure a read-only host receipt lookup command accepting <dispatch_id>, <task_id>, and <handle> placeholders; never trust self-filled receipt JSON without it",
+    };
+  }
+  for (const field of ["dispatchId", "taskId", "handle"]) {
+    if (!/^[A-Za-z0-9][A-Za-z0-9._:@-]*$/.test(receipt[field])) {
+      return {
+        ok: false,
+        error: `verifierReceipt.${field} contains unsupported characters for host lookup: ${receipt[field]}`,
+        hint: "copy the exact host-issued dispatch identifier and handle from the dispatch receipt",
+      };
+    }
+  }
+  const command = template
+    .replaceAll("<dispatch_id>", receipt.dispatchId)
+    .replaceAll("<task_id>", receipt.taskId)
+    .replaceAll("<handle>", receipt.handle);
+  const run = spawnSync(command, { cwd: coordinator, shell: true, encoding: "utf8" });
+  if (run.status !== 0) {
+    const output = `${run.stdout ?? ""}${run.stderr ?? ""}`.trim();
+    const tail = output.length > 300 ? output.slice(-300) : output;
+    return {
+      ok: false,
+      error: `authoritative host dispatch lookup rejected ${receipt.dispatchId} (exit ${run.status ?? run.signal})${tail ? `: ${tail}` : ""}`,
+      hint: "use the real host dispatch receipt from the verifier worker; forged or unknown dispatch identifiers must not bind a verdict",
+    };
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse((run.stdout ?? "").trim());
+  } catch (error) {
+    return {
+      ok: false,
+      error: `authoritative host dispatch lookup output is not JSON: ${error.message}`,
+      hint: "configure a read-only host lookup command that emits one JSON dispatch record",
+    };
+  }
+  const normalized = normalizeVerifiedDispatch(parsed);
+  if (!normalized.ok) return normalized;
+  const record = normalized.record;
+  if (record.dispatchId !== receipt.dispatchId) {
+    return {
+      ok: false,
+      error: `authoritative host dispatch id ${record.dispatchId} does not match verifierReceipt.dispatchId ${receipt.dispatchId}`,
+      hint: "bind verifierReceipt to the exact host dispatch record",
+    };
+  }
+  if (record.taskId !== receipt.taskId) {
+    return {
+      ok: false,
+      error: `authoritative host task id ${record.taskId} does not match verifierReceipt.taskId ${receipt.taskId}`,
+      hint: "bind verifierReceipt to the exact host task and dispatch record",
+    };
+  }
+  if (record.handle !== receipt.handle) {
+    return {
+      ok: false,
+      error: `authoritative host handle ${record.handle} does not match verifierReceipt.handle ${receipt.handle}`,
+      hint: "use the host-issued worker handle from the authoritative dispatch record, not a freehand label",
+    };
+  }
+  const seats = config?.ok && config.config.agents && Array.isArray(config.config.agents.verifier)
+    ? config.config.agents.verifier
+    : [];
+  const seatMatch = seats.some(
+    (seat) => seat.host === record.agent && seat.model === record.model && seat.thinking === record.effort,
+  );
+  if (!seatMatch) {
+    return {
+      ok: false,
+      error: `authoritative verifier seat ${record.agent}/${record.model}/${record.effort} is not a configured verifier seat`,
+      hint: "dispatch the independent final Verifier on a configured verifier seat and record that host receipt",
+    };
+  }
+  const optionalChecks = [
+    ["host", record.agent],
+    ["agent", record.agent],
+    ["model", record.model],
+    ["effort", record.effort],
+  ];
+  for (const [field, expected] of optionalChecks) {
+    if (receipt[field] !== undefined && receipt[field] !== expected) {
+      return {
+        ok: false,
+        error: `verifierReceipt.${field} (${receipt[field]}) conflicts with authoritative host record (${expected})`,
+        hint: "copy the receipt fields from the authoritative host dispatch record without rewriting seat identity",
+      };
+    }
+  }
+  return { ok: true, record };
 }
 
 function resolveCandidateContext(opts, coordinator) {
@@ -1313,6 +1698,28 @@ async function evaluate(opts, options = {}) {
       const verifier = typeof handles.verifier === "string" ? handles.verifier.trim() : "";
       const executor = typeof handles.executor === "string" ? handles.executor.trim() : "";
       const orchestrator = typeof handles.orchestrator === "string" ? handles.orchestrator.trim() : "";
+      const receiptValidated = validateVerifierReceipt(dispatch.verifierReceipt, "dispatch.json verifierReceipt");
+      if (!receiptValidated.ok) {
+        reasons.push(receiptValidated.error);
+        hints.push("record verifierReceipt from the host verifier dispatch receipt and bind handles.verifier to its handle via prepare");
+      } else {
+        if (verifier && verifier !== receiptValidated.receipt.handle) {
+          reasons.push(
+            `dispatch.json handles.verifier (${verifier}) does not match verifierReceipt.handle (${receiptValidated.receipt.handle}) from the host dispatch receipt`,
+          );
+          hints.push("use the host-issued verifier handle from verifierReceipt.handle; do not hand-write a model or seat label");
+        }
+        if (!config.ok) {
+          reasons.push("cannot verify verifierReceipt against authoritative host dispatch records because .rope/config.json is invalid");
+          hints.push("fix .rope/config.json including dispatch.verifyReceiptCommand, then re-run the gate");
+        } else {
+          const hostVerified = verifyVerifierReceiptWithHost(coordinator, config, receiptValidated.receipt);
+          if (!hostVerified.ok) {
+            reasons.push(hostVerified.error);
+            hints.push(hostVerified.hint);
+          }
+        }
+      }
       if (!verifier) {
         reasons.push("dispatch.json handles.verifier is missing");
         hints.push("record the independent Verifier handle in dispatch.json via prepare");
@@ -1452,6 +1859,15 @@ async function evaluate(opts, options = {}) {
     const hints = [];
     let successReason = null;
     const targetRef = options.targetBranch ?? "HEAD";
+    const mainBranch = options.mainBranch ?? options.targetBranch ?? "main";
+    const current = git(["symbolic-ref", "--quiet", "--short", "HEAD"], coordinator);
+    const currentBranch = current.status === 0 ? current.stdout : "";
+    if (currentBranch !== mainBranch) {
+      reasons.push(
+        `coordinator checkout is on ${currentBranch || "detached HEAD"}, not configured main branch ${mainBranch}; merge only runs from the actual main checkout`,
+      );
+      hints.push(`checkout ${mainBranch} in the coordinator main worktree before merging`);
+    }
     const targetCommit = git(["rev-parse", "--verify", `${targetRef}^{commit}`], coordinator);
     if (targetCommit.status !== 0 || !HEX_OBJECT.test(targetCommit.stdout)) {
       reasons.push(`cannot resolve target ref ${targetRef}: ${targetCommit.stderr || targetCommit.error}`);
@@ -1480,10 +1896,22 @@ async function evaluate(opts, options = {}) {
       hints.push("commit, stash, or revert tracked changes in the coordinator main checkout before merging");
     }
     if (reasons.length === 0) {
-      successReason = `target ${targetRef} is an ancestor of candidate and coordinator checkout is clean`;
+      successReason = `target ${targetRef} is an ancestor of candidate, coordinator is on ${mainBranch}, and tracked checkout state is clean`;
     }
     if (reasons.length > 0) addAggregate("F1", reasons, hints);
     else add("F1", true, successReason);
+  }
+
+  {
+    const invariant = checkManifestInvariant(coordinator, {
+      mainBranch: options.mainBranch ?? options.targetBranch ?? null,
+      candidateSha,
+    });
+    if (invariant.ok) {
+      add("MANIFEST", true, "no protected manifest is committed in HEAD/index, target branch, or candidate tree");
+    } else {
+      addAggregate("MANIFEST", invariant.reasons, invariant.hints);
+    }
   }
 
   const failures = [];
@@ -1811,9 +2239,6 @@ function validatePrepareEvidence(value) {
   if (handles.orchestrator !== null && handles.verifier === handles.orchestrator) {
     return { ok: false, error: "evidence.handles.verifier must differ from evidence.handles.orchestrator" };
   }
-  if (!isObject(value.seats)) return { ok: false, error: "evidence.seats must be an object" };
-  if (!isNonEmptyString(value.model)) return { ok: false, error: "evidence.model must be a non-empty string" };
-  if (!isNonEmptyString(value.segment)) return { ok: false, error: "evidence.segment must be a non-empty string" };
   if (value.verdictFile !== undefined) {
     return {
       ok: false,
@@ -1822,6 +2247,24 @@ function validatePrepareEvidence(value) {
       hint: "have the independent Verifier write .rope/issues/<slug>/verdict-<candidateSha>.md directly, then re-run prepare with evidence that omits verdictFile",
     };
   }
+  const verifiedReceipt = validateVerifierReceipt(value.verifierReceipt);
+  if (!verifiedReceipt.ok) {
+    return {
+      ok: false,
+      error: verifiedReceipt.error,
+      hint: "copy verifierReceipt.dispatchId, taskId, and handle from the authoritative host verifier dispatch receipt, then re-run prepare",
+    };
+  }
+  if (handles.verifier !== verifiedReceipt.receipt.handle) {
+    return {
+      ok: false,
+      error: `evidence.handles.verifier (${handles.verifier}) must match evidence.verifierReceipt.handle (${verifiedReceipt.receipt.handle}) from the host verifier dispatch receipt`,
+      hint: "use the host-issued verifier handle from verifierReceipt.handle; do not hand-write a model or seat label",
+    };
+  }
+  if (!isObject(value.seats)) return { ok: false, error: "evidence.seats must be an object" };
+  if (!isNonEmptyString(value.model)) return { ok: false, error: "evidence.model must be a non-empty string" };
+  if (!isNonEmptyString(value.segment)) return { ok: false, error: "evidence.segment must be a non-empty string" };
 
   let authorization = null;
   if (value.authorization !== undefined && value.authorization !== null) {
@@ -1896,6 +2339,7 @@ function validatePrepareEvidence(value) {
     ok: true,
     evidence: {
       handles,
+      verifierReceipt: verifiedReceipt.receipt,
       seats: value.seats,
       model: value.model,
       segment: value.segment,
@@ -1931,7 +2375,7 @@ function runPrepare(opts, getConfig) {
         "EVIDENCE",
         validatedEvidence.error,
         validatedEvidence.hint ??
-          "fix evidence fields: distinct verifier handle, seats object, model, segment, and real authorization scope (never verdictFile)",
+          "fix evidence fields: distinct verifier handle matching verifierReceipt.handle, seats object, model, segment, and real authorization scope (never verdictFile)",
       );
     } else {
       evidence = validatedEvidence.evidence;
@@ -1949,10 +2393,24 @@ function runPrepare(opts, getConfig) {
     );
   }
 
+  if (evidence && config.ok) {
+    const hostVerified = verifyVerifierReceiptWithHost(coordinator, config, evidence.verifierReceipt);
+    if (!hostVerified.ok) {
+      addFailure("VERIFIER_RECEIPT", hostVerified.error, hostVerified.hint);
+    }
+  }
+
   const issueDir = join(coordinator, ".rope", "issues", slug);
   const manifestPath = join(issueDir, "manifest.json");
   const manifestBytes = readBuffer(manifestPath);
   const loadedManifest = loadJson(manifestPath, "manifest.json");
+  const manifestInvariant = checkManifestInvariant(coordinator, {
+    mainBranch: config.ok ? config.config.delivery.mainBranch : null,
+    candidateSha,
+  });
+  if (!manifestInvariant.ok) {
+    addFailure("MANIFEST", uniqueJoin(manifestInvariant.reasons), uniqueJoin(manifestInvariant.hints));
+  }
   let validatedManifest = null;
   let manifestSha = null;
   if (manifestBytes === null) {
@@ -2133,6 +2591,7 @@ function runPrepare(opts, getConfig) {
             candidateSha,
             manifestSha256: manifestSha,
             handles: evidence.handles,
+            verifierReceipt: evidence.verifierReceipt,
             model: evidence.model,
             seats: evidence.seats,
             segment: evidence.segment,
@@ -2291,23 +2750,67 @@ async function runMerge(opts, getConfig) {
   }
 
   const current = git(["symbolic-ref", "--quiet", "--short", "HEAD"], coordinator);
-  if (current.status === 0 && current.stdout === mainBranch) {
-    const merged = git(["merge", "--ff-only", outcome.candidateSha], coordinator);
-    if (merged.status !== 0) {
-      console.log(`FAIL MERGE: git merge --ff-only failed: ${merged.stderr || merged.error || merged.stdout}`);
-      console.log("HINT MERGE: inspect the main worktree and fast-forward status, then re-run the gate");
-      return 1;
-    }
-  } else {
-    const updated = git(["update-ref", targetRef, outcome.candidateSha, targetCommit.stdout], coordinator);
-    if (updated.status !== 0) {
-      console.log(`FAIL MERGE: update-ref failed: ${updated.stderr || updated.error}`);
-      console.log("HINT MERGE: inspect main ref state and retry from a clean coordinator checkout");
-      return 1;
-    }
+  if (current.status !== 0 || current.stdout !== mainBranch) {
+    console.log(
+      `FAIL MERGE: coordinator checkout is on ${current.status === 0 && current.stdout ? current.stdout : "detached HEAD"}, not main branch ${mainBranch}; refusing to move ref without a real main checkout`,
+    );
+    console.log(`HINT MERGE: checkout ${mainBranch} in the coordinator main worktree, keep tracked changes clean, and re-run the gate`);
+    return 1;
+  }
+  const merged = git(["merge", "--ff-only", outcome.candidateSha], coordinator);
+  if (merged.status !== 0) {
+    console.log(`FAIL MERGE: git merge --ff-only failed: ${merged.stderr || merged.error || merged.stdout}`);
+    console.log("HINT MERGE: inspect the main worktree and fast-forward status, then re-run the gate");
+    return 1;
   }
   console.log(`MERGED ${mainBranch} ${targetCommit.stdout} -> ${outcome.candidateSha}`);
   return 0;
+}
+
+function runPreflight(opts, getConfig) {
+  const coordinator = resolveRepo(opts);
+  const slug = requireOpt(opts, "issue");
+  const config = getConfig(coordinator);
+  let failed = false;
+  if (!config.ok) {
+    console.log(`FAIL config: ${config.error}`);
+    console.log("HINT config: fix the .rope/config.json fields named in the error and re-run preflight");
+    failed = true;
+  } else {
+    console.log("PASS config");
+  }
+
+  const issueRel = `.rope/issues/${slug}/manifest.json`;
+  if (config.ok) {
+    const protectedPaths = [".rope/config.json", issueRel, ...config.config.checkScripts];
+    console.log(`PASS PROTECTED: precheck ${protectedPaths.join(", ")}`);
+  }
+  const actualManifestPath = join(coordinator, ".rope", "issues", slug, "manifest.json");
+  const loaded = loadJson(actualManifestPath, issueRel);
+  if (!loaded.ok) {
+    console.log(`FAIL MANIFEST ${slug}: ${loaded.error}`);
+    console.log(`HINT MANIFEST ${slug}: keep coordinator-side ${issueRel} readable and re-run preflight`);
+    return 1;
+  }
+  const validated = validateManifest(loaded.value, slug);
+  if (!validated.ok) {
+    console.log(`FAIL MANIFEST ${slug}: ${validated.error}`);
+    console.log(`HINT MANIFEST ${slug}: fix ${issueRel} shape, paths, or blob hashes and re-run preflight`);
+    return 1;
+  }
+  const manifestBytes = readBuffer(actualManifestPath);
+  const invariant = checkManifestInvariant(coordinator, {
+    mainBranch: config.ok ? config.config.delivery.mainBranch : "main",
+  });
+  if (!invariant.ok) {
+    console.log(`FAIL MANIFEST ${slug}: ${uniqueJoin(invariant.reasons)}`);
+    console.log(
+      `HINT MANIFEST ${slug}: keep ${issueRel} coordinator-side and untracked; remove committed copies from target HEAD/index or target branch, then re-run preflight`,
+    );
+    return 1;
+  }
+  console.log(`PASS MANIFEST ${slug}: coordinator-side sha256=${sha256(manifestBytes)}`);
+  return failed ? 1 : 0;
 }
 
 function runPush(opts, getConfig) {
@@ -2325,6 +2828,19 @@ function runPush(opts, getConfig) {
   }
   const mainBranch = config.ok ? config.config.delivery.mainBranch : "main";
   results.push(...collectMainCheckoutResults(repo, mainBranch));
+  {
+    const invariant = checkManifestInvariant(repo, { mainBranch });
+    results.push(
+      invariant.ok
+        ? { id: "MANIFEST", ok: true, reason: "no protected manifest is committed in HEAD/index or target branch" }
+        : {
+            id: "MANIFEST",
+            ok: false,
+            reason: uniqueJoin(invariant.reasons),
+            hint: uniqueJoin(invariant.hints),
+          },
+    );
+  }
   const head = git(["rev-parse", "HEAD"], repo);
   let headSha = null;
   if (head.status !== 0 || !HEX_OBJECT.test(head.stdout)) {
@@ -2391,6 +2907,19 @@ function runPublish(opts, getConfig) {
   }
   const mainBranch = config.ok ? config.config.delivery.mainBranch : "main";
   results.push(...collectMainCheckoutResults(repo, mainBranch));
+  {
+    const invariant = checkManifestInvariant(repo, { mainBranch });
+    results.push(
+      invariant.ok
+        ? { id: "MANIFEST", ok: true, reason: "no protected manifest is committed in HEAD/index or target branch" }
+        : {
+            id: "MANIFEST",
+            ok: false,
+            reason: uniqueJoin(invariant.reasons),
+            hint: uniqueJoin(invariant.hints),
+          },
+    );
+  }
   const head = git(["rev-parse", "HEAD"], repo);
   let headSha = null;
   if (head.status !== 0 || !HEX_OBJECT.test(head.stdout)) {
@@ -2586,6 +3115,7 @@ async function main() {
   const getConfig = createConfigLoader();
   try {
     if (opts.command === "dry-run") return runDryRun(opts, getConfig);
+    if (opts.command === "preflight") return runPreflight(opts, getConfig);
     if (opts.command === "prepare") return runPrepare(opts, getConfig);
     if (opts.command === "merge") return await runMerge(opts, getConfig);
     if (opts.command === "push") return runPush(opts, getConfig);

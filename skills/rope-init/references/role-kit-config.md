@@ -24,6 +24,19 @@ defines how to start, contact, and release workers.
 - `dispatch.resumeCommand`: command to continue or resume a settled/stopped
   worker, or `"none"` when the host provides no supported resume command; rendered as
   `宿主未提供恢复命令，无需执行`, not as an executable command.
+- `dispatch.verifyReceiptCommand` (optional non-empty string): read-only host
+  lookup command accepting `<dispatch_id>`, `<task_id>`, and `<handle>`
+  placeholders. The gate runs it for `prepare`, `merge`, and `merge
+  --check-only` whenever a verifier receipt is bound, and rejects a missing or
+  failing command with a named `VERIFIER_RECEIPT`/`H1` failure. Its JSON output
+  must have `ok: true` and authoritative dispatch/worker/projection records that
+  show `dispatch.status: "completed"`, `failureCount` 0 / no failure or
+  termination reason, `worker.state: "succeeded"`, projection stage/outcome
+  `succeeded`/`completed`/`succeeded`, matching dispatch id, task id, and handle,
+  and a launched effective agent/model/effort matching one configured
+  `agents.verifier` seat. Running, failed, stopped, unknown, and `ok: false`
+  records never pass. Host presets prefill this field; existing configs must add
+  it before acceptance-bearing delivery verification.
 - `delivery` (optional): `mainBranch` default `main`, `remote` default `origin`,
   `publishCommand`, `versionCommand`, `tagPrefix` default `v`. Present values
   must be non-empty strings; invalid values fail validation. Legacy configs
@@ -109,10 +122,22 @@ consumption contract.
 
 - `dry-run --repo <path>`: validate config and issue manifests without git or
   checks, aggregating independent config and manifest failures.
+- `preflight --coordinator <path> --issue <slug>`: validate config and the
+  coordinator-side issue manifest without running checks or authorizing
+  delivery, reject a protected manifest tracked in coordinator HEAD/index or
+  committed on the target main branch, print `PASS PROTECTED` paths
+  (`.rope/config.json`, the issue `manifest.json`, config `checkScripts`), and
+  freeze `PASS MANIFEST <slug>: coordinator-side sha256=<hex>`. It reads no
+  unrelated branch refs, so old branches keep historical manifest copies while
+  the cleaned target continues.
 - `prepare --coordinator <path> --issue <slug> --candidate-sha <sha>
   --evidence <json>`: validate config, issue manifest, candidate commit,
-  frozen criterion blobs, evidence, the canonical Verifier handoff conclusion,
-  and optional explicit authorization before writing anything. The independent
+  frozen criterion blobs, evidence including `verifierReceipt`, host-verified
+  completed/succeeded verifier dispatch and seat identity, the canonical
+  Verifier handoff conclusion, and optional explicit authorization before
+  writing anything. The Verifier writes the canonical verdict and settles with
+  the host first; `prepare` runs after that settlement and never writes,
+  fabricates, or promotes a verdict by itself. The independent
   Verifier owns direct creation of the canonical merge evidence file
   `.rope/issues/<slug>/verdict-<candidateSha>.md`; the path itself is
   candidate-bound. `prepare` rejects `evidence.verdictFile` whenever present
@@ -140,7 +165,12 @@ consumption contract.
   headerless canonical evidence only when `dispatch.json` records a matching
   `verdictSha256` and dispatch candidate, manifest, and handle facts are valid;
   legacy headed evidence without a digest remains readable through matching
-  metadata header lines. Provenance limitation: these files are coordinator-
+  metadata header lines only when `dispatch.json` carries a host-verified
+  `verifierReceipt` matching `handles.verifier`. Historical evidence may
+  continue only when the same existing report bytes can be rebound through
+  `prepare` to the authoritative host receipt; an old verdict conclusion or
+  legacy dispatch without `verifierReceipt` is never promoted to new
+  acceptance and fails `H1`/`prepare` by name. Provenance limitation: these files are coordinator-
   side local files; the gate verifies canonical handoff location,
   candidate/manifest/handle facts, and digest integrity, but it cannot
   cryptographically authenticate the file author or prevent a deliberate
@@ -172,8 +202,17 @@ consumption contract.
   protected-path checks are never cached. When `config.check` is empty, G5
   reports `SKIP G5: 未配置项目检查`, never PASS, and any stale check cache is
   cleared rather than reused; merge and publish still require real approval,
-  independent acceptance, candidate binding, protected paths, and other safety
-  boundaries. When merge approval is missing or invalid, the target branch
+  independent acceptance, candidate binding, protected paths, committed
+  protected-manifest invariants, and other safety boundaries. Any
+  `.rope/issues/<slug>/manifest.json` committed in coordinator HEAD/index, the
+  target main branch, or the candidate tree blocks the corresponding
+  `preflight`/`prepare`/`merge`/`push`/`publish` entrypoint with a named
+  `MANIFEST` failure; unrelated historical branches do not participate. Merge
+  runs only when the target main branch is actually checked out in the
+  coordinator main worktree, tracked state is clean, and the candidate is
+  fast-forwardable; detached or dirty checkouts fail `F1` without changing any
+  ref or index, and no direct `update-ref` path exists. When merge approval is
+  missing or invalid, the target branch
   precondition fails, or the candidate is unsafe (dirty, HEAD-mismatched,
   unreadable, main worktree, or unresolved SHA), G5 reports `FAIL G5: project
   check not run: <blocking reason>` with a hint and neither executes the
@@ -246,6 +285,13 @@ Coordinator:
 - `handles`: `{ executor, verifier, orchestrator? }` non-empty role handles;
   `verifier` must differ from `executor` and from any `orchestrator` handle
   (`orchestrator` may be `null` when absent).
+- `verifierReceipt`: `{ dispatchId, taskId, handle, host?, agent?, model?,
+  effort? }` copied from the authoritative host verifier dispatch receipt;
+  `handle` must equal `handles.verifier` and the host lookup must prove a
+  completed, succeeded dispatch and a configured verifier seat. Missing fields
+  fail by their full path (`evidence.verifierReceipt.<field>`); caller-filled
+  receipt data without host lookup or `dispatch.verifyReceiptCommand` fails
+  closed.
 - `seats`: object recorded in `dispatch.json` (for example
   `{ "executor": 1, "verifier": 1 }`).
 - `model`, `segment`: non-empty strings recorded in `dispatch.json`.
@@ -286,6 +332,11 @@ file. `prepare` never overwrites a changed canonical verdict file.
 ```json
 {
   "handles": { "executor": "exec-1", "orchestrator": "orch-1", "verifier": "ver-1" },
+  "verifierReceipt": {
+    "dispatchId": "ctx-host-dispatch",
+    "taskId": "task-host-verifier",
+    "handle": "ver-1"
+  },
   "seats": { "executor": 1, "verifier": 1 },
   "model": "provider/model",
   "segment": "slice-1",
