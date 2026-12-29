@@ -12,7 +12,8 @@ freeze, host-verified completed/succeeded verifier receipts with dispatch/task/
 handle/seat matching, protected-manifest blocking for HEAD/index/target/candidate,
 actual clean main-checkout fast-forward-only merge, precondition-safe skipped
 checks, advisory-only report formatting, single documentation follow-up
-approval inheritance with one-use override records, and immutable action
+approval inheritance with one-use override records, shared fresh independent
+acceptance for merge/push/publish including inherited new SHAs, and immutable action
 intents/receipts/resolutions with manual recovery conflict rules), shared read-only dispatch, and
 external child-repository delivery with explicit target repo/config/evidence
 root, Git common-dir plus actual config-byte binding for evidence and

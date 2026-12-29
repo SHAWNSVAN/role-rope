@@ -243,6 +243,23 @@ function addRemote(fixture, name = "origin") {
   return remote;
 }
 
+function acceptSha(fixture, sha) {
+  const verdict = [
+    `Candidate-SHA: ${sha}`,
+    `Manifest-SHA256: ${fixture.manifestSha}`,
+    "Verifier-Handle: ver-1",
+    "VERDICT: PASS",
+    "",
+    "fresh independent verifier pass",
+  ].join("\n");
+  write(join(fixture.issueDir, `verdict-${sha}.md`), verdict);
+  const dispatch = JSON.parse(readFileSync(fixture.dispatchPath, "utf8"));
+  dispatch.candidateSha = sha;
+  dispatch.manifestSha256 = fixture.manifestSha;
+  dispatch.verdictSha256 = sha256(verdict);
+  write(fixture.dispatchPath, JSON.stringify(dispatch, null, 2));
+}
+
 test("dry-run validates config and optional manifests without git or check", () => {
   const fixture = makeFixture({ check: 'node -e "process.exit(1)"' });
   try {
@@ -1373,6 +1390,7 @@ test("push requires main branch, clean tree, bound approval, and configured remo
     try {
       const remote = addRemote(fixture);
       const head = git(fixture.coordinator, ["rev-parse", "HEAD"]).toLowerCase();
+      acceptSha(fixture, head);
       const approval = writeApproval(fixture, { action: "push", sha: head });
       const result = runGate(["push", "--coordinator", fixture.coordinator, "--approval", approval]);
       assert.equal(result.status, 0, result.output);
@@ -1464,6 +1482,7 @@ test("push requires main branch, clean tree, bound approval, and configured remo
     try {
       const upstream = addRemote(fixture, "upstream");
       const head = git(fixture.coordinator, ["rev-parse", "HEAD"]).toLowerCase();
+      acceptSha(fixture, head);
       const result = runGate([
         "push",
         "--coordinator", fixture.coordinator,
@@ -1490,6 +1509,7 @@ function makePublishFixture({ delivery = {}, check = null, tag = "v1.2.3" } = {}
   });
   const head = git(fixture.coordinator, ["rev-parse", "HEAD"]).toLowerCase();
   if (tag !== null) git(fixture.coordinator, ["tag", tag, head]);
+  acceptSha(fixture, head);
   return { ...fixture, head };
 }
 

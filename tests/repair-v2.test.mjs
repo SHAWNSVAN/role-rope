@@ -215,7 +215,25 @@ function makePublishFixture({ check = 'node -e "process.exit(0)"', delivery = {}
   });
   const head = git(fixture.coordinator, ["rev-parse", "HEAD"]).toLowerCase();
   git(fixture.coordinator, ["tag", "v1.2.3", head]);
+  writeAcceptance(fixture, head);
   return { ...fixture, head };
+}
+
+function writeAcceptance(fixture, sha) {
+  const verdict = [
+    `Candidate-SHA: ${sha}`,
+    `Manifest-SHA256: ${fixture.manifestSha}`,
+    "Verifier-Handle: ver-1",
+    "VERDICT: PASS",
+    "",
+    "fresh independent verifier pass",
+  ].join("\n");
+  write(join(fixture.issueDir, `verdict-${sha}.md`), verdict);
+  const dispatch = JSON.parse(readFileSync(fixture.dispatchPath, "utf8"));
+  dispatch.candidateSha = sha;
+  dispatch.manifestSha256 = fixture.manifestSha;
+  dispatch.verdictSha256 = sha256(verdict);
+  write(fixture.dispatchPath, JSON.stringify(dispatch, null, 2));
 }
 
 function publishApproval(fixture, overrides = {}) {

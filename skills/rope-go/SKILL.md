@@ -145,15 +145,23 @@ instead of inventing identifiers or signals.
   `FORMAT (advisory)` formatting advice; format-only defects stay non-blocking.
 - `push` and `publish` require current branch = main branch, clean worktree,
   no committed protected manifest in HEAD/index or target branch, HEAD =
-  approval `sha`, and matching approval action; `publish` also
-  checks version/tag and config `check` against `delivery.versionCommand` and
-  runs `delivery.publishCommand` only on all-pass; an empty config `check`
-  reports `未配置项目检查` and continues without a check PASS.
+  approval `sha`, matching approval action, and fresh independent acceptance
+  for the current HEAD SHA through the same G1/G2/G3/G4/H1/BINDING path as
+  merge; the verdict must be `verdict-<HEAD>.md` with matching dispatch, host
+  receipt, verifier seat/handle, frozen manifest, and repo/config/evidence
+  binding, so an old parent verdict or other-SHA verdict never passes. Any
+  missing/tampered/mismatched acceptance fails by name before intent, override
+  consumption, receipt, or side effect. `publish` also checks version/tag and
+  config `check` against `delivery.versionCommand` and runs
+  `delivery.publishCommand` only on all-pass; an empty config `check` reports
+  `未配置项目检查` and continues without a check PASS.
 - Approval inheritance: an approved merge/push/publish may be inherited by
   exactly one direct documentation follow-up commit named via `inheritsFrom`.
   It requires same action/target, identical consent fields, exactly one
   non-empty commit diff limited to `delivery.docPaths` with no protected path;
-  merge/prepare require fresh acceptance for the new SHA. The prior approval
+  merge, push, and publish all require fresh independent acceptance for the new
+  target SHA (merge = candidate SHA, push/publish = HEAD SHA); old parent or
+  earlier acceptance never passes the new SHA. The prior approval
   and candidate binding stay unchanged; action execution records one-use
   `approval-override-<action>-<parentSha>.json` and the human semantic-review
   obligation. Two commits, empty diff, cross-action/target, altered consent,

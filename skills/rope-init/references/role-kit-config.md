@@ -338,14 +338,21 @@ until explicit approval.
 - `push --coordinator <path> --approval <file>`: requires current branch =
   configured main branch, clean worktree (no tracked changes or untracked files
   besides local `.rope/` content and untracked `AGENTS.override.md`), HEAD equal
-  to approval `sha`, approval `action:"push"` and matching `targetBranch`; runs
-  `git push <delivery.remote|origin> <mainBranch>`. Missing, boolean, or wildcard
-  approval evidence refuses before any external action. Independently
-  evaluable branch, clean-tree, HEAD, and approval failures aggregate as
-  `FAIL <id>` plus `HINT <id>` before any push.
+  to approval `sha`, approval `action:"push"` and matching `targetBranch`, and
+  fresh independent acceptance for the current HEAD SHA through the same
+  G1/G2/G3/G4/H1/BINDING evaluation used by merge/prepare (including canonical
+  `verdict-<HEAD>.md` PASS, dispatch/evidence binding, host receipt and verifier
+  seat/handle, frozen manifest, repo/config/evidence binding, and candidate
+  identity); then runs `git push <delivery.remote|origin> <mainBranch>`. Missing,
+  boolean, or wildcard approval evidence refuses before any external action.
+  Independently evaluable branch, clean-tree, HEAD, approval, and acceptance
+  failures aggregate as `FAIL <id>` plus `HINT <id>` before intent creation,
+  override consumption, receipt writes, or any push.
 - `publish --coordinator <path> --approval <file>`: requires current branch =
   main branch, clean worktree, HEAD equal to approval `sha`, approval
-  `action:"publish"` and matching `targetBranch`. Requires non-empty
+  `action:"publish"` and matching `targetBranch`, and the same fresh
+  independent acceptance for the current HEAD SHA before any intent, override
+  consumption, receipt, or publish side effect. Requires non-empty
   `delivery.versionCommand` and `delivery.publishCommand`; approval `version`
   must equal `versionCommand` output, approval `tag` must equal
   `${delivery.tagPrefix}${version}` and point to HEAD, and a configured config
@@ -353,8 +360,8 @@ until explicit approval.
   未配置项目检查` and continues without recording a check PASS. Then runs
   `delivery.publishCommand` in the main checkout. Commands are configured,
   never hard-coded to npm or a repository. Static branch, clean-tree, HEAD,
-  approval, and configured-command failures aggregate before any configured
-  command runs; version, tag, and check failures aggregate before
+  approval, acceptance, and configured-command failures aggregate before any
+  configured command runs; version, tag, and check failures aggregate before
   `delivery.publishCommand` runs.
 
 ## Approval Evidence
@@ -400,9 +407,12 @@ revalidates the lineage and rejects unless all of these hold:
   `delivery.docPaths`, and no changed path is protected (`.rope/config.json`,
   any `.rope/issues/*/manifest.json`, or `checkScripts`).
 
-The prior approval file and candidate relationship stay unchanged. Merge
-re-verifies the new candidate through the normal G1/G2/H1 path with a fresh
-independent verdict; old acceptance never passes a new SHA. `prepare` writes
+The prior approval file and candidate relationship stay unchanged. Merge,
+push, and publish all re-verify the new target SHA (merge = candidate SHA,
+push/publish = HEAD SHA) through the shared G1/G2/G3/G4/H1/BINDING acceptance
+path with a fresh independent verdict; old parent or other-SHA acceptance
+never passes a new SHA, and any failure blocks before intent creation, override
+consumption, receipt writes, or side effects. `prepare` writes
 `approval-<action>-<newSha>.json` when rebinding a valid follow-up; it never
 consumes the override. When the action executes, the gate reserves
 `approval-override-<action>-<parentSha>.json` exclusively once and records

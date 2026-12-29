@@ -11,6 +11,7 @@ function report(name, ok, detail) {
 {
   const fixture = makeFixture({ addRemote: true });
   try {
+    writeVerdictAndDispatch(fixture, fixture.baseSha);
     const approval = writeApproval(fixture, "approval-push.json", { action: "push", sha: fixture.baseSha });
     const receiptPath = join(fixture.issueDir, `receipt-push-${fixture.baseSha}.json`);
     mkdirSync(receiptPath, { recursive: true });
@@ -54,6 +55,7 @@ function report(name, ok, detail) {
   });
   try {
     const sha = fixture.baseSha;
+    writeVerdictAndDispatch(fixture, sha);
     git(fixture.coordinator, ["tag", "v1.2.3", sha]);
     const approval = writeApproval(fixture, "approval-publish.json", {
       action: "publish", sha, version: "1.2.3", tag: "v1.2.3",
@@ -106,6 +108,7 @@ function report(name, ok, detail) {
   const fixture = makeFixture();
   try {
     const sha = fixture.baseSha;
+    writeVerdictAndDispatch(fixture, sha);
     git(fixture.coordinator, ["tag", "v1.2.3", sha]);
     const approval = writeApproval(fixture, "approval-publish.json", {
       action: "publish", sha, version: "1.2.3", tag: "v1.2.3",
@@ -129,6 +132,7 @@ function report(name, ok, detail) {
   const fixture = makeFixture();
   try {
     const sha = fixture.baseSha;
+    writeVerdictAndDispatch(fixture, sha);
     git(fixture.coordinator, ["tag", "v1.2.3", sha]);
     const approval = writeApproval(fixture, "approval-publish.json", {
       action: "publish", sha, version: "1.2.3", tag: "v1.2.3",

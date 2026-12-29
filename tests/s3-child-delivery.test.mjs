@@ -4,6 +4,7 @@ import {
   cpSync,
   existsSync,
   readFileSync,
+  readdirSync,
   realpathSync,
   renameSync,
   rmSync,
@@ -275,6 +276,71 @@ test("E4 external binding rejects swapped configs/evidence, config byte changes,
     assert.equal(git(entryB.repo, ["rev-parse", "main"]).stdout.trim().toLowerCase(), fixture.baseSha);
     assert.ok(issueHasNoRope(entryA));
     assert.ok(issueHasNoRope(entryB));
+    assertParentUnchanged(assert, fixture);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test("E4 external push and publish reject binding mismatch before intent or side effect", () => {
+  const fixture = makeE4Fixture();
+  try {
+    const entryA = fixture.repos.A;
+    const entryB = fixture.repos.B;
+    writeVerdict(fixture, "A");
+    const prepared = prepareExternal(fixture, "A", {
+      authorization: publishAuthorization(),
+    });
+    assert.equal(prepared.status, 0, prepared.output);
+    const merged = runGate(
+      [
+        "merge",
+        ...externalArgs(fixture, "A", [
+          "--candidate-sha", fixture.candidateSha,
+          "--issue", SLUG,
+          "--approval", join(entryA.issueDir, "approval-merge.json"),
+        ]),
+      ],
+      { cwd: fixture.parent },
+    );
+    assert.equal(merged.status, 0, merged.output);
+    git(entryA.repo, ["tag", "v1.2.3"]);
+
+    const mainBefore = git(entryA.repo, ["rev-parse", "main"]).stdout.trim();
+    const remoteBefore = git(entryA.remote, ["rev-parse", "--verify", "refs/heads/main"], { allowFailure: true });
+    const filesBefore = readdirSync(entryA.issueDir).sort();
+    const publishLogPath = join(entryA.mgmt, "publish-log.txt");
+    const publishLogBefore = existsSync(publishLogPath) ? readFileSync(publishLogPath) : null;
+    const bindings = [
+      ["swap-config", entryA.repo, entryB.configPath, entryA.mgmt],
+      ["swap-evidence-root", entryA.repo, entryA.configPath, entryB.mgmt],
+      ["swap-repo", entryB.repo, entryA.configPath, entryA.mgmt],
+    ];
+    for (const action of ["push", "publish"]) {
+      for (const [label, repo, configPath, mgmt] of bindings) {
+        const run = runGate(
+          [
+            action,
+            "--repo", repo,
+            "--config", configPath,
+            "--evidence-root", mgmt,
+            "--issue", SLUG,
+            "--approval", join(entryA.issueDir, `approval-${action}.json`),
+          ],
+          { cwd: fixture.parent },
+        );
+        assert.equal(run.status, 1, `${action} ${label}: ${run.output}`);
+        assert.match(run.output, /FAIL BINDING/, `${action} ${label}: ${run.output}`);
+        assert.equal(git(entryA.repo, ["rev-parse", "main"]).stdout.trim(), mainBefore);
+        const remoteAfter = git(entryA.remote, ["rev-parse", "--verify", "refs/heads/main"], { allowFailure: true });
+        assert.equal(remoteAfter.status, remoteBefore.status);
+        assert.equal(remoteAfter.stdout.trim(), remoteBefore.stdout.trim());
+        assert.equal(existsSync(join(entryA.issueDir, `intent-${action}-${fixture.candidateSha}.json`)), false);
+        assert.equal(existsSync(join(entryA.issueDir, `receipt-${action}-${fixture.candidateSha}.json`)), false);
+        assert.deepEqual(readdirSync(entryA.issueDir).sort(), filesBefore);
+        assert.deepEqual(existsSync(publishLogPath) ? readFileSync(publishLogPath) : null, publishLogBefore);
+      }
+    }
     assertParentUnchanged(assert, fixture);
   } finally {
     fixture.cleanup();

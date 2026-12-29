@@ -1,8 +1,317 @@
-import { existsFile, gate, git, gitOut, makeFixture, write, writeApproval, writeVerdictAndDispatch, commitOn, CONSENT, sha256 } from "./lib.mjs";
-import { readFileSync } from "node:fs";
+import {
+  SLUG,
+  commitOn,
+  existsFile,
+  gate,
+  git,
+  gitOut,
+  issueFiles,
+  makeFixture,
+  sha256,
+  write,
+  writeApproval,
+  writeVerdictAndDispatch,
+} from "./lib.mjs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-const results = [];
+const SERVER_HANDLE = "ver-1";
+const lines = [];
+let failures = 0;
+
+function report(name, ok, detail) {
+  if (!ok) failures += 1;
+  lines.push(`${ok ? "OK" : "BAD"} ${name}: ${detail}`);
+}
+
+function writeAcceptance(fixture, sha, options = {}) {
+  const verdictCandidate = options.verdictCandidate ?? sha;
+  const conclusion = options.conclusion ?? "PASS";
+  const verdictHandle = options.verdictHandle ?? SERVER_HANDLE;
+  const manifestSha256 = options.manifestSha256 ?? fixture.manifestSha;
+  const verdictText = [
+    `Candidate-SHA: ${verdictCandidate}`,
+    `Manifest-SHA256: ${manifestSha256}`,
+    `Verifier-Handle: ${verdictHandle}`,
+    `VERDICT: ${conclusion}`,
+    "",
+    "independent verifier report",
+  ].join("\n");
+  const verdictPath = join(fixture.issueDir, `verdict-${sha}.md`);
+  write(verdictPath, verdictText);
+  const verdictBytes = readFileSync(verdictPath);
+  const dispatch = {
+    issue: SLUG,
+    candidateSha: options.dispatchCandidate ?? sha,
+    manifestSha256,
+    handles: { executor: "exec-1", orchestrator: "orch-1", verifier: SERVER_HANDLE, ...(options.handles ?? {}) },
+    verifierReceipt: {
+      dispatchId: "ctx-ver-1",
+      taskId: "task-ver-1",
+      handle: SERVER_HANDLE,
+      host: "verify-a",
+      agent: "verify-a",
+      model: "provider/verifier",
+      effort: "medium",
+      ...(options.verifierReceipt ?? {}),
+    },
+    model: "test-model",
+    seats: { executor: 1, verifier: 1 },
+    segment: "final verification",
+    verdictSha256: options.dispatchDigest ?? sha256(verdictBytes),
+  };
+  write(join(fixture.issueDir, "dispatch.json"), JSON.stringify(dispatch, null, 2));
+  return { verdictPath, verdictBytes, dispatch };
+}
+
+function bumpHostRecord(fixture, field, value) {
+  const path = join(fixture.coordinator, ".rope", "host-record.json");
+  const record = JSON.parse(readFileSync(path, "utf8"));
+  if (field === "handle") {
+    record.result.dispatch.assigneeHandle = value;
+    record.result.worker.agentTerminalHandle = value;
+  }
+  if (field === "seat") {
+    record.result.worker.startOptions.launch.effective.agent = value;
+  }
+  writeFileSync(path, JSON.stringify(record, null, 2));
+}
+
+function actionContext(action, fixture) {
+  const parentSha = action === "merge" ? fixture.candidateSha : fixture.baseSha;
+  const parentApproval = writeApproval(fixture, `approval-${action}-parent.json`, {
+    action,
+    sha: parentSha,
+    ...(action === "publish" ? { version: "1.2.3", tag: "v1.2.3" } : {}),
+  });
+  const childSha = commitOn(
+    action === "merge" ? fixture.candidate : fixture.coordinator,
+    `docs/${action}-note.md`,
+    `${action} receipt note\n`,
+  );
+  if (action === "publish") git(fixture.coordinator, ["tag", "-f", "v1.2.3", childSha]);
+  const childApproval = writeApproval(fixture, `approval-${action}-child.json`, {
+    action,
+    sha: childSha,
+    inheritsFrom: `approval-${action}-parent.json`,
+    ...(action === "publish" ? { version: "1.2.3", tag: "v1.2.3" } : {}),
+  });
+  const command =
+    action === "merge"
+      ? ["merge", "--coordinator", fixture.coordinator, "--candidate", fixture.candidate, "--issue", SLUG, "--approval", childApproval]
+      : [action, "--coordinator", fixture.coordinator, "--approval", childApproval];
+  return { parentSha, parentApproval, childSha, childApproval, command };
+}
+
+function sideEffectSnapshot(action, fixture, ctx) {
+  if (action === "push") {
+    return git(fixture.remote, ["rev-parse", "--verify", "refs/heads/main"], { allowFail: true }).stdout;
+  }
+  if (action === "publish") {
+    const counter = join(fixture.coordinator, ".rope", "publish-count.txt");
+    return existsFile(counter) ? readFileSync(counter, "utf8") : null;
+  }
+  return gitOut(fixture.coordinator, ["rev-parse", "main"]);
+}
+
+const FAILURE_SPECS = [
+  {
+    name: "missing-new-verdict",
+    setup() {},
+    expect: (output, ctx) => /FAIL G1/.test(output) && output.includes(`missing verdict-${ctx.childSha}.md`),
+  },
+  {
+    name: "parent-old-verdict",
+    setup(fixture, ctx) {
+      writeVerdictAndDispatch(fixture, ctx.parentSha);
+    },
+    expect: (output, ctx) => /FAIL G1/.test(output) && output.includes(`missing verdict-${ctx.childSha}.md`),
+  },
+  {
+    name: "other-sha-verdict",
+    setup(fixture, ctx) {
+      writeVerdictAndDispatch(fixture, ctx.otherSha);
+    },
+    expect: (output, ctx) => /FAIL G1/.test(output) && output.includes(`missing verdict-${ctx.childSha}.md`),
+  },
+  {
+    name: "fail-verdict",
+    setup(fixture, ctx) {
+      writeAcceptance(fixture, ctx.childSha, { conclusion: "FAIL" });
+    },
+    expect: (output, ctx) => /FAIL G1/.test(output) && output.includes(`verdict-${ctx.childSha}.md has VERDICT: FAIL`),
+  },
+  {
+    name: "tampered-verdict",
+    setup(fixture, ctx) {
+      const written = writeAcceptance(fixture, ctx.childSha);
+      writeFileSync(written.verdictPath, `${written.verdictBytes.toString("utf8")}tampered\n`);
+    },
+    expect: (output) => /FAIL H1/.test(output) && /verdictSha256|digest|verdict bytes/.test(output),
+  },
+  {
+    name: "tampered-dispatch",
+    setup(fixture, ctx) {
+      writeAcceptance(fixture, ctx.childSha, { manifestSha256: "0".repeat(64) });
+    },
+    expect: (output) => /FAIL G2/.test(output) && /manifest sha256 mismatch/.test(output),
+  },
+  {
+    name: "tampered-manifest",
+    setup(fixture, ctx) {
+      writeAcceptance(fixture, ctx.childSha);
+      const manifestPath = join(fixture.coordinator, ".rope", "issues", SLUG, "manifest.json");
+      const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+      writeFileSync(manifestPath, JSON.stringify({ ...manifest, goal: "tampered manifest" }, null, 2));
+    },
+    expect: (output) => /FAIL (G2|G3)/.test(output),
+  },
+  {
+    name: "tampered-evidence",
+    setup(fixture, ctx) {
+      writeAcceptance(fixture, ctx.childSha);
+      bumpHostRecord(fixture, "handle", "intruder");
+    },
+    expect: (output) => /FAIL H1/.test(output) && /host|handle|seat|receipt/i.test(output),
+  },
+  {
+    name: "seat-mismatch",
+    setup(fixture, ctx) {
+      writeAcceptance(fixture, ctx.childSha);
+      bumpHostRecord(fixture, "seat", "exec-1");
+    },
+    expect: (output) => /FAIL H1/.test(output),
+  },
+  {
+    name: "identity-handle-mismatch",
+    setup(fixture, ctx) {
+      writeAcceptance(fixture, ctx.childSha, {
+        handles: { verifier: "exec-1" },
+        verifierReceipt: { handle: "exec-1" },
+      });
+    },
+    expect: (output) => /FAIL H1/.test(output),
+  },
+  {
+    name: "candidate-mismatch",
+    setup(fixture, ctx) {
+      writeAcceptance(fixture, ctx.childSha, { dispatchCandidate: ctx.parentSha });
+    },
+    expect: (output, ctx) => /FAIL (G2|H1)/.test(output) && output.includes(ctx.parentSha),
+  },
+  {
+    name: "config-mismatch",
+    setup(fixture, ctx) {
+      writeAcceptance(fixture, ctx.childSha);
+      writeFileSync(join(fixture.coordinator, ".rope", "config.json"), "{ invalid config\n");
+    },
+    expect: (output) => /FAIL (CONFIG|G4|H1)/.test(output) && /config/i.test(output),
+  },
+];
+
+for (const action of ["push", "publish", "merge"]) {
+  for (const spec of FAILURE_SPECS) {
+    const fixture = makeFixture({ addRemote: action === "push" });
+    try {
+      const ctx = actionContext(action, fixture);
+      ctx.otherSha = action === "merge" ? fixture.baseSha : fixture.candidateSha;
+      spec.setup(fixture, ctx);
+      const beforeFiles = issueFiles(fixture).filter((name) => name !== "check-cache.json");
+      const beforeState = sideEffectSnapshot(action, fixture, ctx);
+      const run = gate(ctx.command);
+      const afterFiles = issueFiles(fixture).filter((name) => name !== "check-cache.json");
+      const afterState = sideEffectSnapshot(action, fixture, ctx);
+      const overridePath = join(fixture.issueDir, `approval-override-${action}-${ctx.parentSha}.json`);
+      const intentPath = join(fixture.issueDir, `intent-${action}-${ctx.childSha}.json`);
+      const receiptPath = join(fixture.issueDir, `receipt-${action}-${ctx.childSha}.json`);
+      const noEvidence = !existsFile(overridePath) && !existsFile(intentPath) && !existsFile(receiptPath);
+      const unchangedFiles = beforeFiles.length === afterFiles.length && beforeFiles.every((name, index) => name === afterFiles[index]);
+      const ok =
+        run.status === 1 &&
+        spec.expect(run.output, ctx) &&
+        beforeState === afterState &&
+        noEvidence &&
+        unchangedFiles;
+      report(
+        `E2 ${action} ${spec.name}`,
+        ok,
+        `status=${run.status} named_failure=${spec.expect(run.output, ctx)} side_effect_unchanged=${beforeState === afterState} ` +
+          `no_override_intent_receipt=${noEvidence} evidence_files_unchanged=${unchangedFiles}`,
+      );
+      if (!ok) lines.push(`  output: ${run.output.replace(/\n/g, " | ")}`);
+    } finally {
+      fixture.cleanup();
+    }
+  }
+
+  const successFixture = makeFixture({ addRemote: action === "push" });
+  try {
+    const ctx = actionContext(action, successFixture);
+    writeAcceptance(successFixture, ctx.childSha);
+    const parentBytes = readFileSync(ctx.parentApproval);
+    const run = gate(ctx.command);
+    const afterState = sideEffectSnapshot(action, successFixture, ctx);
+    const overridePath = join(successFixture.issueDir, `approval-override-${action}-${ctx.parentSha}.json`);
+    const intentPath = join(successFixture.issueDir, `intent-${action}-${ctx.childSha}.json`);
+    const receiptPath = join(successFixture.issueDir, `receipt-${action}-${ctx.childSha}.json`);
+    const receipt = existsFile(receiptPath) ? JSON.parse(readFileSync(receiptPath, "utf8")) : null;
+    const intent = existsFile(intentPath) ? JSON.parse(readFileSync(intentPath, "utf8")) : null;
+    const targetState =
+      action === "push" ? ctx.childSha : action === "publish" ? "1" : ctx.childSha;
+    const ok =
+      run.status === 0 &&
+      afterState === targetState &&
+      existsFile(overridePath) &&
+      intent?.approvalOverride === `approval-override-${action}-${ctx.parentSha}.json` &&
+      receipt?.action === action &&
+      receipt?.sha === ctx.childSha &&
+      Date.parse(receipt.completedAt) >= Date.parse(intent.createdAt) &&
+      readFileSync(ctx.parentApproval).equals(parentBytes);
+    report(
+      `E2 ${action} inherited fresh-pass-success`,
+      ok,
+      `status=${run.status} target_state=${afterState === targetState} override_recorded=${existsFile(overridePath)} ` +
+        `intent_override=${intent?.approvalOverride === `approval-override-${action}-${ctx.parentSha}.json`} ` +
+        `receipt=${receipt?.action}/${receipt?.sha === ctx.childSha} parent_unchanged=${readFileSync(ctx.parentApproval).equals(parentBytes)}`,
+    );
+    if (!ok) lines.push(`  output: ${run.output.replace(/\n/g, " | ")}`);
+  } finally {
+    successFixture.cleanup();
+  }
+}
+
+for (const action of ["push", "publish"]) {
+  const fixture = makeFixture({ addRemote: action === "push" });
+  try {
+    const sha = fixture.baseSha;
+    if (action === "publish") git(fixture.coordinator, ["tag", "v1.2.3", sha]);
+    const approval = writeApproval(fixture, `approval-${action}.json`, {
+      action,
+      sha,
+      ...(action === "publish" ? { version: "1.2.3", tag: "v1.2.3" } : {}),
+    });
+    const beforeFiles = issueFiles(fixture);
+    const beforeState = sideEffectSnapshot(action, fixture, {});
+    const run = gate([action, "--coordinator", fixture.coordinator, "--approval", approval]);
+    const afterFiles = issueFiles(fixture);
+    const afterState = sideEffectSnapshot(action, fixture, {});
+    const ok =
+      run.status === 1 &&
+      /FAIL G1/.test(run.output) &&
+      run.output.includes(`missing verdict-${sha}.md`) &&
+      beforeState === afterState &&
+      beforeFiles.length === afterFiles.length &&
+      beforeFiles.every((name, index) => name === afterFiles[index]);
+    report(
+      `E2 direct ${action} missing-verdict`,
+      ok,
+      `status=${run.status} missing_verdict=${run.output.includes(`missing verdict-${sha}.md`)} ` +
+        `side_effect_unchanged=${beforeState === afterState} evidence_files_unchanged=${beforeFiles.length === afterFiles.length}`,
+    );
+  } finally {
+    fixture.cleanup();
+  }
+}
 
 function pushReject(label, setup, fixtureOptions = {}) {
   const fixture = makeFixture({ addRemote: true, ...fixtureOptions });
@@ -11,134 +320,64 @@ function pushReject(label, setup, fixtureOptions = {}) {
     const before = git(fixture.remote, ["rev-parse", "--verify", "refs/heads/main"], { allowFail: true }).stdout;
     const run = gate(["push", "--coordinator", fixture.coordinator, "--approval", approval]);
     const after = git(fixture.remote, ["rev-parse", "--verify", "refs/heads/main"], { allowFail: true }).stdout;
-    results.push({
-      label,
-      status: run.status,
-      failedApproval: /FAIL APPROVAL/.test(run.output),
-      remoteUnchanged: before === after,
-    });
-  } finally {
-    fixture.cleanup();
-  }
-}
-
-// Valid push inheritance through one direct docs commit.
-{
-  const fixture = makeFixture({ addRemote: true });
-  try {
-    const parent = writeApproval(fixture, "approval-push-parent.json", { action: "push", sha: fixture.baseSha });
-    const parentBytes = readFileSync(parent);
-    const childSha = commitOn(fixture.coordinator, "docs/notes.md", "documented result\n");
-    const child = writeApproval(fixture, "approval-push.json", {
-      action: "push",
-      sha: childSha,
-      inheritsFrom: "approval-push-parent.json",
-    });
-    const run = gate(["push", "--coordinator", fixture.coordinator, "--approval", child]);
-    const receipt = JSON.parse(readFileSync(join(fixture.issueDir, `receipt-push-${childSha}.json`), "utf8"));
-    const intent = JSON.parse(readFileSync(join(fixture.issueDir, `intent-push-${childSha}.json`), "utf8"));
-    const overridePath = join(fixture.issueDir, `approval-override-push-${fixture.baseSha}.json`);
-    console.log(
-      `E2 inherited push: status=${run.status} remote_at_child=${gitOut(fixture.remote, ["rev-parse", "refs/heads/main"]) === childSha} ` +
-        `receipt={action:${receipt.action},sha:${receipt.sha === childSha},remote:${receipt.remote},branch:${receipt.targetBranch},time_after_intent:${Date.parse(receipt.completedAt) >= Date.parse(intent.createdAt)}} ` +
-        `override_recorded=${existsFile(overridePath)} parent_unchanged=${readFileSync(parent).equals(parentBytes)}`,
+    report(
+      `E2 approval-reject ${label}`,
+      run.status === 1 && /FAIL APPROVAL/.test(run.output) && before === after,
+      `status=${run.status} fail_approval=${/FAIL APPROVAL/.test(run.output)} remote_unchanged=${before === after}`,
     );
   } finally {
     fixture.cleanup();
   }
 }
 
-// Valid merge flow with fresh child acceptance and preserved prior dispatch/approval.
-{
-  const fixture = makeFixture();
-  try {
-    writeVerdictAndDispatch(fixture, fixture.candidateSha);
-    writeApproval(fixture, "approval-merge.json", { action: "merge", sha: fixture.candidateSha });
-    const childSha = commitOn(fixture.candidate, "docs/notes.md", "merge receipt note\n");
-    write(
-      join(fixture.issueDir, `verdict-${childSha}.md`),
-      [
-        `Candidate-SHA: ${childSha}`,
-        `Manifest-SHA256: ${fixture.manifestSha}`,
-        "Verifier-Handle: ver-1",
-        "VERDICT: PASS",
-        "",
-      ].join("\n"),
-    );
-    const evidence = join(fixture.root, "evidence.json");
-    write(evidence, JSON.stringify({
-      handles: { executor: "exec-1", orchestrator: "orch-1", verifier: "ver-1" },
-      verifierReceipt: {
-        dispatchId: "ctx-ver-1", taskId: "task-ver-1", handle: "ver-1",
-        host: "verify-a", agent: "verify-a", model: "provider/verifier", effort: "medium",
-      },
-      seats: { executor: 1, verifier: 1 },
-      model: "test-model",
-      segment: "final verification",
-      authorization: { actions: ["merge"], ...CONSENT },
-    }, null, 2));
-    const prepared = gate([
-      "prepare", "--coordinator", fixture.coordinator, "--issue", fixture.issueDir.split("/").pop(),
-      "--candidate-sha", childSha, "--evidence", evidence,
-    ]);
-    const childApproval = join(fixture.issueDir, `approval-merge-${childSha}.json`);
-    const merged = gate([
-      "merge", "--coordinator", fixture.coordinator, "--candidate", fixture.candidate,
-      "--issue", fixture.issueDir.split("/").pop(), "--approval", childApproval,
-    ]);
-    const receipt = JSON.parse(readFileSync(join(fixture.issueDir, `receipt-merge-${childSha}.json`), "utf8"));
-    console.log(
-      `E2 inherited merge: prepare=${prepared.status} archive_dispatch=${existsFile(join(fixture.issueDir, `dispatch-${fixture.candidateSha}.json`))} ` +
-        `child_approval_inherits=${JSON.parse(readFileSync(childApproval, "utf8")).inheritsFrom === "approval-merge.json"} ` +
-        `merge=${merged.status} main_at_child=${gitOut(fixture.coordinator, ["rev-parse", "main"]) === childSha} ` +
-        `receipt_previous_old_main=${receipt.previousSha === fixture.baseSha}`,
-    );
-  } finally {
-    fixture.cleanup();
-  }
-}
-
-// Rejection matrix: all must fail before side effect and keep remote unchanged.
 pushReject("two-commits", (f) => {
   writeApproval(f, "approval-push-parent.json", { action: "push", sha: f.baseSha });
   commitOn(f.coordinator, "docs/a.md", "one\n");
   const sha = commitOn(f.coordinator, "docs/a.md", "two\n");
+  writeVerdictAndDispatch(f, sha);
   return { approval: writeApproval(f, "approval-push.json", { action: "push", sha, inheritsFrom: "approval-push-parent.json" }) };
 });
 pushReject("empty-diff", (f) => {
   writeApproval(f, "approval-push-parent.json", { action: "push", sha: f.baseSha });
   git(f.coordinator, ["commit", "--allow-empty", "-m", "empty"]);
   const sha = gitOut(f.coordinator, ["rev-parse", "HEAD"]).toLowerCase();
+  writeVerdictAndDispatch(f, sha);
   return { approval: writeApproval(f, "approval-push.json", { action: "push", sha, inheritsFrom: "approval-push-parent.json" }) };
 });
 pushReject("non-doc", (f) => {
   writeApproval(f, "approval-push-parent.json", { action: "push", sha: f.baseSha });
   const sha = commitOn(f.coordinator, "src/impl.js", "export const value = 3;\n");
+  writeVerdictAndDispatch(f, sha);
   return { approval: writeApproval(f, "approval-push.json", { action: "push", sha, inheritsFrom: "approval-push-parent.json" }) };
 });
 pushReject("unlisted-doc", (f) => {
   writeApproval(f, "approval-push-parent.json", { action: "push", sha: f.baseSha });
   const sha = commitOn(f.coordinator, "README.md", "outside docPaths\n");
+  writeVerdictAndDispatch(f, sha);
   return { approval: writeApproval(f, "approval-push.json", { action: "push", sha, inheritsFrom: "approval-push-parent.json" }) };
 });
 pushReject("protected-path", (f) => {
   writeApproval(f, "approval-push-parent.json", { action: "push", sha: f.baseSha });
   const sha = commitOn(f.coordinator, "scripts/check.mjs", "process.exit(0); // changed\n");
+  writeVerdictAndDispatch(f, sha);
   return { approval: writeApproval(f, "approval-push.json", { action: "push", sha, inheritsFrom: "approval-push-parent.json" }) };
 });
 pushReject("cross-action", (f) => {
   writeApproval(f, "approval-push-parent.json", { action: "merge", sha: f.baseSha });
   const sha = commitOn(f.coordinator, "docs/a.md", "doc\n");
+  writeVerdictAndDispatch(f, sha);
   return { approval: writeApproval(f, "approval-push.json", { action: "push", sha, inheritsFrom: "approval-push-parent.json" }) };
 });
 pushReject("cross-target", (f) => {
   writeApproval(f, "approval-push-parent.json", { action: "push", sha: f.baseSha });
   const sha = commitOn(f.coordinator, "docs/a.md", "doc\n");
+  writeVerdictAndDispatch(f, sha);
   return { approval: writeApproval(f, "approval-push.json", { action: "push", sha, inheritsFrom: "approval-push-parent.json", targetBranch: "other" }) };
 });
 pushReject("altered-consent", (f) => {
   writeApproval(f, "approval-push-parent.json", { action: "push", sha: f.baseSha });
   const sha = commitOn(f.coordinator, "docs/a.md", "doc\n");
+  writeVerdictAndDispatch(f, sha);
   return { approval: writeApproval(f, "approval-push.json", { action: "push", sha, inheritsFrom: "approval-push-parent.json", quote: "different" }) };
 });
 pushReject("same-sha", (f) => ({
@@ -153,15 +392,16 @@ pushReject("multi-hop", (f) => {
   const one = commitOn(f.coordinator, "docs/a.md", "one\n");
   writeApproval(f, "approval-push-parent.json", { action: "push", sha: one, inheritsFrom: "approval-push-grand.json" });
   const two = commitOn(f.coordinator, "docs/a.md", "two\n");
+  writeVerdictAndDispatch(f, two);
   return { approval: writeApproval(f, "approval-push.json", { action: "push", sha: two, inheritsFrom: "approval-push-parent.json" }) };
 });
 pushReject("missing-docPaths", (f) => {
   writeApproval(f, "approval-push-parent.json", { action: "push", sha: f.baseSha });
   const sha = commitOn(f.coordinator, "docs/a.md", "doc\n");
+  writeVerdictAndDispatch(f, sha);
   return { approval: writeApproval(f, "approval-push.json", { action: "push", sha, inheritsFrom: "approval-push-parent.json" }) };
 }, { removeDocPaths: true });
 
-console.log(`E2 rejection matrix: ${results.length} cases, all_failed_approval=${results.every((r) => r.status === 1 && r.failedApproval && r.remoteUnchanged)}`);
-for (const r of results) {
-  console.log(`  ${r.label}: status=${r.status} fail_approval=${r.failedApproval} remote_unchanged=${r.remoteUnchanged}`);
-}
+console.log(lines.join("\n"));
+console.log(`E2 matrix failures: ${failures}`);
+if (failures > 0) process.exit(1);

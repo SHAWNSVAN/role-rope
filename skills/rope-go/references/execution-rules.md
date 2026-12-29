@@ -170,10 +170,11 @@ Config and approval evidence contract: [role-kit config reference](../../rope-in
 `action`, `sha`, `approvedBy`, `quote`, `approvedAt`, `targetBranch` (publish
 adds `version`/`tag`); missing/invalid/expired/mismatched evidence fails named
 without action. One approved action may be inherited by exactly one direct
-documentation follow-up commit via `inheritsFrom`; the new SHA is revalidated,
-merge requires fresh candidate acceptance, and the consumed override plus
-human semantic-review obligation are recorded once (see role-kit config
-reference Approval Inheritance).
+documentation follow-up commit via `inheritsFrom`; the new target SHA is
+revalidated for every delivery action, merge/push/publish all require fresh
+independent acceptance for that SHA (merge = candidate SHA, push/publish = HEAD
+SHA), and the consumed override plus human semantic-review obligation are
+recorded once (see role-kit config reference Approval Inheritance).
 
 **External child repositories:** the same-repo default keeps
 `<repo>/.rope/config.json` and `<repo>/.rope/issues/<slug>/`. External mode
@@ -323,17 +324,21 @@ partial verdict reuse remains unadopted.
 - `push` requires current branch = main branch, clean worktree (only local
   `.rope/` content and untracked `AGENTS.override.md` are allowed untracked),
   no protected manifest committed in HEAD/index or target branch, HEAD =
-  approval `sha`, and `action:"push"`/matching branch, then runs
-  `git push <delivery.remote|origin> <mainBranch>`. Branch, clean-tree, HEAD,
-  and approval failures aggregate as named `FAIL`/`HINT` lines before any push.
-  `publish` requires the same branch/clean/manifest/SHA/action checks, approval
-  `version`/`tag` matching `delivery.versionCommand` output and a tag at HEAD
-  (`tagPrefix` default `v`), non-empty `delivery.publishCommand`, and a
-  configured config `check` passing; static failures aggregate before any
-  configured command runs, and version/tag/check failures aggregate before the
-  publish command. An empty check reports `SKIP CHECK: 未配置项目检查` and
-  continues without a check PASS, then runs the publish command in the main
-  checkout.
+  approval `sha`, `action:"push"`/matching branch, and fresh independent
+  acceptance for HEAD SHA via the shared G1/G2/G3/G4/H1/BINDING evaluation
+  (canonical `verdict-<HEAD>.md` PASS, dispatch/evidence, host receipt and
+  verifier seat/handle, frozen manifest, repo/config/evidence binding, and
+  candidate identity), then runs `git push <delivery.remote|origin>
+  <mainBranch>`. Branch, clean-tree, HEAD, approval, and acceptance failures
+  aggregate as named `FAIL`/`HINT` lines before any intent, override
+  consumption, or push. `publish` requires the same branch/clean/manifest/SHA/
+  action/acceptance checks, approval `version`/`tag` matching
+  `delivery.versionCommand` output and a tag at HEAD (`tagPrefix` default `v`),
+  non-empty `delivery.publishCommand`, and a configured config `check` passing;
+  static failures aggregate before any configured command runs, and
+  version/tag/check failures aggregate before the publish command. An empty
+  check reports `SKIP CHECK: 未配置项目检查` and continues without a check PASS,
+  then runs the publish command in the main checkout.
 - `merge`, `push`, and `publish` persist an immutable exclusive intent
   (`intent-<action>-<sha>.json`, retry after proven release uses
   `-attempt-<n>.json`) before any external side effect, recording accurate old
