@@ -250,8 +250,15 @@ partial verdict reuse remains unadopted.
   --evidence <json>` resolves the candidate commit, validates the frozen
   manifest criteria blobs, evidence including `verifierReceipt`, the
   host-verified completed/succeeded verifier dispatch and configured verifier
-  seat, and optional explicit authorization, and writes existing-format
-  dispatch and per-action approval evidence without delivering. The Verifier
+  seat, and optional explicit authorization. After those validations pass and
+  before writing anything, prepare executes configured `config.check` in a
+  temporary detached candidate worktree at the exact candidate SHA (removed in
+  cleanup, never the coordinator main checkout), and records `projectCheck` in
+  `dispatch.json`; non-zero exit, signal, or launch failure fails `FAIL CHECK`
+  and writes no evidence; empty `config.check` records
+  `result:"not-configured"` with null exitCode/signal (old skip semantics, no
+  check PASS). It writes existing-format dispatch and per-action approval
+  evidence without delivering. The Verifier
   writes the canonical verdict and settles with the host first; prepare runs
   afterward. Running, failed, stopped, unknown, and `ok:false` host records
   never pass; missing `verifierReceipt` fields fail by full path
@@ -271,7 +278,11 @@ partial verdict reuse remains unadopted.
   and any present metadata against candidate SHA, manifest hash, and verifier
   handle (explicit conflicts fail), and preserves raw bytes verbatim.
   `dispatch.json` records `verdictSha256` computed only from the existing
-  canonical file bytes. Inputs and existing output targets are validated before
+  canonical file bytes and `projectCheck` bound to that candidate SHA, current
+  config byte SHA-256, configured `check` command, verdict digest, and result/
+  exit/signal (evidence cannot supply check results; reserved fields fail
+  `EVIDENCE`). G1 in push/publish requires that record, rejects missing/stale/
+  failed/copied checks, and does not execute `config.check` again. Inputs and existing output targets are validated before
   any write: identical bytes are idempotent, while differing existing
   `dispatch.json` or approval targets reject with no writes and never overwrite
   a changed canonical verdict, except a valid single documentation-follow-up
@@ -285,7 +296,8 @@ partial verdict reuse remains unadopted.
 - `merge --repo <target-worktree> --target-branch <branch> --candidate-sha
   <full-sha>` (or `--coordinator` for the target worktree) is the only normal
   local merge path and consumes the exact full 40/64-hex commit SHA passed from
-  upstream independent acceptance. Reject branch/tag names, abbreviated SHAs,
+  upstream independent acceptance (prepare's configured-check acceptance and
+  projectCheck binding are part of that upstream acceptance). Reject branch/tag names, abbreviated SHAs,
   and non-commit/tag/tree/blob/missing objects with `FAIL CANDIDATE`; reject
   wrong branch/detached HEAD with `FAIL BRANCH`; reject staged, unstaged, and
   non-ignored untracked paths with `FAIL WORKTREE` listing readable paths and
@@ -316,18 +328,21 @@ partial verdict reuse remains unadopted.
   approval `sha`, `action:"push"`/matching branch, and fresh independent
   acceptance for HEAD SHA via the shared G1/G2/G3/G4/H1/BINDING evaluation
   (canonical `verdict-<HEAD>.md` PASS, dispatch/evidence, host receipt and
-  verifier seat/handle, frozen manifest, repo/config/evidence binding, and
-  candidate identity), then runs `git push <delivery.remote|origin>
-  <mainBranch>`. Branch, clean-tree, HEAD, approval, and acceptance failures
+  verifier seat/handle, frozen manifest, repo/config/evidence binding,
+  candidate identity, and matching `projectCheck` bound to exact candidate/
+  config bytes/command/verdict digest with passed or empty-skip result), then
+  runs `git push <delivery.remote|origin> <mainBranch>` without re-running
+  `config.check`. Branch, clean-tree, HEAD, approval, and acceptance failures
   aggregate as named `FAIL`/`HINT` lines before any intent, override
   consumption, or push. `publish` requires the same branch/clean/manifest/SHA/
-  action/acceptance checks, approval `version`/`tag` matching
-  `delivery.versionCommand` output and a tag at HEAD (`tagPrefix` default `v`),
-  non-empty `delivery.publishCommand`, and a configured config `check` passing;
-  static failures aggregate before any configured command runs, and
-  version/tag/check failures aggregate before the publish command. An empty
-  check reports `SKIP CHECK: 未配置项目检查` and continues without a check PASS,
-  then runs the publish command in the main checkout.
+  action/acceptance checks (including the matching `projectCheck` record),
+  approval `version`/`tag` matching `delivery.versionCommand` output and a tag
+  at HEAD (`tagPrefix` default `v`), non-empty `delivery.publishCommand`, and a
+  configured config `check` passing live as before; static failures aggregate
+  before any configured command runs, and version/tag/check failures aggregate
+  before the publish command. An empty check reports `SKIP CHECK:
+  未配置项目检查` and continues without a check PASS, then runs the publish
+  command in the main checkout.
 - `push` and `publish` persist an immutable exclusive intent
   (`intent-<action>-<sha>.json`, retry after proven release uses
   `-attempt-<n>.json`) before any external side effect, recording accurate old
@@ -361,9 +376,15 @@ partial verdict reuse remains unadopted.
   `manifestSha256` (sha256 of the coordinator-side `manifest.json`),
   `handles.{executor,orchestrator,verifier}`, `verifierReceipt`
   (`dispatchId`, `taskId`, `handle`, optional host/agent/model/effort), plus
-  `model`, `seats`, `segment`, and `verdictSha256` (sha256 of the existing
-  canonical verdict bytes).
-  The gate reads `manifestSha256` as its manifest-hash anchor, requires
+  `model`, `seats`, `segment`, `verdictSha256` (sha256 of the existing
+  canonical verdict bytes), and `projectCheck` (`schema:1`, `candidateSha`,
+  `configSha256`, `command`, `verdictSha256`, `result`, `exitCode`, `signal`).
+  `projectCheck` is written only by prepare after actually running configured
+  `config.check`; G1 on push/publish rejects missing, failed, or mismatched
+  records (stale config bytes, wrong candidate/command/verdict digest, or
+  non-null signal/exit on pass), while empty `config.check` accepts only
+  `result:"not-configured"` with null exit/signal. The gate reads
+  `manifestSha256` as its manifest-hash anchor, requires
   `handles.verifier` to differ from the executor and orchestrator handles, and
   requires `handles.verifier === verifierReceipt.handle`.
 - `verdict-<candidateSha>.md` is named after the candidate SHA. When acceptance
@@ -399,9 +420,10 @@ partial verdict reuse remains unadopted.
   authority. Provenance limitation: these files are coordinator-side local
   files; the gate verifies canonical handoff location, candidate/manifest/
   handle facts, host dispatch completion/seat lookup, and digest integrity,
-  but it cannot cryptographically
-  authenticate the file author or prevent a deliberate Coordinator from
-  writing that path, and it claims no host attestation. Stronger machine proof
+  including prepare-recorded `projectCheck` bindings; it cannot
+  cryptographically authenticate file authors or prevent a deliberate
+  Coordinator from writing coordinator-side files, and it claims no host
+  attestation. Stronger machine proof
   requires a separately approved host-attestation or signed-artifact contract.
   Cosmetic report-format issues that leave facts, real approval, and
   independent acceptance intact print `FORMAT (advisory)` and do not

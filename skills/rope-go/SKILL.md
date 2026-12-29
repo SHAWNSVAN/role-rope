@@ -98,8 +98,16 @@ was removed: previews use `preflight`/`dry-run`, evidence binding uses
   local `merge` reads no manifest.
 - `prepare --coordinator <path> --issue <slug> --candidate-sha <sha>
   --evidence <json>` validates config, manifest, candidate commit, host-verified
-  verifier receipt/seat, canonical verdict, and optional authorization, then
-  writes dispatch and per-action approval evidence without delivering. The
+  verifier receipt/seat, canonical verdict, and optional authorization. After
+  those validations pass and before writing anything, it executes configured
+  `config.check` in a temporary detached worktree at the exact candidate SHA
+  (removed afterward, never in the coordinator main checkout) and records
+  `projectCheck` (candidate SHA, config byte SHA-256, command, verdict digest,
+  result/exit/signal) in `dispatch.json`; non-zero exit, signal, or launch
+  failure fails `CHECK` and writes nothing, while empty `config.check` records
+  `result:"not-configured"` with null exit/signal and old skip semantics. It
+  rejects evidence fields supplying check claims (`projectCheck`/`check` etc.),
+  then writes dispatch and per-action approval evidence without delivering. The
   independent Verifier writes and settles the canonical
   `.rope/issues/<slug>/verdict-<candidateSha>.md` directly; `prepare` validates
   and binds its existing raw bytes, rejects `evidence.verdictFile`, never
@@ -126,7 +134,13 @@ was removed: previews use `preflight`/`dry-run`, evidence binding uses
   operator command with at most five underlying git subcommands (five on
   success: pre-status, exact commit verify, fast-forward check, merge, final
   status). Errors name the target worktree and never follow caller cwd.
-- Acceptance evaluation for `prepare`/`push`/`publish`: G1 accepts controlled
+- Acceptance evaluation for `prepare`/`push`/`publish`: G1 also requires the
+  prepared `projectCheck` record to match the exact candidate SHA, current
+  config bytes (`configSha256`), configured `check` command, and canonical
+  verdict bytes (`verdictSha256`), with `passed`/exit 0/signal null for a
+  configured check or `not-configured`/null exit/signal for an empty check;
+  missing, failed, stale, forged, or copied records fail G1 before any intent,
+  override, receipt, or action. G1 accepts controlled
   explicit conclusion lines (`VERDICT: PASS`/`FAIL` formatting variants,
   standalone `PASS`/`FAIL`, or controlled Chinese pass/fail tokens such as
   `验收通过`) and rejects quoted, example, transcribed, indented, conflicting,
@@ -151,14 +165,15 @@ was removed: previews use `preflight`/`dry-run`, evidence binding uses
   no committed protected manifest in HEAD/index or target branch, HEAD =
   approval `sha`, matching approval action, and fresh independent acceptance
   for the current HEAD SHA through the shared G1/G2/G3/G4/H1/BINDING path used
-  by prepare/push/publish; the verdict must be `verdict-<HEAD>.md` with matching dispatch, host
+  by prepare/push/publish; the verdict must be `verdict-<HEAD>.md` with matching dispatch (including `projectCheck`), host
   receipt, verifier seat/handle, frozen manifest, and repo/config/evidence
   binding, so an old parent verdict or other-SHA verdict never passes. Any
   missing/tampered/mismatched acceptance fails by name before intent, override
-  consumption, receipt, or side effect. `publish` also checks version/tag and
-  config `check` against `delivery.versionCommand` and runs
-  `delivery.publishCommand` only on all-pass; an empty config `check` reports
-  `SKIP CHECK: 未配置项目检查` and continues without a check PASS. Push/publish
+  consumption, receipt, or side effect. `push` does not run `config.check`;
+  `publish` still checks version/tag and config `check` live against
+  `delivery.versionCommand` and runs `delivery.publishCommand` only on all-pass;
+  an empty config `check` reports `SKIP CHECK: 未配置项目检查` and continues
+  without a check PASS. Push/publish
   keep their existing untracked allowances; local merge applies the strict
   worktree cleanliness contract above.
 - Approval inheritance: an approved push/publish action may be inherited by
@@ -193,9 +208,11 @@ was removed: previews use `preflight`/`dry-run`, evidence binding uses
   intents/receipts/resolutions, approval override records) lives on the
   coordinator side under `.rope/issues/<slug>/`. When acceptance evidence is
   required for prepare/push/publish, the independent Verifier writes the canonical
-  `verdict-<candidateSha>.md` directly; `prepare` only validates and binds that
-  existing file and can generate existing-format dispatch and approval evidence
-  from explicit coordinator JSON, never creating or rewriting the verdict.
+  `verdict-<candidateSha>.md` directly; `prepare` validates and binds that
+  existing file, runs configured `config.check` in an isolated exact-candidate
+  worktree to record `projectCheck`, and can generate existing-format dispatch
+  and approval evidence from explicit coordinator JSON, never creating or
+  rewriting the verdict.
   File formats and write ownership are in `references/execution-rules.md`
   Delivery gate and the role-kit config reference; the script checks
   consistency and distinct seats, not handle authenticity or file authorship.

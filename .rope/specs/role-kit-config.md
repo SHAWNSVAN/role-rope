@@ -8,7 +8,10 @@ fields, init detection preview (including CI entrypoint provenance without
 execution), installed project scripts, main-branch delivery (including
 exact-SHA local merge via explicit target worktree, target branch, and accepted
 full commit SHA with bounded five-git-subcommand fast-forward verification and no
-local checks/cache/waivers/ledger; push/publish aggregated failures, repair
+local checks/cache/waivers/ledger; prepare-run configured project check in an
+isolated exact-candidate worktree with candidate/config/command/verdict-bound
+`projectCheck` evidence required by push/publish G1 (empty config keeps explicit
+skip semantics); push/publish aggregated failures, repair
 hints, canonical Verifier handoff binding with digest integrity (not author
 authentication), preflight manifest freeze, host-verified completed/succeeded
 verifier receipts with dispatch/task/handle/seat matching, protected-manifest

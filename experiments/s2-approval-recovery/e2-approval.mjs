@@ -23,6 +23,22 @@ function reportLine(name, ok, detail) {
   return `${ok ? "OK" : "BAD"} ${name}: ${detail}`;
 }
 
+function manualProjectCheckRecord(coordinator, sha, verdictBytes) {
+  const configBytes = readFileSync(join(coordinator, ".rope", "config.json"));
+  const command = JSON.parse(configBytes.toString("utf8")).check ?? "";
+  const configured = typeof command === "string" && command.trim().length > 0;
+  return {
+    schema: 1,
+    candidateSha: sha,
+    configSha256: sha256(configBytes),
+    command,
+    verdictSha256: sha256(verdictBytes),
+    result: configured ? "passed" : "not-configured",
+    exitCode: configured ? 0 : null,
+    signal: null,
+  };
+}
+
 function writeAcceptance(fixture, sha, options = {}) {
   const verdictCandidate = options.verdictCandidate ?? sha;
   const conclusion = options.conclusion ?? "PASS";
@@ -58,6 +74,7 @@ function writeAcceptance(fixture, sha, options = {}) {
     seats: { executor: 1, verifier: 1 },
     segment: "final verification",
     verdictSha256: options.dispatchDigest ?? sha256(verdictBytes),
+    projectCheck: manualProjectCheckRecord(fixture.coordinator, sha, verdictBytes),
   };
   write(join(fixture.issueDir, "dispatch.json"), JSON.stringify(dispatch, null, 2));
   return { verdictPath, verdictBytes, dispatch };

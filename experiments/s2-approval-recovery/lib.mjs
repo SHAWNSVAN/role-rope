@@ -271,6 +271,22 @@ export async function commitOn(cwd, rel, content, message = "update") {
   return (await gitOut(cwd, ["rev-parse", "HEAD"])).toLowerCase();
 }
 
+export function manualProjectCheckRecord(coordinator, sha, verdictBytes) {
+  const configBytes = readFileSync(join(coordinator, ".rope", "config.json"));
+  const command = JSON.parse(configBytes.toString("utf8")).check ?? "";
+  const configured = typeof command === "string" && command.trim().length > 0;
+  return {
+    schema: 1,
+    candidateSha: sha,
+    configSha256: sha256(configBytes),
+    command,
+    verdictSha256: sha256(verdictBytes),
+    result: configured ? "passed" : "not-configured",
+    exitCode: configured ? 0 : null,
+    signal: null,
+  };
+}
+
 export function writeVerdictAndDispatch(fixture, sha) {
   write(
     join(fixture.issueDir, `verdict-${sha}.md`),
@@ -303,6 +319,7 @@ export function writeVerdictAndDispatch(fixture, sha) {
       seats: { executor: 1, verifier: 1 },
       segment: "final verification",
       verdictSha256: sha256(verdict),
+      projectCheck: manualProjectCheckRecord(fixture.coordinator, sha, verdict),
     }, null, 2),
   );
 }

@@ -211,22 +211,39 @@ function makeFixture({ check = 'node -e "process.exit(0)"', trackManifest = fals
         2,
       ),
     );
-    write(
-      join(issueDir, `verdict-${fixture.candidateSha}.md`),
-      [
-        `Candidate-SHA: ${fixture.candidateSha}`,
-        `Manifest-SHA256: ${fixture.manifestSha}`,
-        `Verifier-Handle: ${VERIFIER_HANDLE}`,
-        "VERDICT: PASS",
-        "",
-        "raw verifier output",
-      ].join("\n"),
-    );
+    const verdictText = [
+      `Candidate-SHA: ${fixture.candidateSha}`,
+      `Manifest-SHA256: ${fixture.manifestSha}`,
+      `Verifier-Handle: ${VERIFIER_HANDLE}`,
+      "VERDICT: PASS",
+      "",
+      "raw verifier output",
+    ].join("\n");
+    write(join(issueDir, `verdict-${fixture.candidateSha}.md`), verdictText);
+    const dispatch = JSON.parse(readFileSync(dispatchPath, "utf8"));
+    dispatch.projectCheck = manualProjectCheckRecord(fixture.coordinator, fixture.candidateSha, verdictText);
+    write(dispatchPath, JSON.stringify(dispatch, null, 2));
   };
   fixture.setHostRecord = (record) => write(fixture.hostRecordPath, JSON.stringify(record, null, 2));
   fixture.verdictPath = join(issueDir, `verdict-${candidateSha}.md`);
   fixture.trackedDispatch();
   return fixture;
+}
+
+function manualProjectCheckRecord(coordinator, sha, verdictText) {
+  const configBytes = readFileSync(join(coordinator, ".rope", "config.json"));
+  const command = JSON.parse(configBytes.toString("utf8")).check ?? "";
+  const configured = typeof command === "string" && command.trim().length > 0;
+  return {
+    schema: 1,
+    candidateSha: sha,
+    configSha256: sha256(configBytes),
+    command,
+    verdictSha256: sha256(verdictText),
+    result: configured ? "passed" : "not-configured",
+    exitCode: configured ? 0 : null,
+    signal: null,
+  };
 }
 
 function evidenceFile(fixture, overrides = {}) {

@@ -282,6 +282,22 @@ function writeVerdict(fixture, sha) {
   return sha256(readFileSync(join(fixture.issueDir, `verdict-${sha}.md`)));
 }
 
+function manualProjectCheckRecord(coordinator, sha, verdictBytes) {
+  const configBytes = readFileSync(join(coordinator, ".rope", "config.json"));
+  const command = JSON.parse(configBytes.toString("utf8")).check ?? "";
+  const configured = typeof command === "string" && command.trim().length > 0;
+  return {
+    schema: 1,
+    candidateSha: sha,
+    configSha256: sha256(configBytes),
+    command,
+    verdictSha256: sha256(verdictBytes),
+    result: configured ? "passed" : "not-configured",
+    exitCode: configured ? 0 : null,
+    signal: null,
+  };
+}
+
 function writeDispatch(fixture, sha) {
   const verdict = readFileSync(join(fixture.issueDir, `verdict-${sha}.md`));
   write(
@@ -304,6 +320,7 @@ function writeDispatch(fixture, sha) {
       seats: { executor: 1, verifier: 1 },
       segment: "final verification",
       verdictSha256: sha256(verdict),
+      projectCheck: manualProjectCheckRecord(fixture.coordinator, sha, verdict),
     }, null, 2),
   );
 }
@@ -1196,6 +1213,8 @@ function writeAcceptanceVariant(fixture, sha, options = {}) {
     seats: { executor: 1, verifier: 1 },
     segment: "final verification",
     verdictSha256: options.dispatchDigest ?? sha256(verdictBytes),
+    projectCheck:
+      options.projectCheck ?? manualProjectCheckRecord(fixture.coordinator, sha, verdictBytes),
   };
   write(join(fixture.issueDir, "dispatch.json"), JSON.stringify(dispatch, null, 2));
   return { verdictPath, verdictBytes };

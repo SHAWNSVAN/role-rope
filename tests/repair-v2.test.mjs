@@ -225,7 +225,24 @@ function writeAcceptance(fixture, sha) {
   dispatch.candidateSha = sha;
   dispatch.manifestSha256 = fixture.manifestSha;
   dispatch.verdictSha256 = sha256(verdict);
+  dispatch.projectCheck = manualProjectCheckRecord(fixture.coordinator, sha, verdict);
   write(fixture.dispatchPath, JSON.stringify(dispatch, null, 2));
+}
+
+function manualProjectCheckRecord(coordinator, sha, verdictText) {
+  const configBytes = readFileSync(join(coordinator, ".rope", "config.json"));
+  const command = JSON.parse(configBytes.toString("utf8")).check ?? "";
+  const configured = typeof command === "string" && command.trim().length > 0;
+  return {
+    schema: 1,
+    candidateSha: sha,
+    configSha256: sha256(configBytes),
+    command,
+    verdictSha256: sha256(verdictText),
+    result: configured ? "passed" : "not-configured",
+    exitCode: configured ? 0 : null,
+    signal: null,
+  };
 }
 
 function publishApproval(fixture, overrides = {}) {

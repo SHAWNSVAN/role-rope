@@ -49,12 +49,23 @@ defines how to start, contact, and release workers.
   `publish` fails named when a required command is missing. Config is not read
   by local merge.
 - `check`: required string containing the runnable project verification
-  command. Leave it as `""` only when the project has no runnable check;
-  `publish` continues while it is empty, reports `SKIP CHECK:
-  未配置项目检查`, and never records that absence as a PASS. Missing or
-  non-string values and failing configured checks fail `publish` with named
-  errors before publishing. Local merge never reads or runs config checks and
-  keeps no check cache.
+  command. Leave it as `""` only when the project has no runnable check.
+  `prepare` executes a non-empty configured check in a temporary detached
+  candidate worktree at the exact candidate SHA (never in the coordinator main
+  checkout) and records the result as `projectCheck` in `dispatch.json`; a
+  non-zero exit, signal termination, or launch failure fails `prepare` (named
+  `FAIL CHECK`) and writes no dispatch/approval evidence. Empty `check` records
+  `projectCheck.result: "not-configured"` with null exit/signal and preserves
+  the old skip semantics without recording a check PASS. `push`/`publish`
+  acceptance G1 requires `projectCheck` to match the exact candidate SHA,
+  current config bytes (`configSha256`), configured `check` command, canonical
+  verdict bytes (`verdictSha256`), and stored result/success facts; missing,
+  failed, stale, or copied records fail `G1` before intent or action.
+  `publish` still also runs the configured check live as before, reports `SKIP
+  CHECK: 未配置项目检查` when empty, and never records that absence as a PASS;
+  missing or non-string values and failing checks fail `publish` before
+  publishing. Local merge never reads or runs config checks and keeps no check
+  cache.
 - `checkScripts`: array of repo-relative paths (default `[]`) whose content
   participates in publish config validation and the protected-path check.
 - `seats`: object (default `{ executor: 1, verifier: 1 }`).
@@ -251,8 +262,14 @@ until explicit approval.
   --evidence <json>`: validate config, issue manifest, candidate commit,
   frozen criterion blobs, evidence including `verifierReceipt`, host-verified
   completed/succeeded verifier dispatch and seat identity, the canonical
-  Verifier handoff conclusion, and optional explicit authorization before
-  writing anything. The Verifier writes the canonical verdict and settles with
+  Verifier handoff conclusion, and optional explicit authorization. After
+  those validations pass and before writing anything, `prepare` executes the
+  configured `config.check` in a temporary detached worktree at the exact
+  candidate SHA, removes that worktree, and records `projectCheck` (schema,
+  candidate SHA, config bytes SHA-256, command, verdict SHA-256, result,
+  exitCode, signal) in `dispatch.json`; empty `config.check` records
+  `result:"not-configured"` with null exitCode/signal. Non-zero exit, signal,
+  or launch failure fails `FAIL CHECK` and writes no evidence. The Verifier writes the canonical verdict and settles with
   the host first; `prepare` runs after that settlement and never writes,
   fabricates, or promotes a verdict by itself. The independent
   Verifier owns direct creation of the canonical merge evidence file
@@ -290,9 +307,12 @@ until explicit approval.
   legacy dispatch without `verifierReceipt` is never promoted to new
   acceptance and fails `H1`/`prepare` by name. Provenance limitation: these files are coordinator-
   side local files; the gate verifies canonical handoff location,
-  candidate/manifest/handle facts, and digest integrity, but it cannot
+  candidate/manifest/handle facts, digest integrity, and prepare-recorded
+  `projectCheck` bindings (actual configured-check execution in an isolated
+  exact-candidate worktree; stale/copied/missing records fail G1), but it cannot
   cryptographically authenticate the file author or prevent a deliberate
-  Coordinator from writing that path, and it claims no host attestation.
+  Coordinator from writing coordinator-side files, and it claims no host
+  attestation.
   Stronger machine proof requires a separately approved host-attestation or
   signed-artifact contract. It never runs delivery, changes the main branch,
   or rewrites the manifest/criteria. Validation aggregates independently
@@ -353,16 +373,20 @@ until explicit approval.
   G1/G2/G3/G4/H1/BINDING evaluation used by prepare/push/publish (including canonical
   `verdict-<HEAD>.md` PASS, dispatch/evidence binding, host receipt and verifier
   seat/handle, frozen manifest, repo/config/evidence binding, and candidate
-  identity); then runs `git push <delivery.remote|origin> <mainBranch>`. Missing,
-  boolean, or wildcard approval evidence refuses before any external action.
+  identity, including `projectCheck` bound to the same candidate/config/command/
+  verdict digest and passed or legacy empty-skip result); then runs `git push
+  <delivery.remote|origin> <mainBranch>`. Push does not execute `config.check`
+  again. Missing, boolean, or wildcard approval evidence refuses before any
+  external action.
   Independently evaluable branch, clean-tree, HEAD, approval, and acceptance
   failures aggregate as `FAIL <id>` plus `HINT <id>` before intent creation,
   override consumption, receipt writes, or any push.
 - `publish --coordinator <path> --approval <file>`: requires current branch =
   main branch, clean worktree, HEAD equal to approval `sha`, approval
   `action:"publish"` and matching `targetBranch`, and the same fresh
-  independent acceptance for the current HEAD SHA before any intent, override
-  consumption, receipt, or publish side effect. Requires non-empty
+  independent acceptance for the current HEAD SHA (including the matching
+  `projectCheck` record) before any intent, override consumption, receipt, or
+  publish side effect. Requires non-empty
   `delivery.versionCommand` and `delivery.publishCommand`; approval `version`
   must equal `versionCommand` output, approval `tag` must equal
   `${delivery.tagPrefix}${version}` and point to HEAD, and a configured config
@@ -514,6 +538,11 @@ Coordinator:
 - `seats`: object recorded in `dispatch.json` (for example
   `{ "executor": 1, "verifier": 1 }`).
 - `model`, `segment`: non-empty strings recorded in `dispatch.json`.
+- `projectCheck`, `check`, `checkResult`, `checkPassed`, and `configCheck` are
+  not accepted in the evidence object: when present, `prepare` fails with an
+  explicit hint. Only `prepare` records project check results after executing
+  `config.check` itself against the exact candidate SHA; caller-supplied check
+  claims never pass.
 - `verdictFile` is not accepted: when present, `prepare` fails with an
   explicit hint. The independent Verifier writes the canonical handoff report
   directly to `.rope/issues/<slug>/verdict-<candidateSha>.md` (candidate-bound

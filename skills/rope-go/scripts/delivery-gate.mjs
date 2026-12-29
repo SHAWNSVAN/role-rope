@@ -4,12 +4,15 @@ import { spawnSync } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
+  mkdtempSync,
   readFileSync,
   readdirSync,
   realpathSync,
+  rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
+import { tmpdir } from "node:os";
 import { basename, delimiter, dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -1249,6 +1252,176 @@ function stableSerialize(value) {
   return JSON.stringify(value);
 }
 
+function cleanupTempCheckWorktree(coordinator, dir) {
+  git(["worktree", "remove", "--force", dir], coordinator);
+  git(["worktree", "prune"], coordinator);
+  rmSync(dir, { recursive: true, force: true });
+}
+
+function executeConfiguredProjectCheck({ context, config, candidateSha, verdictSha256 }) {
+  const command = config.config.check;
+  const baseRecord = {
+    schema: 1,
+    candidateSha,
+    configSha256: config.fingerprint.sha256,
+    command,
+    verdictSha256,
+  };
+  if (!command.trim()) {
+    return {
+      ok: true,
+      record: {
+        ...baseRecord,
+        result: "not-configured",
+        exitCode: null,
+        signal: null,
+      },
+    };
+  }
+  let tempDir = null;
+  try {
+    const base = mkdtempSync(join(tmpdir(), "delivery-gate-check-"));
+    rmSync(base, { recursive: true, force: true });
+    tempDir = base;
+    const added = git(["worktree", "add", "--detach", tempDir, candidateSha], context.repo);
+    if (added.status !== 0) {
+      return {
+        ok: false,
+        error: `cannot create isolated candidate worktree at ${candidateSha}: ${added.stderr || added.error || added.stdout}`,
+        hint: "verify the candidate commit is reachable and Git worktrees are usable, then re-run prepare",
+      };
+    }
+    let run;
+    try {
+      run = spawnSync(command, {
+        cwd: tempDir,
+        shell: true,
+        encoding: "utf8",
+        maxBuffer: 16 * 1024 * 1024,
+      });
+    } catch (error) {
+      return {
+        ok: false,
+        error: `project check failed to start: ${error.message}`,
+        hint: "fix the configured project check command or its launch environment, then re-run prepare",
+      };
+    }
+    const output = `${run.stdout ?? ""}${run.stderr ?? ""}`.trim();
+    const tail = output.length > 800 ? output.slice(-800) : output;
+    if (run.error) {
+      return {
+        ok: false,
+        error: `project check failed to start: ${run.error.message}`,
+        hint: "fix the configured project check command or its launch environment, then re-run prepare",
+      };
+    }
+    if (run.signal || run.status === null) {
+      const status = run.signal ? `signal ${run.signal}` : "no exit status";
+      return {
+        ok: false,
+        error: `project check failed (${status})${tail ? `: ${tail}` : ""}`,
+        hint: "fix the configured project check failure, then re-run prepare",
+      };
+    }
+    if (run.status !== 0) {
+      return {
+        ok: false,
+        error: `project check failed (exit ${run.status})${tail ? `: ${tail}` : ""}`,
+        hint: "fix the configured project check failure, then re-run prepare",
+      };
+    }
+    return {
+      ok: true,
+      record: {
+        ...baseRecord,
+        result: "passed",
+        exitCode: 0,
+        signal: null,
+      },
+    };
+  } finally {
+    if (tempDir) cleanupTempCheckWorktree(context.repo, tempDir);
+  }
+}
+
+function validateProjectCheckEvidence({ dispatch, config, candidateSha, verdictBytes }) {
+  const reasons = [];
+  const hints = [];
+  let successReason = null;
+  const guide =
+    "run prepare against the exact candidate SHA after independent acceptance; prepare executes config.check in an isolated candidate worktree and records projectCheck in dispatch.json";
+  if (!isObject(dispatch)) {
+    reasons.push("dispatch.json projectCheck evidence is unavailable because dispatch.json is not a JSON object");
+    hints.push(guide);
+    return { reasons, hints, successReason };
+  }
+  const record = dispatch.projectCheck;
+  if (!isObject(record)) {
+    reasons.push("dispatch.json projectCheck record is missing");
+    hints.push(guide);
+    return { reasons, hints, successReason };
+  }
+  if (record.schema !== 1) {
+    reasons.push(`dispatch.json projectCheck schema is ${JSON.stringify(record.schema)}, expected 1`);
+    hints.push(guide);
+    return { reasons, hints, successReason };
+  }
+  const expectedCandidate = candidateSha ? candidateSha.toLowerCase() : null;
+  if (!isNonEmptyString(record.candidateSha) || record.candidateSha.toLowerCase() !== expectedCandidate) {
+    reasons.push(
+      `dispatch.json projectCheck candidateSha ${JSON.stringify(record.candidateSha)} does not match candidate ${candidateSha || "unavailable"}`,
+    );
+    hints.push(guide);
+    return { reasons, hints, successReason };
+  }
+  if (!config.ok) {
+    reasons.push(`cannot verify project check evidence against invalid .rope/config.json: ${config.error}`);
+    hints.push("fix .rope/config.json fields named above, then re-run prepare");
+    return { reasons, hints, successReason };
+  }
+  if (record.configSha256 !== config.fingerprint.sha256) {
+    reasons.push(
+      `dispatch.json projectCheck configSha256 ${JSON.stringify(record.configSha256)} does not match current config ${config.fingerprint.sha256}`,
+    );
+    hints.push("config bytes changed after project check evidence was prepared; re-run prepare to execute config.check against the current config");
+  }
+  if (record.command !== config.config.check) {
+    reasons.push(
+      `dispatch.json projectCheck command ${JSON.stringify(record.command)} does not match configured config.check ${JSON.stringify(config.config.check)}`,
+    );
+    hints.push("re-run prepare so project check evidence binds the current config.check command");
+  }
+  if (verdictBytes !== null && record.verdictSha256 !== sha256(verdictBytes)) {
+    reasons.push("dispatch.json projectCheck verdictSha256 does not match current verdict bytes");
+    hints.push("re-run prepare against the current canonical verdict report so project check evidence is rebound");
+  }
+  if (!config.config.check.trim()) {
+    if (record.result !== "not-configured") {
+      reasons.push(
+        `dispatch.json projectCheck result ${JSON.stringify(record.result)} must be not-configured when config.check is empty`,
+      );
+      hints.push("re-run prepare so the empty config.check skip is recorded without a fabricated check pass");
+    } else if (record.exitCode !== null || record.signal !== null) {
+      reasons.push("dispatch.json projectCheck not-configured record must have null exitCode and signal");
+      hints.push("re-run prepare to regenerate honest projectCheck evidence");
+    } else {
+      successReason = "project check not configured (config.check is empty), recorded as skipped";
+    }
+  } else if (record.result !== "passed") {
+    reasons.push(`dispatch.json projectCheck result ${JSON.stringify(record.result)} is not passed`);
+    hints.push("fix the configured project check and re-run prepare before push or publish");
+  } else if (record.exitCode !== 0) {
+    reasons.push(`dispatch.json projectCheck exitCode ${JSON.stringify(record.exitCode)} is not 0`);
+    hints.push("fix the configured project check and re-run prepare before push or publish");
+  } else if (record.signal !== null) {
+    reasons.push(`dispatch.json projectCheck signal ${JSON.stringify(record.signal)} is not null`);
+    hints.push("project check did not exit cleanly; fix it and re-run prepare");
+  } else {
+    successReason = `project check passed for ${candidateSha}`;
+  }
+  return { reasons, hints, successReason };
+}
+
 function evaluateAcceptance({
   context,
   config,
@@ -1284,38 +1457,43 @@ function evaluateAcceptance({
   const dispatchLoaded = loadJson(dispatchPath, "dispatch.json");
 
   {
+    const reasons = [];
+    const hints = [];
+    const successReasons = [];
     if (!candidateSha) {
-      addAggregate(
-        "G1",
-        ["cannot evaluate verdict evidence: candidate SHA unavailable"],
-        ["resolve the exact candidate commit, then re-run the gate"],
-      );
+      reasons.push("cannot evaluate verdict evidence: candidate SHA unavailable");
+      hints.push("resolve the exact candidate commit, then re-run the gate");
     } else if (verdictText === null) {
-      addAggregate(
-        "G1",
-        [`missing ${verdictName}`],
-        [
-          "have the independent Verifier write the final report directly to .rope/issues/<slug>/verdict-<candidateSha>.md; never infer acceptance from prose",
-        ],
+      reasons.push(`missing ${verdictName}`);
+      hints.push(
+        "have the independent Verifier write the final report directly to .rope/issues/<slug>/verdict-<candidateSha>.md; never infer acceptance from prose",
       );
     } else {
       for (const notice of verdictDoc.notices) formatNotices.push(notice);
       const outcome = verdictDoc.outcome;
       if (!outcome.ok) {
-        addAggregate(
-          "G1",
-          [`${verdictName}: ${outcome.error}`],
-          ["provide one unambiguous formal VERDICT: PASS or VERDICT: FAIL conclusion in the Verifier report"],
-        );
+        reasons.push(`${verdictName}: ${outcome.error}`);
+        hints.push("provide one unambiguous formal VERDICT: PASS or VERDICT: FAIL conclusion in the Verifier report");
       } else if (outcome.verdict !== "PASS") {
-        addAggregate(
-          "G1",
-          [`${verdictName} has VERDICT: ${outcome.verdict}`],
-          ["fix failed acceptance items, re-verify the candidate, and record a new verdict; a FAIL verdict cannot merge"],
-        );
+        reasons.push(`${verdictName} has VERDICT: ${outcome.verdict}`);
+        hints.push("fix failed acceptance items, re-verify the candidate, and record a new verdict; a FAIL verdict cannot merge");
       } else {
-        add("G1", true, `verdict ${verdictName} has VERDICT: PASS`);
+        successReasons.push(`verdict ${verdictName} has VERDICT: PASS`);
       }
+    }
+    const projectCheck = validateProjectCheckEvidence({
+      dispatch: dispatchLoaded.ok ? dispatchLoaded.value : null,
+      config,
+      candidateSha,
+      verdictBytes,
+    });
+    reasons.push(...projectCheck.reasons);
+    hints.push(...projectCheck.hints);
+    if (reasons.length > 0) {
+      addAggregate("G1", reasons, hints);
+    } else {
+      if (projectCheck.successReason) successReasons.push(projectCheck.successReason);
+      add("G1", true, successReasons.join("; "));
     }
   }
 
@@ -3000,6 +3178,15 @@ function validatePrepareEvidence(value) {
       hint: "have the independent Verifier write .rope/issues/<slug>/verdict-<candidateSha>.md directly, then re-run prepare with evidence that omits verdictFile",
     };
   }
+  for (const reserved of ["projectCheck", "check", "checkResult", "checkPassed", "configCheck"]) {
+    if (Object.prototype.hasOwnProperty.call(value, reserved)) {
+      return {
+        ok: false,
+        error: `evidence.${reserved} is not accepted: prepare executes the configured project check against the exact candidate SHA in an isolated candidate worktree; evidence cannot supply check results`,
+        hint: `remove evidence.${reserved}, then re-run prepare so it runs config.check itself`,
+      };
+    }
+  }
   const verifiedReceipt = validateVerifierReceipt(value.verifierReceipt);
   if (!verifiedReceipt.ok) {
     return {
@@ -3428,8 +3615,43 @@ function runPrepare(opts, getConfig) {
     }
   }
 
+  let projectCheckRecord = null;
+  if (
+    failures.length === 0 &&
+    config.ok &&
+    candidate.ok &&
+    evidence &&
+    candidateSha &&
+    manifestSha !== null &&
+    validatedManifest &&
+    verdictOk &&
+    verdictSource &&
+    approvalsValid
+  ) {
+    const verdictDigest = sha256(verdictSource);
+    const projectCheck = executeConfiguredProjectCheck({
+      context,
+      config,
+      candidateSha,
+      verdictSha256: verdictDigest,
+    });
+    if (!projectCheck.ok) {
+      addFailure("CHECK", projectCheck.error, projectCheck.hint);
+    } else {
+      projectCheckRecord = projectCheck.record;
+    }
+  }
+
   const outputs = [];
-  if (evidence && candidateSha && manifestSha !== null && validatedManifest && verdictOk && verdictSource) {
+  if (
+    evidence &&
+    candidateSha &&
+    manifestSha !== null &&
+    validatedManifest &&
+    verdictOk &&
+    verdictSource &&
+    projectCheckRecord
+  ) {
     const verdictDigest = sha256(verdictSource);
     const newDispatchBytes = Buffer.from(
       JSON.stringify(
@@ -3443,6 +3665,7 @@ function runPrepare(opts, getConfig) {
           seats: evidence.seats,
           segment: evidence.segment,
           verdictSha256: verdictDigest,
+          projectCheck: projectCheckRecord,
         },
         null,
         2,

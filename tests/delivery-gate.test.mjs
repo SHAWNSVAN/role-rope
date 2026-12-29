@@ -248,7 +248,24 @@ function acceptSha(fixture, sha) {
   dispatch.candidateSha = sha;
   dispatch.manifestSha256 = fixture.manifestSha;
   dispatch.verdictSha256 = sha256(verdict);
+  dispatch.projectCheck = manualProjectCheckRecord(fixture.coordinator, sha, verdict);
   write(fixture.dispatchPath, JSON.stringify(dispatch, null, 2));
+}
+
+function manualProjectCheckRecord(coordinator, sha, verdictText) {
+  const configBytes = readFileSync(join(coordinator, ".rope", "config.json"));
+  const command = JSON.parse(configBytes.toString("utf8")).check ?? "";
+  const configured = typeof command === "string" && command.trim().length > 0;
+  return {
+    schema: 1,
+    candidateSha: sha,
+    configSha256: sha256(configBytes),
+    command,
+    verdictSha256: sha256(verdictText),
+    result: configured ? "passed" : "not-configured",
+    exitCode: configured ? 0 : null,
+    signal: null,
+  };
 }
 
 test("dry-run validates config and optional manifests without git or check", () => {
@@ -744,8 +761,8 @@ test("publish requires main branch, approval, version/tag binding, check, and pu
   }
 });
 
-function makePrepareFixture({ rawVerdict = "VERDICT: PASS\nAll acceptance checks passed.\n" } = {}) {
-  const fixture = makeFixture();
+function makePrepareFixture({ rawVerdict = "VERDICT: PASS\nAll acceptance checks passed.\n", check } = {}) {
+  const fixture = makeFixture(check === undefined ? {} : { check });
   unlinkSync(fixture.dispatchPath);
   const verdictPath = join(fixture.issueDir, `verdict-${fixture.candidateSha}.md`);
   unlinkSync(verdictPath);
@@ -1510,5 +1527,258 @@ test("prepare rejects conflicting verifier metadata", () => {
   } finally {
     fixture.cleanup();
   }
+});
 
+function preparedPushFixture(options = {}) {
+  const fixture = makePrepareFixture(options);
+  writePrepareEvidence(fixture);
+  const prepared = runGate(prepareArgs(fixture));
+  assert.equal(prepared.status, 0, prepared.output);
+  git(fixture.coordinator, ["merge", "--ff-only", "feature"]);
+  const remote = addRemote(fixture);
+  const approval = writeApproval(fixture, { action: "push", sha: fixture.candidateSha });
+  return { fixture, remote, approval, prepared };
+}
+
+test("prepare executes configured check in an isolated candidate worktree and binds projectCheck for push", () => {
+  const fixture = makePrepareFixture({
+    check: (root) =>
+      `node -e 'const fs=require("fs"); const impl=fs.readFileSync("src/impl.js","utf8"); if(!impl.includes("value = 2")) process.exit(9); fs.writeFileSync("isolated-only.txt","temp"); fs.appendFileSync(${JSON.stringify(join(root, "check-cwd.log"))}, process.cwd()+"\\n");'`,
+  });
+  try {
+    writePrepareEvidence(fixture);
+    const result = runGate(prepareArgs(fixture));
+    assert.equal(result.status, 0, result.output);
+    assert.match(result.output, /PASS PREPARE/);
+    const dispatch = JSON.parse(readFileSync(fixture.dispatchPath, "utf8"));
+    const configBytes = readFileSync(join(fixture.coordinator, ".rope", "config.json"));
+    const verdictBytes = readFileSync(fixture.verdictPath);
+    assert.deepEqual(dispatch.projectCheck, {
+      schema: 1,
+      candidateSha: fixture.candidateSha,
+      configSha256: sha256(configBytes),
+      command: JSON.parse(configBytes.toString("utf8")).check,
+      verdictSha256: sha256(verdictBytes),
+      result: "passed",
+      exitCode: 0,
+      signal: null,
+    });
+    const checkCwds = readFileSync(join(fixture.root, "check-cwd.log"), "utf8").trim().split(/\r?\n/);
+    assert.equal(checkCwds.length, 1);
+    assert.match(checkCwds[0], /delivery-gate-check-/);
+    assert.notEqual(checkCwds[0], fixture.coordinator);
+    assert.notEqual(checkCwds[0], fixture.candidate);
+    assert.equal(existsSync(checkCwds[0]), false, "isolated check worktree must be cleaned up");
+    assert.equal(existsSync(join(fixture.coordinator, "isolated-only.txt")), false);
+    assert.equal(existsSync(join(fixture.candidate, "isolated-only.txt")), false);
+    const worktrees = git(fixture.coordinator, ["worktree", "list", "--porcelain"])
+      .split(/\r?\n/)
+      .filter((line) => line.startsWith("worktree "));
+    assert.equal(worktrees.length, 2);
+
+    git(fixture.coordinator, ["merge", "--ff-only", "feature"]);
+    const remote = addRemote(fixture);
+    const approval = writeApproval(fixture, { action: "push", sha: fixture.candidateSha });
+    const pushed = runGate(["push", "--coordinator", fixture.coordinator, "--approval", approval]);
+    assert.equal(pushed.status, 0, pushed.output);
+    assert.match(pushed.output, /PASS G1: .*project check passed/);
+    assert.equal(git(remote, ["rev-parse", "refs/heads/main"]).toLowerCase(), fixture.candidateSha);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test("prepare rejects nonzero, signal, and launch-failed configured checks without writing evidence", () => {
+  const cases = [
+    {
+      name: "nonzero",
+      check: (root) =>
+        `node -e 'require("fs").appendFileSync(${JSON.stringify(join(root, "failed-check.log"))},"run\\n"); console.log("configured failure"); process.exit(7)'`,
+      pattern: /FAIL CHECK/,
+      detail: /check failed \(exit 7\).*configured failure/s,
+    },
+    {
+      name: "signal",
+      check: "kill -TERM $$",
+      pattern: /FAIL CHECK/,
+      detail: /signal SIGTERM/,
+    },
+    {
+      name: "launch-failure",
+      check: "echo\u0000broken",
+      pattern: /FAIL CHECK/,
+      detail: /failed to start/,
+    },
+  ];
+  for (const entry of cases) {
+    const fixture = makePrepareFixture({ check: entry.check });
+    try {
+      writePrepareEvidence(fixture);
+      const mainBefore = git(fixture.coordinator, ["rev-parse", "main"]).toLowerCase();
+      const result = runGate(prepareArgs(fixture));
+      assert.equal(result.status, 1, `${entry.name}: ${result.output}`);
+      assert.match(result.output, entry.pattern);
+      assert.match(result.output, entry.detail);
+      assert.equal(existsSync(fixture.dispatchPath), false, entry.name);
+      assert.equal(existsSync(join(fixture.issueDir, "approval-merge.json")), false, entry.name);
+      assert.equal(git(fixture.coordinator, ["rev-parse", "main"]).toLowerCase(), mainBefore);
+      const worktrees = git(fixture.coordinator, ["worktree", "list", "--porcelain"])
+        .split(/\r?\n/)
+        .filter((line) => line.startsWith("worktree "));
+      assert.equal(worktrees.length, 2, `${entry.name} leaves no temp worktree`);
+      if (entry.name === "nonzero") {
+        assert.equal(existsSync(join(fixture.root, "failed-check.log")), true);
+      }
+    } finally {
+      fixture.cleanup();
+    }
+  }
+});
+
+test("malicious evidence cannot supply check results and prepare still runs the real check", () => {
+  const fixture = makePrepareFixture({
+    check: `node -e 'console.log("real check must fail"); process.exit(7)'`,
+  });
+  try {
+    writePrepareEvidence(fixture, {
+      projectCheck: { schema: 1, result: "passed", exitCode: 0, signal: null },
+    });
+    const forged = runGate(prepareArgs(fixture));
+    assert.equal(forged.status, 1, forged.output);
+    assert.match(forged.output, /FAIL EVIDENCE/);
+    assert.match(forged.output, /evidence\.projectCheck is not accepted/);
+    assert.equal(existsSync(fixture.dispatchPath), false);
+    assert.equal(existsSync(join(fixture.issueDir, "approval-merge.json")), false);
+  } finally {
+    fixture.cleanup();
+  }
+
+  const plainFixture = makePrepareFixture({
+    check: `node -e 'console.log("real check must fail"); process.exit(7)'`,
+  });
+  try {
+    writePrepareEvidence(plainFixture);
+    const checked = runGate(prepareArgs(plainFixture));
+    assert.equal(checked.status, 1, checked.output);
+    assert.match(checked.output, /FAIL CHECK/);
+    assert.match(checked.output, /exit 7/);
+    assert.equal(existsSync(plainFixture.dispatchPath), false);
+  } finally {
+    plainFixture.cleanup();
+  }
+});
+
+test("stale or tampered projectCheck evidence is rejected by push before any remote action", () => {
+  const { fixture, remote, approval } = preparedPushFixture();
+  try {
+    const originalBytes = readFileSync(fixture.dispatchPath);
+    const original = JSON.parse(originalBytes);
+    const mutations = [
+      ["missing", (d) => delete d.projectCheck, /projectCheck record is missing/],
+      ["candidate", (d) => { d.projectCheck.candidateSha = "a".repeat(40); }, /projectCheck candidateSha/],
+      ["config-sha", (d) => { d.projectCheck.configSha256 = "0".repeat(64); }, /projectCheck configSha256/],
+      ["command", (d) => { d.projectCheck.command = "node -e 'process.exit(1)'"; }, /projectCheck command .* does not match configured config\.check/],
+      ["result", (d) => { d.projectCheck.result = "failed"; }, /projectCheck result .* is not passed/],
+      ["exit-code", (d) => { d.projectCheck.exitCode = 7; }, /projectCheck exitCode 7 is not 0/],
+      ["signal", (d) => { d.projectCheck.signal = "SIGTERM"; }, /projectCheck signal "SIGTERM" is not null/],
+      ["verdict-sha", (d) => { d.projectCheck.verdictSha256 = "0".repeat(64); }, /projectCheck verdictSha256/],
+    ];
+    for (const [name, mutate, pattern] of mutations) {
+      const dispatch = structuredClone(original);
+      mutate(dispatch);
+      write(fixture.dispatchPath, JSON.stringify(dispatch, null, 2));
+      const result = runGate(["push", "--coordinator", fixture.coordinator, "--approval", approval]);
+      assert.equal(result.status, 1, `${name}: ${result.output}`);
+      assert.match(result.output, /FAIL G1/, name);
+      assert.match(result.output, pattern, name);
+      assert.equal(existsSync(join(remote, "refs", "heads", "main")), false, name);
+      assert.equal(
+        readdirSync(fixture.issueDir).some((file) => file.startsWith("intent-push-")),
+        false,
+        `${name} must not create a push intent`,
+      );
+    }
+    write(fixture.dispatchPath, JSON.stringify(original, null, 2));
+    const pushed = runGate(["push", "--coordinator", fixture.coordinator, "--approval", approval]);
+    assert.equal(pushed.status, 0, pushed.output);
+    assert.equal(git(remote, ["rev-parse", "refs/heads/main"]).toLowerCase(), fixture.candidateSha);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test("config modification after prepare rejects stale accepted check evidence", () => {
+  const { fixture, remote, approval } = preparedPushFixture();
+  try {
+    const configPath = join(fixture.coordinator, ".rope", "config.json");
+    const originalConfig = readFileSync(configPath);
+    const changed = JSON.parse(originalConfig.toString("utf8"));
+    changed.check = `node -e 'process.exit(7)'`;
+    write(configPath, JSON.stringify(changed, null, 2));
+    const stale = runGate(["push", "--coordinator", fixture.coordinator, "--approval", approval]);
+    assert.equal(stale.status, 1, stale.output);
+    assert.match(stale.output, /FAIL G1/);
+    assert.match(stale.output, /projectCheck configSha256/);
+    assert.equal(existsSync(join(remote, "refs", "heads", "main")), false);
+    assert.equal(readdirSync(fixture.issueDir).some((file) => file.startsWith("intent-push-")), false);
+
+    write(configPath, originalConfig);
+    const pushed = runGate(["push", "--coordinator", fixture.coordinator, "--approval", approval]);
+    assert.equal(pushed.status, 0, pushed.output);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test("different target candidate cannot reuse accepted projectCheck evidence", () => {
+  const { fixture, remote } = preparedPushFixture();
+  try {
+    write(join(fixture.coordinator, "src", "impl.js"), "export const value = 3;\n");
+    git(fixture.coordinator, ["add", "src/impl.js"]);
+    git(fixture.coordinator, ["commit", "-m", "later candidate change"]);
+    const laterSha = git(fixture.coordinator, ["rev-parse", "HEAD"]).toLowerCase();
+    const approval = writeApproval(fixture, { action: "push", sha: laterSha });
+    const result = runGate(["push", "--coordinator", fixture.coordinator, "--approval", approval]);
+    assert.equal(result.status, 1, result.output);
+    assert.match(result.output, /FAIL G1/);
+    assert.match(result.output, /projectCheck candidateSha/);
+    assert.match(result.output, new RegExp(`does not match candidate ${laterSha}`));
+    assert.equal(existsSync(join(remote, "refs", "heads", "main")), false);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test("empty config.check records and accepts legacy skip semantics without fabricating a pass", () => {
+  const { fixture, remote, approval } = preparedPushFixture({ check: "" });
+  try {
+    const originalBytes = readFileSync(fixture.dispatchPath);
+    const original = JSON.parse(originalBytes);
+    assert.deepEqual(original.projectCheck, {
+      schema: 1,
+      candidateSha: fixture.candidateSha,
+      configSha256: sha256(readFileSync(join(fixture.coordinator, ".rope", "config.json"))),
+      command: "",
+      verdictSha256: sha256(readFileSync(fixture.verdictPath)),
+      result: "not-configured",
+      exitCode: null,
+      signal: null,
+    });
+    const forged = structuredClone(original);
+    forged.projectCheck.result = "passed";
+    write(fixture.dispatchPath, JSON.stringify(forged, null, 2));
+    const rejected = runGate(["push", "--coordinator", fixture.coordinator, "--approval", approval]);
+    assert.equal(rejected.status, 1, rejected.output);
+    assert.match(rejected.output, /FAIL G1/);
+    assert.match(rejected.output, /must be not-configured when config\.check is empty/);
+    assert.equal(existsSync(join(remote, "refs", "heads", "main")), false);
+
+    write(fixture.dispatchPath, JSON.stringify(original, null, 2));
+    const pushed = runGate(["push", "--coordinator", fixture.coordinator, "--approval", approval]);
+    assert.equal(pushed.status, 0, pushed.output);
+    assert.match(pushed.output, /PASS G1: .*project check not configured/);
+    assert.equal(git(remote, ["rev-parse", "refs/heads/main"]).toLowerCase(), fixture.candidateSha);
+  } finally {
+    fixture.cleanup();
+  }
 });
