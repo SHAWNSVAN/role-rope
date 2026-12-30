@@ -172,16 +172,12 @@ install, refreshing existing copies while preserving `.rope/roles/*.md` and
 
 - `.rope/scripts/delivery-gate.mjs` from sibling
   `rope-go/scripts/delivery-gate.mjs`; the rope-go skill keeps its own copy and
-  role-kit Coordinator/Orchestrator use the project path. The installer removes
-  any stale `.rope/scripts/merge-gate.mjs` copy.
+  role-kit Coordinator/Orchestrator use the project path.
 - `.rope/scripts/dispatch-seat.mjs` from sibling
   `rope-go/scripts/dispatch-seat.mjs`; the installer copies the same bytes and
   sets the executable bit.
 - `.rope/scripts/prepare-worktree-brief.mjs` from
   `rope-init/scripts/prepare-worktree-brief.mjs`.
-
-The installer also removes a stale `.rope/scripts/agent-monitor.mjs` left by an
-earlier installation; it does not install a Monitor or observer process.
 
 The installed gate is generic: no repository-specific names, personal paths,
 or host-specific coupling; it uses only generic `.rope/config.json` keys,
@@ -745,10 +741,8 @@ root:`, and `Issue slug:` lines; for the Verifier role it directly prints the
 canonical `Merge evidence: write the final independent verdict directly to
 \`<root>/.rope/issues/<slug>/verdict-<candidateSha>.md\` for candidate
 \`<candidateSha>\`.` line (candidate from `--candidate-sha` or the Verifier
-worktree HEAD). The legacy `--merge-evidence <coordinator-worktree> <slug>
-<candidate-sha>` entry remains available for ordinary same-repo projects. The
-ordinary positional invocation without flags is unchanged and remains the
-same-repo entry for projects that contain `.rope`. Resolve the current shell's worktree selector with the host's selector
+worktree HEAD). The ordinary positional invocation without flags is unchanged
+and remains the same-repo entry for projects that contain `.rope`. Resolve the current shell's worktree selector with the host's selector
 query instead of parsing paths or listing all worktrees. The destination
 worktree may lack uncommitted `.rope/` files.
 

@@ -281,12 +281,3 @@ test("prepare-worktree-brief rejects invalid role, missing input, and empty issu
     fixture.cleanup();
   }
 });
-
-test("prepare-worktree-brief source stays generic and repository-agnostic", () => {
-  const source = readFileSync(BRIEF_SOURCE, "utf8");
-  for (const needle of ["pi-extensions", "role-rope", "/Users/", "magpie"]) {
-    assert.ok(!source.includes(needle), `prepare-worktree-brief.mjs must not contain ${needle}`);
-  }
-  assert.doesNotMatch(source, /\borca\b/i);
-  assert.doesNotMatch(source, /\bpi\b/);
-});

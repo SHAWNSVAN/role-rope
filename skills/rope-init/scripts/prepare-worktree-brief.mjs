@@ -18,9 +18,6 @@ Usage:
   node .rope/scripts/prepare-worktree-brief.mjs <worktree> <role> <issue-file> [base] \\
     --tool <delivery-gate.mjs> --repo <target-repo> --config <config-file> --evidence-root <root> \\
     [--issue <slug>] [--candidate-sha <sha>]
-  node .rope/scripts/prepare-worktree-brief.mjs <worktree> verifier <issue-file> [base] \\
-    --merge-evidence <coordinator-worktree> <issue-slug> <candidate-sha>
-
 Run from the project checkout root that contains .rope/scripts/.
 role: executor | verifier | orchestrator
 Pass an absolute issue-file path.
@@ -156,18 +153,8 @@ function parseBriefArgs(argv) {
     "--candidate-sha",
     "--base",
   ]);
-  let mergeEvidence = null;
   for (let index = 0; index < argv.length; index += 1) {
     const token = argv[index];
-    if (token === "--merge-evidence") {
-      if (mergeEvidence) fail("duplicate --merge-evidence");
-      if (index + 3 >= argv.length) {
-        fail("--merge-evidence requires <coordinator-worktree> <issue-slug> <candidate-sha>");
-      }
-      mergeEvidence = [argv[index + 1], argv[index + 2], argv[index + 3]];
-      index += 3;
-      continue;
-    }
     if (valueFlags.has(token)) {
       if (options[token] !== undefined) fail(`duplicate ${token}`);
       if (index + 1 >= argv.length) fail(`${token} requires a value`);
@@ -193,9 +180,6 @@ function parseBriefArgs(argv) {
   if (presentDelivery.length > 0 && presentDelivery.length !== deliveryFlags.length) {
     fail("--tool, --repo, --config, and --evidence-root must be passed together in external delivery mode");
   }
-  if (mergeEvidence && presentDelivery.length === deliveryFlags.length) {
-    fail("use either external delivery flags or --merge-evidence, not both");
-  }
   if ((options["--issue"] !== undefined || options["--candidate-sha"] !== undefined) && presentDelivery.length !== deliveryFlags.length) {
     fail("--issue and --candidate-sha require the four external delivery flags");
   }
@@ -205,32 +189,10 @@ function parseBriefArgs(argv) {
     issueArg,
     baseArg: positionalBase ?? options["--base"],
     options,
-    mergeEvidence,
   };
 }
 
 function resolveDeliveryContext(parsed, worktree, role, issueFile) {
-  if (parsed.mergeEvidence) {
-    if (role !== "verifier") fail("--merge-evidence is only valid with the verifier role");
-    const [coordinatorArg, slug, candidateArg] = parsed.mergeEvidence;
-    if (!coordinatorArg || !coordinatorArg.trim()) {
-      fail("--merge-evidence requires <coordinator-worktree> <issue-slug> <candidate-sha>");
-    }
-    if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(slug)) fail(`Unsafe issue slug: ${slug}`);
-    const candidateSha = candidateArg.trim().toLowerCase();
-    if (!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(candidateSha)) {
-      fail(`Candidate must be a full 40 or 64 hex commit SHA: ${candidateArg}`);
-    }
-    const coordinator = realGitWorktreeRoot(coordinatorArg.trim(), "Coordinator worktree");
-    return {
-      mergeEvidence: {
-        coordinator,
-        issueSlug: slug,
-        candidateSha,
-        verdictFile: path.join(coordinator, ".rope", "issues", slug, `verdict-${candidateSha}.md`),
-      },
-    };
-  }
   const { options } = parsed;
   if (options["--tool"] === undefined) return {};
   const toolArg = path.resolve(options["--tool"]);
@@ -341,11 +303,6 @@ function main() {
     }
     output += `\n${lines.join("\n")}\n`;
   }
-  if (context.mergeEvidence) {
-    const merge = context.mergeEvidence;
-    output += `\nMerge evidence: write the final independent verdict directly to \`${merge.verdictFile}\` for candidate \`${merge.candidateSha}\`.\n`;
-  }
-
   const dest = path.join(worktree, OVERRIDE_FILE);
   fs.writeFileSync(dest, output, "utf8");
   addLocalExclude(worktree, OVERRIDE_FILE);

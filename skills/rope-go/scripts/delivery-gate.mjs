@@ -13,7 +13,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, delimiter, dirname, isAbsolute, join, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const WORKTREE_OVERRIDE = "AGENTS.override.md";
@@ -68,83 +68,6 @@ function validateSeat(value, label) {
       return `config.${label}.${field} must be a non-empty string`;
     }
   }
-  if (value.transport !== undefined && !isNonEmptyString(value.transport)) {
-    return `config.${label}.transport must be a non-empty string when present`;
-  }
-  return null;
-}
-
-function validateHeterogeneitySeat(seat, label) {
-  if (!isObject(seat)) {
-    return `config.${label} must be an object with host and model`;
-  }
-  for (const field of ["host", "model"]) {
-    if (!isNonEmptyString(seat[field])) {
-      return `config.${label}.${field} must be a non-empty string`;
-    }
-  }
-  return null;
-}
-
-function heterogeneityKey(seat) {
-  return `${seat.host.trim()}\u0000${seat.model.trim()}`;
-}
-
-function validateHeterogeneityShape(heterogeneity) {
-  if (heterogeneity === undefined) return null;
-  if (!isObject(heterogeneity)) {
-    return "config.heterogeneity must be an object with optional families and pairs";
-  }
-  const seatFamilies = new Map();
-  if (heterogeneity.families !== undefined) {
-    if (!isObject(heterogeneity.families)) {
-      return "config.heterogeneity.families must be an object mapping family names to seat arrays";
-    }
-    for (const [family, seats] of Object.entries(heterogeneity.families)) {
-      if (!isNonEmptyString(family)) {
-        return "config.heterogeneity.families family names must be non-empty strings";
-      }
-      if (!Array.isArray(seats) || seats.length === 0) {
-        return `config.heterogeneity.families.${family} must be a non-empty array of seats`;
-      }
-      for (let index = 0; index < seats.length; index += 1) {
-        const label = `heterogeneity.families.${family}[${index}]`;
-        const failure = validateHeterogeneitySeat(seats[index], label);
-        if (failure) return failure;
-        const key = heterogeneityKey(seats[index]);
-        const previous = seatFamilies.get(key);
-        if (previous !== undefined && previous !== family) {
-          return `config.heterogeneity.families.${family}[${index}] conflicts with config.heterogeneity.families.${previous}: seat ${seats[index].host}/${seats[index].model} must not appear in multiple families`;
-        }
-        if (previous === undefined) seatFamilies.set(key, family);
-      }
-    }
-  }
-  if (heterogeneity.pairs !== undefined) {
-    if (!Array.isArray(heterogeneity.pairs)) {
-      return "config.heterogeneity.pairs must be an array of paired seat identities";
-    }
-    for (let index = 0; index < heterogeneity.pairs.length; index += 1) {
-      const pair = heterogeneity.pairs[index];
-      if (!isObject(pair)) {
-        return `config.heterogeneity.pairs[${index}] must be an object with a and b seats`;
-      }
-      for (const side of ["a", "b"]) {
-        const failure = validateHeterogeneitySeat(pair[side], `heterogeneity.pairs[${index}].${side}`);
-        if (failure) return failure;
-      }
-      const leftKey = heterogeneityKey(pair.a);
-      const rightKey = heterogeneityKey(pair.b);
-      if (leftKey === rightKey) {
-        return `config.heterogeneity.pairs[${index}] must pair two different seat identities`;
-      }
-      const leftFamily = seatFamilies.get(leftKey);
-      const rightFamily = seatFamilies.get(rightKey);
-      if (leftFamily !== undefined && leftFamily === rightFamily) {
-        return `config.heterogeneity.pairs[${index}] conflicts with config.heterogeneity.families.${leftFamily}: pair seats ${pair.a.host}/${pair.a.model} and ${pair.b.host}/${pair.b.model} are already in the same family`;
-      }
-    }
-  }
   return null;
 }
 
@@ -162,246 +85,6 @@ function validateAgentsShape(agents) {
   for (let index = 0; index < agents.verifier.length; index += 1) {
     const failure = validateSeat(agents.verifier[index], `agents.verifier[${index}]`);
     if (failure) return failure;
-  }
-  return null;
-}
-
-const TRANSPORT_PLACEHOLDERS = ["host", "model", "thinking", "spec", "specFile", "worktree", "repo"];
-const CAPABILITY_CONTAINS_PLACEHOLDERS = ["host", "model", "thinking"];
-
-function isScalarSelectorValue(value) {
-  return (
-    value === null ||
-    typeof value === "string" ||
-    typeof value === "number" ||
-    typeof value === "boolean"
-  );
-}
-
-function validateDotPath(value, label) {
-  if (!isNonEmptyString(value)) {
-    return `config.${label} must be a non-empty dot path string`;
-  }
-  if (value.trim() !== value || value.split(".").some((segment) => segment.length === 0)) {
-    return `config.${label} must be a non-empty dot path string`;
-  }
-  return null;
-}
-
-function validateTemplatePlaceholders(text, allowed, label) {
-  const found = text.match(/\{[^{}]*\}/g) ?? [];
-  for (const token of found) {
-    const name = token.slice(1, -1);
-    if (!allowed.includes(name)) {
-      return `config.${label} contains unsupported placeholder ${token}`;
-    }
-  }
-  return null;
-}
-
-function validateTransportArgList(value, label, options = {}) {
-  if (!Array.isArray(value) || (!options.allowEmpty && value.length === 0)) {
-    return `config.${label} must be ${options.allowEmpty ? "an" : "a non-empty"} array of strings`;
-  }
-  for (let index = 0; index < value.length; index += 1) {
-    if (typeof value[index] !== "string") {
-      return `config.${label}[${index}] must be a string`;
-    }
-    const placeholderFailure = validateTemplatePlaceholders(
-      value[index],
-      TRANSPORT_PLACEHOLDERS,
-      `${label}[${index}]`
-    );
-    if (placeholderFailure) return placeholderFailure;
-  }
-  return null;
-}
-
-function validateSelectorObject(value, label, required) {
-  if (value === undefined && !required) return null;
-  if (!isObject(value) || Object.keys(value).length === 0) {
-    return `config.${label} must be a non-empty object mapping dot paths to scalar values`;
-  }
-  for (const [dotPath, expected] of Object.entries(value)) {
-    const pathFailure = validateDotPath(dotPath, `${label} path "${dotPath}"`);
-    if (pathFailure) return pathFailure;
-    if (!isScalarSelectorValue(expected)) {
-      return `config.${label}.${dotPath} must be a scalar value`;
-    }
-  }
-  return null;
-}
-
-function validateEffectiveSeatField(value, label) {
-  if (isNonEmptyString(value)) {
-    return validateDotPath(value, label);
-  }
-  if (!isObject(value)) {
-    return `config.${label} must be a dot path string or a {join, separator} object`;
-  }
-  for (const key of Object.keys(value)) {
-    if (!["join", "separator"].includes(key)) {
-      return `config.${label}.${key} is not a supported effectiveSeat field option`;
-    }
-  }
-  if (!Array.isArray(value.join) || value.join.length === 0) {
-    return `config.${label}.join must be a non-empty array of dot path strings`;
-  }
-  for (let index = 0; index < value.join.length; index += 1) {
-    const pathFailure = validateDotPath(value.join[index], `${label}.join[${index}]`);
-    if (pathFailure) return pathFailure;
-  }
-  if (!isNonEmptyString(value.separator)) {
-    return `config.${label}.separator must be a non-empty string`;
-  }
-  return null;
-}
-
-function validateTransportReceipt(receipt, label) {
-  if (!isObject(receipt)) {
-    return `config.${label} is required and must be an object`;
-  }
-  if (receipt.format !== "json") {
-    return `config.${label}.format must be "json"`;
-  }
-  if (!isObject(receipt.effectiveSeat)) {
-    return `config.${label}.effectiveSeat is required and must be an object with model and optional host/thinking`;
-  }
-  for (const key of Object.keys(receipt.effectiveSeat)) {
-    if (!["model", "host", "thinking"].includes(key)) {
-      return `config.${label}.effectiveSeat.${key} is not a supported field (use model, host, or thinking)`;
-    }
-  }
-  if (receipt.effectiveSeat.model === undefined) {
-    return `config.${label}.effectiveSeat.model is required`;
-  }
-  for (const field of ["model", "host", "thinking"]) {
-    if (receipt.effectiveSeat[field] === undefined) continue;
-    const fieldFailure = validateEffectiveSeatField(
-      receipt.effectiveSeat[field],
-      `${label}.effectiveSeat.${field}`
-    );
-    if (fieldFailure) return fieldFailure;
-  }
-  const selectorFields = [
-    ["resultSelector", true],
-    ["successSelector", true],
-    ["failureSelector", false],
-    ["seatUnavailableSelector", false],
-  ];
-  for (const [field, required] of selectorFields) {
-    const selectorFailure = validateSelectorObject(
-      receipt[field],
-      `${label}.${field}`,
-      required
-    );
-    if (selectorFailure) return selectorFailure;
-  }
-  for (const field of ["sessionIdPath", "resultPath"]) {
-    if (receipt[field] === undefined) continue;
-    const pathFailure = validateDotPath(receipt[field], `${label}.${field}`);
-    if (pathFailure) return pathFailure;
-  }
-  return null;
-}
-
-function validateTransport(name, transport) {
-  const label = `transports.${name}`;
-  if (!isObject(transport)) {
-    return `config.${label} must be an object`;
-  }
-  if (transport.kind !== "one-shot-cli") {
-    return `config.${label}.kind must be "one-shot-cli"`;
-  }
-  if (!isNonEmptyString(transport.command)) {
-    return `config.${label}.command must be a non-empty string`;
-  }
-  const argsFailure = validateTransportArgList(transport.args, `${label}.args`);
-  if (argsFailure) return argsFailure;
-  if (!transport.args.some((arg) => arg.includes("{model}"))) {
-    return `config.${label}.args must include the {model} placeholder`;
-  }
-  if (!transport.args.some((arg) => arg.includes("{thinking}"))) {
-    return `config.${label}.args must include the {thinking} placeholder`;
-  }
-  if (
-    !transport.args.some((arg) => arg.includes("{spec}") || arg.includes("{specFile}"))
-  ) {
-    return `config.${label}.args must include {spec} or {specFile} so the spec is passed to the CLI`;
-  }
-  if (transport.timeoutMs !== undefined) {
-    if (
-      !Number.isInteger(transport.timeoutMs) ||
-      transport.timeoutMs < 1000 ||
-      transport.timeoutMs > 1800000
-    ) {
-      return `config.${label}.timeoutMs must be an integer between 1000 and 1800000`;
-    }
-  }
-  if (!isObject(transport.capability)) {
-    return `config.${label}.capability is required and must be an object`;
-  }
-  if (!isNonEmptyString(transport.capability.command)) {
-    return `config.${label}.capability.command must be a non-empty string`;
-  }
-  const capabilityArgsFailure = validateTransportArgList(
-    transport.capability.args,
-    `${label}.capability.args`,
-    { allowEmpty: true }
-  );
-  if (capabilityArgsFailure) return capabilityArgsFailure;
-  if (!Array.isArray(transport.capability.contains) || transport.capability.contains.length === 0) {
-    return `config.${label}.capability.contains must be a non-empty array of strings`;
-  }
-  for (let index = 0; index < transport.capability.contains.length; index += 1) {
-    const token = transport.capability.contains[index];
-    if (!isNonEmptyString(token)) {
-      return `config.${label}.capability.contains[${index}] must be a non-empty string`;
-    }
-    const placeholderFailure = validateTemplatePlaceholders(
-      token,
-      CAPABILITY_CONTAINS_PLACEHOLDERS,
-      `${label}.capability.contains[${index}]`
-    );
-    if (placeholderFailure) return placeholderFailure;
-    const expandedSample = token.replace(/\{(host|model|thinking)\}/g, "x");
-    if (!isNonEmptyString(expandedSample)) {
-      return `config.${label}.capability.contains[${index}] must expand to a non-empty token`;
-    }
-  }
-  return validateTransportReceipt(transport.receipt, `${label}.receipt`);
-}
-
-function validateTransportsShape(transports) {
-  if (transports === undefined) return null;
-  if (!isObject(transports)) {
-    return "config.transports must be an object mapping non-empty names to transport definitions";
-  }
-  for (const [name, transport] of Object.entries(transports)) {
-    if (!isNonEmptyString(name)) {
-      return "config.transports names must be non-empty strings";
-    }
-    const failure = validateTransport(name, transport);
-    if (failure) return failure;
-  }
-  return null;
-}
-
-function validateSeatTransportRefs(agents, transports) {
-  if (!isObject(agents)) return null;
-  const labels = [
-    ["executor", agents.executor],
-    ["executorText", agents.executorText],
-    ["orchestrator", agents.orchestrator],
-    ...(Array.isArray(agents.verifier)
-      ? agents.verifier.map((seat, index) => [`verifier[${index}]`, seat])
-      : []),
-  ];
-  for (const [label, seat] of labels) {
-    if (!isObject(seat) || seat.transport === undefined) continue;
-    if (!isObject(transports) || !Object.hasOwn(transports, seat.transport)) {
-      return `config.agents.${label}.transport references unknown transport "${seat.transport}"`;
-    }
   }
   return null;
 }
@@ -517,18 +200,12 @@ export function validateConfig(value, options = {}) {
           "config.dispatch is required; run rope-init to choose a detected dispatch preset (or the advanced custom path) while keeping existing config values",
       };
     }
-    const transportsFailure = validateTransportsShape(value.transports);
-    if (transportsFailure) return { ok: false, error: transportsFailure };
     const agentFailure = validateAgentsShape(value.agents);
     if (agentFailure) return { ok: false, error: agentFailure };
-    const transportRefFailure = validateSeatTransportRefs(value.agents, value.transports);
-    if (transportRefFailure) return { ok: false, error: transportRefFailure };
     const dispatchFailure = validateDispatchShape(value.dispatch);
     if (dispatchFailure) return { ok: false, error: dispatchFailure };
     const deliveryFailure = validateDeliveryShape(value.delivery);
     if (deliveryFailure) return { ok: false, error: deliveryFailure };
-    const heterogeneityFailure = validateHeterogeneityShape(value.heterogeneity);
-    if (heterogeneityFailure) return { ok: false, error: heterogeneityFailure };
     return { ok: true, config: value };
   }
   if (typeof value.check !== "string") {
@@ -553,13 +230,9 @@ export function validateConfig(value, options = {}) {
   if (typeof worktreeSetup !== "string" || !worktreeSetup.trim()) {
     return { ok: false, error: "config.worktreeSetup must be a non-empty string" };
   }
-  const transportsFailure = validateTransportsShape(value.transports);
-  if (transportsFailure) return { ok: false, error: transportsFailure };
   if (value.agents !== undefined) {
     const agentFailure = validateAgentsShape(value.agents);
     if (agentFailure) return { ok: false, error: agentFailure };
-    const transportRefFailure = validateSeatTransportRefs(value.agents, value.transports);
-    if (transportRefFailure) return { ok: false, error: transportRefFailure };
   }
   if (value.dispatch !== undefined) {
     const dispatchFailure = validateDispatchShape(value.dispatch);
@@ -567,8 +240,6 @@ export function validateConfig(value, options = {}) {
   }
   const deliveryFailure = validateDeliveryShape(value.delivery);
   if (deliveryFailure) return { ok: false, error: deliveryFailure };
-  const heterogeneityFailure = validateHeterogeneityShape(value.heterogeneity);
-  if (heterogeneityFailure) return { ok: false, error: heterogeneityFailure };
   const delivery = value.delivery ?? {};
   return {
     ok: true,
@@ -578,9 +249,7 @@ export function validateConfig(value, options = {}) {
       seats,
       worktreeSetup,
       agents: value.agents,
-      transports: value.transports,
       dispatch: value.dispatch,
-      heterogeneity: value.heterogeneity,
       delivery: {
         mainBranch: delivery.mainBranch ?? "main",
         remote: delivery.remote ?? "origin",
@@ -827,14 +496,6 @@ function loadConfig(context) {
     path,
     bytes,
     fingerprint: { exists: true, sha256: sha256(bytes) },
-  };
-}
-
-function createConfigLoader() {
-  let cached = null;
-  return (context) => {
-    if (cached === null) cached = loadConfig(context);
-    return cached;
   };
 }
 
@@ -2604,16 +2265,6 @@ function beginActionIntent({ issueDir, action, sha, fields, lineage }) {
 }
 
 function buildActionReceipt(intent, completedAt) {
-  if (intent.action === "merge") {
-    return {
-      action: "merge",
-      sha: intent.sha,
-      candidateSha: intent.sha,
-      previousSha: intent.previousSha,
-      targetBranch: intent.targetBranch,
-      completedAt,
-    };
-  }
   if (intent.action === "push") {
     return {
       action: "push",
@@ -4852,7 +4503,7 @@ async function main() {
     console.log(`FAIL ARGS: ${error.message}`);
     return 1;
   }
-  const getConfig = createConfigLoader();
+  const getConfig = loadConfig;
   try {
     if (opts.command === "dry-run") return runDryRun(opts, getConfig);
     if (opts.command === "preflight") return runPreflight(opts, getConfig);

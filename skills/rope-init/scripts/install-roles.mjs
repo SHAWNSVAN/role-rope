@@ -177,8 +177,6 @@ function installScripts(target) {
     fs.writeFileSync(dest, body);
     fs.chmodSync(dest, 0o755);
   }
-  fs.rmSync(path.join(scriptsDest, "merge-gate.mjs"), { force: true });
-  fs.rmSync(path.join(scriptsDest, "agent-monitor.mjs"), { force: true });
   return scriptsDest;
 }
 

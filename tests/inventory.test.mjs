@@ -292,7 +292,7 @@ test("inventory reports non-git path as indeterminate without failing", () => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-test("inventory closeout summary reports reusable evidence, waivers, repeat failures, and cleanup preview read-only", () => {
+test("inventory closeout summary reports reusable evidence, repeat failures, and cleanup preview read-only", () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "rope-closeout-summary-")));
   const origin = join(root, "origin.git");
   const repo = join(root, "repo");
@@ -317,45 +317,7 @@ test("inventory closeout summary reports reusable evidence, waivers, repeat fail
   git(repo, ["add", "."]);
   git(repo, ["commit", "-qm", "issue artifacts"]);
   const currentSha = git(repo, ["rev-parse", "HEAD"]);
-  const staleSha = "a".repeat(40);
 
-  writeNested(
-    repo,
-    ".rope/issues/demo/waivers.json",
-    JSON.stringify(
-      [
-        { checkId: "G3", reason: "fixture flake", candidateSha: currentSha, waivedAt: "2026-01-01T00:00:00Z" },
-        { checkId: "H1", reason: "stale candidate", candidateSha: staleSha, waivedAt: "2026-01-01T00:00:00Z" },
-      ],
-      null,
-      2,
-    ) + "\n",
-  );
-  writeNested(
-    repo,
-    ".rope/issues/demo/check-cache.json",
-    JSON.stringify(
-      {
-        schemaVersion: 1,
-        checkId: "G5",
-        result: "PASS",
-        candidateSha: currentSha,
-        fingerprint: {
-          candidateSha: currentSha,
-          checkCommand: "npm test",
-          execution: { mode: "candidate-worktree", directory: repo },
-          config: {},
-          checkScripts: [],
-          checkScriptFiles: {},
-          worktreeState: {},
-          environment: "env",
-          toolchain: [],
-        },
-      },
-      null,
-      2,
-    ) + "\n",
-  );
   writeNested(
     repo,
     `.rope/issues/demo/verdict-${currentSha}.md`,
@@ -431,12 +393,10 @@ test("inventory closeout summary reports reusable evidence, waivers, repeat fail
   git(repo, ["worktree", "add", "-q", wtMerged, "feature-merged"]);
 
   const before = snapshotRepo(repo);
-  const waiversBefore = readFileSync(join(repo, ".rope/issues/demo/waivers.json"), "utf8");
   const approvalBefore = readFileSync(join(repo, ".rope/issues/demo/approval-merge.json"), "utf8");
   const result = runInventoryJson(repo, ["--issue", "demo", "--candidate-sha", currentSha]);
   const after = snapshotRepo(repo);
   assert.deepEqual(after, before, "closeout summary must not mutate refs, worktrees, or HEAD");
-  assert.equal(readFileSync(join(repo, ".rope/issues/demo/waivers.json"), "utf8"), waiversBefore);
   assert.equal(readFileSync(join(repo, ".rope/issues/demo/approval-merge.json"), "utf8"), approvalBefore);
   assert.ok(existsSync(wtMerged), "cleanup preview must not remove worktrees");
 
@@ -465,8 +425,6 @@ test("inventory closeout summary reports reusable evidence, waivers, repeat fail
     ".rope/issues/demo/task-review.md",
     ".rope/issues/demo/dispatch.json",
     ".rope/issues/demo/approval-merge.json",
-    ".rope/issues/demo/waivers.json",
-    ".rope/issues/demo/check-cache.json",
     `.rope/issues/demo/verdict-${currentSha}.md`,
     ".rope/issues/demo/repeated-failures.json",
   ]) {
@@ -476,22 +434,6 @@ test("inventory closeout summary reports reusable evidence, waivers, repeat fail
     closeout.evidence.pointers.find((pointer) => pointer.path === ".rope/issues/demo/verify.md").kind,
     "report",
   );
-
-  assert.equal(closeout.waivers.present, true);
-  assert.equal(closeout.waivers.source, ".rope/issues/demo/waivers.json");
-  assert.equal(closeout.waivers.records.length, 2);
-  assert.equal(closeout.waivers.records[0].checkId, "G3");
-  assert.equal(closeout.waivers.records[0].reason, "fixture flake");
-  assert.equal(closeout.waivers.records[0].candidateSha, currentSha);
-  assert.equal(closeout.waivers.records[0].candidateMatches, true);
-  assert.equal(closeout.waivers.records[1].checkId, "H1");
-  assert.equal(closeout.waivers.records[1].candidateMatches, false);
-
-  assert.equal(closeout.checkCache.present, true);
-  assert.equal(closeout.checkCache.result, "PASS");
-  assert.equal(closeout.checkCache.candidateSha, currentSha);
-  assert.equal(closeout.checkCache.candidateMatches, true);
-  assert.equal(closeout.checkCache.source, ".rope/issues/demo/check-cache.json");
 
   assert.equal(closeout.verdicts.length, 1);
   assert.equal(closeout.verdicts[0].candidateSha, currentSha);
@@ -514,7 +456,6 @@ test("inventory closeout summary reports reusable evidence, waivers, repeat fail
   assert.ok(failures.every((record) => record.valid === true));
 
   assert.ok(closeout.manualJudgment.some((item) => /same-class/i.test(item)));
-  assert.ok(closeout.manualJudgment.some((item) => /waiver/i.test(item)));
   assert.ok(closeout.manualJudgment.some((item) => /cleanup/i.test(item)));
 });
 
@@ -648,8 +589,6 @@ test("inventory closeout summary preserves invalid-input diagnostics and nextSte
   writeNested(repo, "tests/guard.test.mjs", "import test from 'node:test';\n");
   writeNested(repo, ".rope/issues/demo/prd.md", "# PRD\n");
   writeNested(repo, ".rope/issues/demo/approval.json", "{\n  \"action\": \"merge\",\n  \"approvedBy\": \"owner\"\n}\n");
-  writeNested(repo, ".rope/issues/demo/waivers.json", "{not valid json\n");
-  writeNested(repo, ".rope/issues/demo/check-cache.json", JSON.stringify({ schemaVersion: 2, checkId: "G5" }));
   writeNested(
     repo,
     ".rope/issues/demo/repeated-failures.json",
@@ -672,13 +611,11 @@ test("inventory closeout summary preserves invalid-input diagnostics and nextSte
     ]),
   );
   const approvalBefore = readFileSync(join(repo, ".rope/issues/demo/approval.json"), "utf8");
-  const waiversBefore = readFileSync(join(repo, ".rope/issues/demo/waivers.json"), "utf8");
   const before = snapshotRepo(repo);
 
   const result = runInventoryJson(repo, ["--issue", "demo"]);
   assert.deepEqual(snapshotRepo(repo), before);
   assert.equal(readFileSync(join(repo, ".rope/issues/demo/approval.json"), "utf8"), approvalBefore);
-  assert.equal(readFileSync(join(repo, ".rope/issues/demo/waivers.json"), "utf8"), waiversBefore);
 
   assert.equal(result.readOnly, true);
   assert.equal(result.status, "indeterminate");
@@ -687,8 +624,6 @@ test("inventory closeout summary preserves invalid-input diagnostics and nextSte
   assert.equal(result.cleanupPreview.deletes, false);
   const codes = new Set(result.diagnostics.map((item) => item.code));
   for (const code of [
-    "waivers-invalid",
-    "check-cache-invalid",
     "repeated-failure-missing-field",
     "repeated-failure-second-not-runnable",
     "repeated-failure-check-ticket-missing",
@@ -698,8 +633,6 @@ test("inventory closeout summary preserves invalid-input diagnostics and nextSte
   const closeout = result.closeout;
   assert.equal(closeout.status, "indeterminate");
   assert.ok(closeout.nextStep);
-  assert.equal(closeout.waivers.status, "invalid");
-  assert.equal(closeout.checkCache.status, "invalid");
   assert.equal(closeout.repeatedFailures.records.length, 2);
   assert.ok(closeout.evidence.pointers.some((pointer) => pointer.path === ".rope/issues/demo/approval.json"));
 

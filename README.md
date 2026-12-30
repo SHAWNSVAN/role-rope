@@ -193,9 +193,7 @@ node <installed-role-kit>/.rope/scripts/prepare-worktree-brief.mjs <worktree> <r
 The four delivery flags are paired; For Verifier the brief prints the canonical
 `Merge evidence: write the final independent verdict directly to
 \`<root>/.rope/issues/<slug>/verdict-<candidateSha>.md\` for candidate
-\`<candidateSha>\`.` path. The ordinary same-repo positional form and legacy
-`--merge-evidence <coordinator-worktree> <slug> <candidate-sha>` remain
-compatible.
+\`<candidateSha>\`.` path. The ordinary same-repo positional form.
 
 ## What makes it different
 

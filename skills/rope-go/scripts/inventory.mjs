@@ -7,7 +7,6 @@ import { isAbsolute, join, resolve } from "node:path";
 const SCHEMA_VERSION = 1;
 const MANUAL_JUDGMENT_SCOPE = [
   "same-class comparison between recorded failure signatures and evidence",
-  "waiver applicability after prose, check, command, candidate, or input changes",
   "prose-to-check replacement sufficiency and duplicate active-instruction search",
   "whether a cleanup candidate is approved for removal",
 ];
@@ -43,17 +42,6 @@ function closeoutSkeleton(issue) {
     diagnostics: [],
     manualJudgment: [...MANUAL_JUDGMENT_SCOPE],
     evidence: { issueDir: prefix, pointers: [] },
-    waivers: { source: `${prefix}/waivers.json`, present: false, status: "absent", records: [] },
-    checkCache: {
-      source: `${prefix}/check-cache.json`,
-      present: false,
-      status: "absent",
-      checkId: null,
-      result: null,
-      candidateSha: null,
-      candidateMatches: null,
-      fingerprint: null,
-    },
     verdicts: [],
     repeatedFailures: { source: `${prefix}/repeated-failures.json`, present: false, status: "absent", records: [] },
   };
@@ -89,8 +77,6 @@ function artifactKind(rel) {
   if (rel === "verify.md" || rel === "task-review.md") return "report";
   if (rel === "dispatch.json") return "dispatch";
   if (/^approval(?:-[a-z]+)?\.json$/.test(rel)) return "approval";
-  if (rel === "waivers.json") return "waivers";
-  if (rel === "check-cache.json") return "check-cache";
   if (rel === "repeated-failures.json") return "repeated-failures";
   if (/^verdict-[0-9a-f]+\.md$/i.test(rel)) return "verdict";
   if (/report/i.test(rel) && rel.endsWith(".md")) return "report";
@@ -655,148 +641,6 @@ function summarizeCloseout(repoPath, issue, candidateShaArg) {
     path: `${issueDirRel}/${rel}`,
     exists: true,
   }));
-
-  const waiversPath = join(issueDir, "waivers.json");
-  const waiversSource = `${issueDirRel}/waivers.json`;
-  closeout.waivers.source = waiversSource;
-  if (existsSync(waiversPath)) {
-    closeout.waivers.present = true;
-    let parsed = null;
-    try {
-      parsed = JSON.parse(readFileSync(waiversPath, "utf8"));
-    } catch (error) {
-      closeout.waivers.status = "invalid";
-      diag(
-        "waivers-invalid",
-        waiversSource,
-        `cannot parse waivers.json: ${error.message}`,
-        "Fix waivers.json JSON/shape and rerun inventory; delivery authorization remains governed by delivery-gate, not this summary.",
-      );
-    }
-    if (closeout.waivers.status !== "invalid") {
-      const records = Array.isArray(parsed)
-        ? parsed
-        : isObject(parsed) && Array.isArray(parsed.waivers)
-          ? parsed.waivers
-          : null;
-      if (!records) {
-        closeout.waivers.status = "invalid";
-        diag(
-          "waivers-invalid",
-          waiversSource,
-          "waivers.json must be an array or { waivers: [] }",
-          "Fix waivers.json shape and rerun inventory; delivery authorization remains governed by delivery-gate, not this summary.",
-        );
-      } else {
-        let incomplete = false;
-        closeout.waivers.records = records.map((record, index) => {
-          if (!isObject(record)) {
-            incomplete = true;
-            diag(
-              "waiver-invalid-record",
-              `${waiversSource}[${index}]`,
-              "waiver record must be an object",
-              "Replace the invalid waiver record; no files were changed.",
-            );
-            return { checkId: null, reason: null, candidateSha: null, waivedAt: null, candidateMatches: null, valid: false };
-          }
-          const rawId = record.checkId ?? record.check;
-          const checkId = nonEmptyString(rawId) ? rawId.trim().toUpperCase() : null;
-          const reason = nonEmptyString(record.reason) ? record.reason : null;
-          const recordSha = nonEmptyString(record.candidateSha) ? record.candidateSha.trim().toLowerCase() : null;
-          if (!checkId) {
-            incomplete = true;
-            diag(
-              "waiver-missing-check",
-              `${waiversSource}[${index}]`,
-              "waiver record has no checkId",
-              "Record checkId and reason on every waiver entry; no files were changed.",
-            );
-          }
-          if (!reason) {
-            incomplete = true;
-            diag(
-              "waiver-missing-reason",
-              `${waiversSource}[${index}]`,
-              "waiver record has no reason",
-              "Record why each check was waived; waiver applicability remains manual judgment.",
-            );
-          }
-          if (!recordSha) {
-            incomplete = true;
-            diag(
-              "waiver-missing-candidate",
-              `${waiversSource}[${index}]`,
-              "waiver record has no candidateSha",
-              "Record the waived candidate SHA and recheck applicability after candidate or input changes.",
-            );
-          }
-          return {
-            checkId,
-            reason,
-            candidateSha: recordSha,
-            waivedAt: nonEmptyString(record.waivedAt) ? record.waivedAt : null,
-            candidateMatches: matchesCandidate(recordSha, closeout.candidateSha),
-            valid: Boolean(checkId && reason && recordSha),
-          };
-        });
-        closeout.waivers.status = incomplete ? "incomplete" : "ok";
-      }
-    }
-  }
-
-  const checkCachePath = join(issueDir, "check-cache.json");
-  const checkCacheSource = `${issueDirRel}/check-cache.json`;
-  closeout.checkCache.source = checkCacheSource;
-  if (existsSync(checkCachePath)) {
-    closeout.checkCache.present = true;
-    let parsed = null;
-    let parseError = null;
-    try {
-      parsed = JSON.parse(readFileSync(checkCachePath, "utf8"));
-    } catch (error) {
-      parseError = error.message;
-    }
-    const fingerprint = isObject(parsed) && isObject(parsed.fingerprint) ? parsed.fingerprint : null;
-    const shapeOk =
-      parseError === null &&
-      isObject(parsed) &&
-      parsed.schemaVersion === 1 &&
-      parsed.checkId === "G5" &&
-      parsed.result === "PASS" &&
-      fingerprint !== null;
-    if (!shapeOk) {
-      closeout.checkCache.status = "invalid";
-      diag(
-        "check-cache-invalid",
-        checkCacheSource,
-        parseError
-          ? `cannot parse check-cache.json: ${parseError}`
-          : "check-cache.json must have schemaVersion 1, checkId G5, result PASS, and a fingerprint object",
-        "Regenerate check-cache.json through delivery-gate or leave it out; delivery authorization remains governed by delivery-gate.",
-      );
-    } else {
-      const recordSha = nonEmptyString(parsed.candidateSha)
-        ? parsed.candidateSha.trim().toLowerCase()
-        : nonEmptyString(fingerprint.candidateSha)
-          ? fingerprint.candidateSha.trim().toLowerCase()
-          : null;
-      closeout.checkCache.status = "ok";
-      closeout.checkCache.checkId = parsed.checkId;
-      closeout.checkCache.result = parsed.result;
-      closeout.checkCache.candidateSha = recordSha;
-      closeout.checkCache.candidateMatches = matchesCandidate(recordSha, closeout.candidateSha);
-      closeout.checkCache.fingerprint = {
-        candidateSha: nonEmptyString(fingerprint.candidateSha) ? fingerprint.candidateSha.trim().toLowerCase() : null,
-        checkCommand: nonEmptyString(fingerprint.checkCommand) ? fingerprint.checkCommand : null,
-        executionMode:
-          isObject(fingerprint.execution) && nonEmptyString(fingerprint.execution.mode)
-            ? fingerprint.execution.mode
-            : null,
-        environment: nonEmptyString(fingerprint.environment) ? fingerprint.environment : null,
-      };
-    }
-  }
 
   let dispatch = null;
   const dispatchPath = join(issueDir, "dispatch.json");
@@ -1363,7 +1207,7 @@ function usage() {
     "Usage: node skills/rope-go/scripts/inventory.mjs --repo <path> [--issue <slug>] [--candidate-sha <sha>] [--json]",
     "",
     "Read-only branch, worktree, cleanup preview, and optional issue closeout summary.",
-    "Never deletes or mutates refs, worktrees, working trees, waivers, or approvals.",
+    "Never deletes or mutates refs, worktrees, working trees, or approvals.",
     "Absent or unresolvable upstreams are never treated as cleanup candidates.",
   ].join("\n");
 }
@@ -1419,8 +1263,6 @@ function renderText(result) {
     const closeout = result.closeout;
     lines.push(`closeout summary ${closeout.issue} (read-only): ${closeout.status}`);
     lines.push(`  evidence pointers: ${closeout.evidence.pointers.length}`);
-    lines.push(`  waivers: ${closeout.waivers.status} (${closeout.waivers.records.length})`);
-    lines.push(`  check cache: ${closeout.checkCache.status}`);
     lines.push(`  verdicts: ${closeout.verdicts.length}`);
     lines.push(`  repeated failures: ${closeout.repeatedFailures.status} (${closeout.repeatedFailures.records.length})`);
   }

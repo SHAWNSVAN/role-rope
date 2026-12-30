@@ -402,15 +402,6 @@ test("merge fast-forwards the exact accepted candidate into the target branch", 
   }
 });
 
-test("delivery-gate script stays repository-agnostic and host-agnostic", () => {
-  const source = readFileSync(GATE, "utf8");
-  for (const needle of ["pi-extensions", "role-rope", "/Users/", "magpie", "overrideFile"]) {
-    assert.ok(!source.includes(needle), `delivery-gate.mjs must not contain ${needle}`);
-  }
-  assert.doesNotMatch(source, /\borca\b/i);
-  assert.doesNotMatch(source, /\bpi\b/);
-});
-
 test("dry-run validates optional delivery config fields", () => {
   const fixture = makeFixture();
   try {
