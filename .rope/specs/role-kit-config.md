@@ -25,11 +25,14 @@ repo/config/evidence root, Git common-dir plus actual config-byte binding for
 evidence and push/publish action intents, cross-repo isolation, and the release
 brief external flags/canonical Verifier verdict path, and the worktree
 `AGENTS.override.md` generation contract. It also defines the optional
-`heterogeneity` families/explicit-pairs contract, the installed
-`dispatch-seat.mjs` preview/selection/record/history/unfreeze/new-dispatch
-boundary, per-project common-dir failure state shared across worktrees, and
-native reuse/reply/replay boundaries. Update the canonical file first; this
-spec stays a pointer.
+`heterogeneity` families/explicit-pairs contract, the optional `transports` /
+seat `transport` one-shot CLI verification transport contract (placeholders,
+capability probe evidence, structured JSON receipt selectors/effectiveSeat
+evidence, verifier-only fresh-process dispatch, seat-unavailable fallback
+boundaries), the installed `dispatch-seat.mjs`
+preview/selection/record/history/unfreeze/new-dispatch boundary, per-project
+common-dir failure state shared across worktrees, and native reuse/reply/replay
+boundaries. Update the canonical file first; this spec stays a pointer.
 
 ## Closeout and pruning
 

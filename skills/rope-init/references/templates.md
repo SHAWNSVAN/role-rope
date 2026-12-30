@@ -97,6 +97,18 @@ commands during init; ask for manual acceptance exceptions only with an
 explicit reason.
 Never ask the user to type dispatch commands. Field definitions, validation,
 rendering, and legacy compatibility are in [role-kit-config.md](role-kit-config.md).
+Optional top-level `transports` and per-seat `transport` add configured
+one-shot CLI execution for verifier candidates; seats without `transport` keep
+the configured host-native dispatch path, and legacy configs without these
+fields remain valid. A `one-shot-cli` transport declares its command, argument
+template placeholders (`{host}`, `{model}`, `{thinking}`, `{spec}`,
+`{specFile}`, `{worktree}`, `{repo}`), a read-only capability probe with
+boundary-matched `contains` tokens, and a structured JSON receipt contract with
+`effectiveSeat` evidence, selectors, and optional session/result paths. Each
+dispatch starts a fresh independent process and session; capability evidence is
+checked before launch, and effective seat evidence comes only from structured
+receipt records. Collect these values only when the user chooses them; never
+bake provider, model, or local path defaults into configs or templates.
 
 ```json
 {
@@ -108,8 +120,36 @@ rendering, and legacy compatibility are in [role-kit-config.md](role-kit-config.
     "executorText": { "host": "<host>", "model": "<model>", "thinking": "<effort>" },
     "orchestrator": { "host": "<host>", "model": "<model>", "thinking": "<effort>" },
     "verifier": [
-      { "host": "<host>", "model": "<model>", "thinking": "<effort>" }
+      {
+        "host": "<host>",
+        "model": "<model>",
+        "thinking": "<effort>",
+        "transport": "<transport-name>"
+      }
     ]
+  },
+  "transports": {
+    "<transport-name>": {
+      "kind": "one-shot-cli",
+      "command": "<cli-command>",
+      "args": ["--model", "{model}", "--effort", "{thinking}", "--spec-file", "{specFile}"],
+      "timeoutMs": 120000,
+      "capability": {
+        "command": "<capability-command>",
+        "args": ["--help"],
+        "contains": ["--model", "--effort", "{model}", "{thinking}"]
+      },
+      "receipt": {
+        "format": "json",
+        "effectiveSeat": { "model": "<dot.path.to.effective.model>" },
+        "resultSelector": { "<result-key>": "<result-value>" },
+        "successSelector": { "<success-key>": "<success-value>" },
+        "failureSelector": { "<failure-key>": "<failure-value>" },
+        "seatUnavailableSelector": { "<unavailable-key>": "<unavailable-value>" },
+        "sessionIdPath": "<dot.path.to.session.id>",
+        "resultPath": "<dot.path.to.result.text>"
+      }
+    }
   },
   "heterogeneity": {
     "families": {

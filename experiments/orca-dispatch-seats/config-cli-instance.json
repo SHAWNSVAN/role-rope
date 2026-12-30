@@ -1,0 +1,174 @@
+{
+  "check": "true",
+  "checkScripts": [],
+  "worktreeSetup": "host-managed",
+  "agents": {
+    "executor": {
+      "host": "pi",
+      "model": "magpie/group/executor",
+      "thinking": "high"
+    },
+    "executorText": {
+      "host": "codebuddy",
+      "model": "hy4.1-flash-paid",
+      "thinking": "medium"
+    },
+    "orchestrator": {
+      "host": "pi",
+      "model": "magpie/group/executor",
+      "thinking": "high"
+    },
+    "verifier": [
+      {
+        "host": "codebuddy",
+        "model": "hy4.1-flash",
+        "thinking": "medium",
+        "transport": "codebuddy-cli"
+      },
+      {
+        "host": "codebuddy",
+        "model": "hy4.1-flash-paid",
+        "thinking": "medium",
+        "transport": "codebuddy-cli"
+      },
+      {
+        "host": "mcode",
+        "model": "minimax/MiniMax-M3.1-Flash",
+        "thinking": "medium",
+        "transport": "mcode-cli"
+      },
+      {
+        "host": "pi",
+        "model": "magpie/group/verifier",
+        "thinking": "high"
+      }
+    ]
+  },
+  "transports": {
+    "codebuddy-cli": {
+      "kind": "one-shot-cli",
+      "command": "codebuddy",
+      "args": [
+        "-p",
+        "--model",
+        "{model}",
+        "--effort",
+        "{thinking}",
+        "--output-format",
+        "json",
+        "--no-session-persistence",
+        "--max-turns",
+        "1",
+        "--tools",
+        "",
+        "{spec}"
+      ],
+      "timeoutMs": 120000,
+      "capability": {
+        "command": "codebuddy",
+        "args": ["--help"],
+        "contains": ["--model", "--effort", "{model}", "{thinking}"]
+      },
+      "receipt": {
+        "format": "json",
+        "effectiveSeat": {
+          "model": "providerData.requestModelId"
+        },
+        "resultSelector": {
+          "type": "result"
+        },
+        "successSelector": {
+          "subtype": "success",
+          "is_error": false
+        },
+        "failureSelector": {
+          "is_error": true
+        },
+        "sessionIdPath": "session_id",
+        "resultPath": "result"
+      }
+    },
+    "mcode-cli": {
+      "kind": "one-shot-cli",
+      "command": "mcode",
+      "args": [
+        "exec",
+        "--output-format",
+        "json",
+        "--model",
+        "{model}",
+        "--effort",
+        "{thinking}",
+        "--max-steps",
+        "1",
+        "--permission",
+        "off",
+        "--cwd",
+        "{worktree}",
+        "{spec}"
+      ],
+      "timeoutMs": 120000,
+      "capability": {
+        "command": "mcode",
+        "args": ["exec", "--help"],
+        "contains": ["--model", "--effort"]
+      },
+      "receipt": {
+        "format": "json",
+        "effectiveSeat": {
+          "model": {
+            "join": ["model.providerId", "model.modelId"],
+            "separator": "/"
+          }
+        },
+        "resultSelector": {
+          "type": "exec.result"
+        },
+        "successSelector": {
+          "status": "succeeded"
+        },
+        "failureSelector": {
+          "status": "failed"
+        },
+        "sessionIdPath": "sessionId",
+        "resultPath": "output"
+      }
+    }
+  },
+  "heterogeneity": {
+    "families": {
+      "hy": [
+        { "host": "codebuddy", "model": "hy4.1-flash" },
+        { "host": "codebuddy", "model": "hy4.1-flash-paid" }
+      ],
+      "minimax": [
+        { "host": "mcode", "model": "minimax/MiniMax-M3.1-Flash" }
+      ]
+    },
+    "pairs": [
+      {
+        "a": { "host": "pi", "model": "magpie/group/executor" },
+        "b": { "host": "codebuddy", "model": "hy4.1-flash" }
+      },
+      {
+        "a": { "host": "pi", "model": "magpie/group/executor" },
+        "b": { "host": "codebuddy", "model": "hy4.1-flash-paid" }
+      },
+      {
+        "a": { "host": "pi", "model": "magpie/group/executor" },
+        "b": { "host": "mcode", "model": "minimax/MiniMax-M3.1-Flash" }
+      },
+      {
+        "a": { "host": "pi", "model": "magpie/group/executor" },
+        "b": { "host": "pi", "model": "magpie/group/verifier" }
+      }
+    ]
+  },
+  "dispatch": {
+    "command": "orca orchestration worker-start --environment local",
+    "agent": "pi",
+    "promptPrefix": "Read AGENTS.override.md first.",
+    "closeCommand": "none",
+    "resumeCommand": "none"
+  }
+}

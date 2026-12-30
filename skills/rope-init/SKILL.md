@@ -111,6 +111,24 @@ Role kit templates (rendered from `.rope/config.json`):
      different routing groups on one host are a project-configured permission,
      not a verified underlying model family, and selection output labels them
      accordingly.
+   - `transports` (optional top-level) and per-seat `transport` references
+     (optional): collect only when the user chooses configured one-shot CLI
+     verifier candidates. A transport declares `kind: "one-shot-cli"`,
+     `command`, `args` templated with `{host} {model} {thinking} {spec}
+     {specFile} {worktree} {repo}` (must include `{model}`, `{thinking}`, and
+     `{spec}` or `{specFile}`), optional `timeoutMs`, a read-only `capability`
+     probe (`command`, `args`, non-empty `contains` tokens using only
+     `{host}`/`{model}`/`{thinking}`), and a structured JSON `receipt`
+     (`format`, explicit `effectiveSeat`, `resultSelector`, `successSelector`,
+     optional `failureSelector`/`seatUnavailableSelector`, optional
+     `sessionIdPath`/`resultPath`). Capability evidence must be proven by an
+     actual boundary-matched probe before launch; effective seat evidence is
+     aggregated from all structured receipt records, and `effective` contains
+     only observed verified fields. One-shot dispatch is verifier-only and
+     starts a fresh independent process and session per call; fixed roles may
+     declare a valid transport reference but dispatch blocks them as
+     `transport-unsupported-for-role`. Never bake provider, model, or local path
+     defaults into templates or examples, and preserve existing config values.
    - any manual acceptance exception, only with an explicit reason; every
      non-manual entry must name a runnable check/evidence command
    Seats, ordered verifier fallback, family membership, and explicit pairs are
@@ -137,10 +155,11 @@ Role kit templates (rendered from `.rope/config.json`):
    detection preview. Preserve an existing file and its values, including
    manual customizations; only add missing fields. Never silently choose model,
    host, effort, seat order, family membership, or pairs. When an existing
-   config lacks `agents`, `dispatch`, or optional `heterogeneity`, keep its
-   existing values untouched and add only the missing selections without
-   replacing user-chosen values; legacy configs without `heterogeneity` remain
-   valid, and adding it later is an explicit user-approved edit. An existing
+   config lacks `agents`, `dispatch`, or optional `heterogeneity`/`transports`,
+   keep its existing values untouched and add only the missing selections
+   without replacing user-chosen values; legacy configs without
+   `heterogeneity` or `transports` remain valid, and adding them later is an
+   explicit user-approved edit. An existing
    dispatch preset is not rewritten silently, so adopting a new native preset
    requires an explicit user-approved config edit. Field details and config
    example:

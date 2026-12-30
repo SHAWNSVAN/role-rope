@@ -7,9 +7,43 @@
     "executorText": { "host": "<text-host>", "model": "<provider>/<text-model>", "thinking": "medium" },
     "orchestrator": { "host": "<orchestrator-host>", "model": "<provider>/<orchestrator-model>", "thinking": "high" },
     "verifier": [
-      { "host": "<verifier-host-a>", "model": "<provider>/<verifier-model-a>", "thinking": "medium" },
-      { "host": "<verifier-host-b>", "model": "<provider>/<verifier-model-b>", "thinking": "high" }
+      {
+        "host": "<verifier-host-a>",
+        "model": "<provider>/<verifier-model-a>",
+        "thinking": "medium",
+        "transport": "<transport-name>"
+      },
+      {
+        "host": "<verifier-host-b>",
+        "model": "<provider>/<verifier-model-b>",
+        "thinking": "high"
+      }
     ]
+  },
+  "transports": {
+    "<transport-name>": {
+      "kind": "one-shot-cli",
+      "command": "<cli-command>",
+      "args": ["--model", "{model}", "--effort", "{thinking}", "--spec-file", "{specFile}"],
+      "timeoutMs": 120000,
+      "capability": {
+        "command": "<capability-command>",
+        "args": ["--help"],
+        "contains": ["--model", "--effort", "{model}", "{thinking}"]
+      },
+      "receipt": {
+        "format": "json",
+        "effectiveSeat": {
+          "model": "<dot.path.to.effective.model>"
+        },
+        "resultSelector": { "<result-key>": "<result-value>" },
+        "successSelector": { "<success-key>": "<success-value>" },
+        "failureSelector": { "<failure-key>": "<failure-value>" },
+        "seatUnavailableSelector": { "<unavailable-key>": "<unavailable-value>" },
+        "sessionIdPath": "<dot.path.to.session.id>",
+        "resultPath": "<dot.path.to.result.text>"
+      }
+    }
   },
   "heterogeneity": {
     "families": {

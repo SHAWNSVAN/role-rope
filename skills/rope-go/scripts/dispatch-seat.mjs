@@ -110,7 +110,9 @@ function formatSeat(seat) {
 }
 
 function cloneSeat(seat) {
-  return { host: seat.host, model: seat.model, thinking: seat.thinking };
+  const cloned = { host: seat.host, model: seat.model, thinking: seat.thinking };
+  if (seat.transport !== undefined) cloned.transport = seat.transport;
+  return cloned;
 }
 
 function sameIdentity(left, right) {
@@ -1411,6 +1413,737 @@ function dispatchReceiptSeatMatches(received, selected) {
   return { ok: true, received };
 }
 
+function expandTransportTemplate(template, values) {
+  return template.replace(/\{(host|model|thinking|spec|specFile|worktree|repo)\}/g, (match, key) =>
+    Object.hasOwn(values, key) ? String(values[key]) : match
+  );
+}
+
+function resolveWorktreeDir(repo, selector) {
+  if (!isNonEmptyString(selector)) {
+    return { ok: false, detail: "--worktree selector is empty" };
+  }
+  let raw;
+  if (selector === "current" || selector === "active") {
+    const probe = spawnSync("git", ["-C", repo, "rev-parse", "--show-toplevel"], {
+      encoding: "utf8",
+      env: process.env,
+    });
+    raw = probe.status === 0 && isNonEmptyString(probe.stdout) ? probe.stdout.trim() : repo;
+  } else if (selector.startsWith("path:")) {
+    raw = selector.slice("path:".length);
+    if (!isNonEmptyString(raw)) {
+      return { ok: false, detail: `cannot resolve --worktree ${selector} to a directory` };
+    }
+    raw = path.isAbsolute(raw) ? raw : path.resolve(repo, raw);
+  } else if (path.isAbsolute(selector)) {
+    raw = selector;
+  } else {
+    return {
+      ok: false,
+      detail: `unsupported --worktree selector ${selector}: use path:<dir>, an absolute directory, or current/active`,
+    };
+  }
+  const resolved = path.resolve(raw);
+  let isDir = false;
+  try {
+    isDir = fs.statSync(resolved).isDirectory();
+  } catch {
+    isDir = false;
+  }
+  if (!isDir) {
+    return { ok: false, detail: `--worktree ${selector} does not resolve to an existing directory: ${resolved}` };
+  }
+  return { ok: true, dir: resolved };
+}
+
+function escapeRegex(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function tokenPresentWithBoundary(output, token) {
+  if (!isNonEmptyString(token)) return false;
+  const pattern = new RegExp(`(?<![A-Za-z0-9_.-])${escapeRegex(token)}(?![A-Za-z0-9_.-])`);
+  return pattern.test(output);
+}
+
+function runTransportCapability({ transportName, transport, repo, templateValues, timeoutMs }) {
+  const args = transport.capability.args.map((arg) =>
+    expandTransportTemplate(arg, templateValues)
+  );
+  const contains = transport.capability.contains.map((token) =>
+    expandTransportTemplate(token, templateValues)
+  );
+  const evidenceBase = {
+    source: "transport capability probe",
+    transport: transportName,
+    command: transport.capability.command,
+    args,
+    contains,
+  };
+  if (contains.some((token) => !isNonEmptyString(token) || !token.trim())) {
+    return {
+      ok: false,
+      evidence: { ...evidenceBase, matchedTokens: [] },
+      detail: "transport capability contains tokens must expand to non-empty strings",
+    };
+  }
+  const run = spawnSync(transport.capability.command, args, {
+    cwd: repo,
+    encoding: "utf8",
+    env: process.env,
+    timeout: timeoutMs,
+    maxBuffer: 20 * 1024 * 1024,
+  });
+  const stdout = run.stdout ?? "";
+  const stderr = run.stderr ?? "";
+  const combined = `${stdout}\n${stderr}`;
+  const timedOut = run.error?.code === "ETIMEDOUT";
+  const evidence = {
+    ...evidenceBase,
+    exitStatus: Number.isInteger(run.status) ? run.status : null,
+    signal: run.signal ?? null,
+    timedOut,
+    matchedTokens: [],
+  };
+  if (run.error && !timedOut) {
+    return {
+      ok: false,
+      evidence: { ...evidence, processError: run.error.message, stderrTail: stderr.slice(-1000) },
+      detail: `transport capability command ${transport.capability.command} failed to run: ${run.error.message}`,
+    };
+  }
+  if (timedOut) {
+    return {
+      ok: false,
+      evidence: { ...evidence, stderrTail: stderr.slice(-1000) },
+      detail: `transport capability command ${transport.capability.command} timed out after ${timeoutMs}ms`,
+    };
+  }
+  if (run.signal) {
+    return {
+      ok: false,
+      evidence: { ...evidence, stderrTail: stderr.slice(-1000) },
+      detail: `transport capability command ${transport.capability.command} terminated by signal ${run.signal}`,
+    };
+  }
+  if (run.status !== 0) {
+    return {
+      ok: false,
+      evidence: { ...evidence, stderrTail: stderr.slice(-1000), stdoutTail: stdout.slice(-1000) },
+      detail: `transport capability command ${transport.capability.command} exited ${run.status}`,
+    };
+  }
+  const missing = contains.filter((token) => !tokenPresentWithBoundary(combined, token));
+  if (missing.length > 0) {
+    return {
+      ok: false,
+      evidence: {
+        ...evidence,
+        missingTokens: missing,
+        stderrTail: stderr.slice(-1000),
+        stdoutTail: stdout.slice(-1000),
+      },
+      detail: `transport capability output lacks boundary-matched tokens: ${missing.join(", ")}`,
+    };
+  }
+  return {
+    ok: true,
+    evidence: { ...evidence, matchedTokens: contains },
+  };
+}
+
+function resolveDotPath(record, dotPath) {
+  if (!isObject(record) || !isNonEmptyString(dotPath)) return { found: false };
+  let current = record;
+  for (const segment of dotPath.split(".")) {
+    if (
+      current === null ||
+      typeof current !== "object" ||
+      Array.isArray(current) ||
+      !Object.hasOwn(current, segment)
+    ) {
+      return { found: false };
+    }
+    current = current[segment];
+  }
+  return { found: true, value: current };
+}
+
+function recordMatchesSelector(record, selector) {
+  if (!isObject(record) || !isObject(selector)) return false;
+  for (const [dotPath, expected] of Object.entries(selector)) {
+    const resolved = resolveDotPath(record, dotPath);
+    if (!resolved.found || !Object.is(resolved.value, expected)) return false;
+  }
+  return true;
+}
+
+function normalizeObservedEvidenceValue(value) {
+  if (typeof value === "string") return value.trim();
+  if (typeof value === "number" || typeof value === "boolean") return String(value);
+  return null;
+}
+
+function resolveEffectiveSeatField(record, fieldSpec) {
+  if (!isObject(record)) return { present: false };
+  if (typeof fieldSpec === "string") {
+    const resolved = resolveDotPath(record, fieldSpec);
+    if (!resolved.found) return { present: false };
+    const normalized = normalizeObservedEvidenceValue(resolved.value);
+    if (normalized === null) return { present: false };
+    return { present: true, value: normalized };
+  }
+  const parts = [];
+  for (const dotPath of fieldSpec.join) {
+    const resolved = resolveDotPath(record, dotPath);
+    if (!resolved.found) return { present: false };
+    const normalized = normalizeObservedEvidenceValue(resolved.value);
+    if (normalized === null) return { present: false };
+    parts.push(normalized);
+  }
+  return { present: true, value: parts.join(fieldSpec.separator).trim() };
+}
+
+function evaluateEffectiveSeatEvidence(effectiveSeatSpec, records, selected) {
+  const fields = ["model", "host", "thinking"];
+  const evidence = {};
+  const observed = {};
+  const missing = [];
+  const contradictory = [];
+  for (const field of fields) {
+    const fieldSpec = effectiveSeatSpec[field];
+    if (fieldSpec === undefined) continue;
+    const values = [];
+    const distinct = new Set();
+    for (const record of records) {
+      const resolved = resolveEffectiveSeatField(record, fieldSpec);
+      if (!resolved.present) continue;
+      values.push(resolved.value);
+      distinct.add(resolved.value);
+    }
+    if (values.length === 0) {
+      missing.push(field);
+      evidence[field] = { path: fieldSpec, observed: null };
+      continue;
+    }
+    if (distinct.size > 1) {
+      contradictory.push(field);
+      evidence[field] = { path: fieldSpec, observed: [...distinct] };
+      continue;
+    }
+    const value = values[0];
+    evidence[field] = { path: fieldSpec, observed: value };
+    observed[field] = value;
+  }
+  if (missing.length > 0 || contradictory.length > 0) {
+    return {
+      ok: false,
+      reason: "seat-unverified",
+      detail: `effectiveSeat evidence is ${missing.length ? `missing for ${missing.join(", ")}` : ""}${missing.length && contradictory.length ? " and " : ""}${contradictory.length ? `contradictory for ${contradictory.join(", ")}` : ""}`,
+      evidence,
+    };
+  }
+  const mismatches = [];
+  for (const field of fields) {
+    if (effectiveSeatSpec[field] === undefined) continue;
+    const expected = selected[field];
+    if (observed[field] !== String(expected)) {
+      mismatches.push(`${field}: observed ${JSON.stringify(observed[field])} != selected ${JSON.stringify(expected)}`);
+    }
+  }
+  if (mismatches.length > 0) {
+    return {
+      ok: false,
+      reason: "seat-mismatch",
+      detail: `effectiveSeat evidence differs from selected seat (${mismatches.join("; ")})`,
+      evidence,
+    };
+  }
+  const effective = {};
+  for (const field of fields) {
+    if (effectiveSeatSpec[field] !== undefined) effective[field] = observed[field];
+  }
+  return { ok: true, effective, evidence };
+}
+
+function bestEffortSessionId(transport, records, resultRecord, stdout, stderr) {
+  if (isObject(resultRecord) && transport.receipt.sessionIdPath !== undefined) {
+    const resolved = resolveDotPath(resultRecord, transport.receipt.sessionIdPath);
+    if (resolved.found && isNonEmptyString(resolved.value)) return resolved.value;
+  }
+  if (Array.isArray(records)) {
+    for (const record of records) {
+      if (!isObject(record)) continue;
+      for (const key of ["sessionId", "session_id", "sessionID"]) {
+        if (isNonEmptyString(record[key])) return record[key];
+      }
+    }
+  }
+  for (const text of [stdout ?? "", stderr ?? ""]) {
+    const match = /"(?:sessionId|session_id)"\s*:\s*"([^"]+)"/.exec(text);
+    if (match) return match[1];
+  }
+  return undefined;
+}
+
+function oneShotRecovery({
+  transportName,
+  transport,
+  args,
+  run,
+  stdout,
+  stderr,
+  sessionId,
+  timedOut,
+  exitStatus,
+  pid,
+  processError,
+}) {
+  const recovery = {
+    transport: transportName,
+    command: transport.command,
+    args,
+    stderrTail: (stderr ?? "").slice(-1000),
+  };
+  if (pid !== undefined) recovery.pid = pid;
+  if (run?.signal) recovery.signal = run.signal;
+  if (exitStatus !== null && exitStatus !== undefined) recovery.exitStatus = exitStatus;
+  if (timedOut) recovery.timedOut = true;
+  if (processError) recovery.processError = processError;
+  if (isNonEmptyString(sessionId)) recovery.sessionId = sessionId;
+  return recovery;
+}
+
+function launchOneShotSeat({
+  repo,
+  transportName,
+  transport,
+  selected,
+  worktree,
+  specFile,
+  title,
+}) {
+  const worktreeResolution = resolveWorktreeDir(repo, worktree);
+  if (!worktreeResolution.ok) {
+    return {
+      ok: false,
+      stage: "validation",
+      status: "blocked",
+      reason: "invalid-worktree",
+      detail: worktreeResolution.detail,
+      transport: transportName,
+      oneShot: true,
+    };
+  }
+  const worktreeDir = worktreeResolution.dir;
+  const repoRoot = path.resolve(repo);
+  let specContent;
+  try {
+    specContent = fs.readFileSync(specFile, "utf8");
+  } catch (error) {
+    return {
+      ok: false,
+      stage: "validation",
+      status: "blocked",
+      reason: "missing-spec-file",
+      detail: `cannot read spec file ${specFile}: ${error.message}`,
+      transport: transportName,
+      oneShot: true,
+    };
+  }
+  const templateValues = {
+    host: selected.host,
+    model: selected.model,
+    thinking: selected.thinking,
+    spec: specContent,
+    specFile,
+    worktree: worktreeDir,
+    repo: repoRoot,
+  };
+  const timeoutMs = transport.timeoutMs ?? 120000;
+  const capability = runTransportCapability({
+    transportName,
+    transport,
+    repo: repoRoot,
+    templateValues,
+    timeoutMs,
+  });
+  if (!capability.ok) {
+    return {
+      ok: false,
+      stage: "capability",
+      status: "blocked",
+      reason: "capability-evidence-missing",
+      detail: capability.detail,
+      transport: transportName,
+      oneShot: true,
+      cwd: worktreeDir,
+      capability: capability.evidence,
+    };
+  }
+  const args = transport.args.map((arg) => expandTransportTemplate(arg, templateValues));
+  const run = spawnSync(transport.command, args, {
+    cwd: worktreeDir,
+    encoding: "utf8",
+    env: process.env,
+    timeout: timeoutMs,
+    maxBuffer: 20 * 1024 * 1024,
+  });
+  const stdout = run.stdout ?? "";
+  const stderr = run.stderr ?? "";
+  const timedOut = run.error?.code === "ETIMEDOUT";
+  const processError = run.error && !timedOut ? run.error.message : null;
+  const signal = run.signal ?? null;
+  const exitStatus = Number.isInteger(run.status) ? run.status : null;
+  const pid = Number.isInteger(run.pid) ? run.pid : undefined;
+  const normalExit = !run.error && !timedOut && !signal && Number.isInteger(run.status);
+
+  let json = null;
+  let records = null;
+  let parseDetail = null;
+  if (!stdout.trim()) {
+    parseDetail = "transport produced empty stdout (no structured JSON receipt)";
+  } else {
+    try {
+      json = JSON.parse(stdout.trim());
+    } catch (error) {
+      parseDetail = `transport stdout is not valid JSON: ${error.message}`;
+    }
+    if (json !== null) {
+      if (Array.isArray(json)) records = json;
+      else if (isObject(json)) records = [json];
+      else parseDetail = "transport JSON top level must be an array or an object";
+    }
+  }
+
+  const makeStopped = (reason, detail, extra = {}) => {
+    const sessionId = extra.sessionId ?? bestEffortSessionId(transport, records, extra.resultRecord, stdout, stderr);
+    const recovery = oneShotRecovery({
+      transportName,
+      transport,
+      args,
+      run,
+      stdout,
+      stderr,
+      sessionId,
+      timedOut,
+      exitStatus,
+      pid,
+      processError,
+    });
+    const { resultRecord, ...rest } = extra;
+    return {
+      ok: false,
+      stage: rest.stage ?? "launch",
+      status: "stopped",
+      reason,
+      detail,
+      oneShot: true,
+      transport: transportName,
+      seat: cloneSeat(selected),
+      args,
+      cwd: worktreeDir,
+      capability: capability.evidence,
+      exitStatus,
+      ...(pid !== undefined ? { pid } : {}),
+      ...(signal ? { signal } : {}),
+      ...(timedOut ? { timedOut: true } : {}),
+      ...(processError ? { processError } : {}),
+      stderrTail: stderr.slice(-1000),
+      ...(sessionId !== undefined ? { sessionId } : {}),
+      ...(rest.evidence !== undefined ? { evidence: rest.evidence } : {}),
+      ...(rest.receipt !== undefined ? { receipt: rest.receipt } : {}),
+      recovery,
+    };
+  };
+
+  if (parseDetail || records === null) {
+    return makeStopped("outcome-unknown", parseDetail ?? "transport produced no structured JSON receipt");
+  }
+  const resultMatches = records.filter((record) =>
+    recordMatchesSelector(record, transport.receipt.resultSelector)
+  );
+  if (resultMatches.length !== 1) {
+    return makeStopped(
+      "outcome-unknown",
+      `resultSelector matched ${resultMatches.length} records (expected exactly 1)`
+    );
+  }
+  const resultRecord = resultMatches[0];
+  const successMatch = recordMatchesSelector(resultRecord, transport.receipt.successSelector);
+  const failureMatch =
+    transport.receipt.failureSelector !== undefined
+      ? recordMatchesSelector(resultRecord, transport.receipt.failureSelector)
+      : false;
+  const unavailableMatch =
+    transport.receipt.seatUnavailableSelector !== undefined
+      ? recordMatchesSelector(resultRecord, transport.receipt.seatUnavailableSelector)
+      : false;
+
+  if (successMatch && failureMatch) {
+    return makeStopped(
+      "outcome-unknown",
+      "result record matches both successSelector and failureSelector",
+      { status: undefined, resultRecord }
+    );
+  }
+  if (successMatch) {
+    if (!normalExit || run.status !== 0) {
+      return makeStopped(
+        "outcome-unknown",
+        `successSelector matched but process did not exit normally with status 0 (status=${exitStatus}, signal=${signal}, timedOut=${timedOut})`,
+        { resultRecord }
+      );
+    }
+    const seatEvidence = evaluateEffectiveSeatEvidence(
+      transport.receipt.effectiveSeat,
+      records,
+      selected
+    );
+    if (!seatEvidence.ok) {
+      return makeStopped(seatEvidence.reason, seatEvidence.detail, {
+        stage: "receipt",
+        resultRecord,
+        evidence: seatEvidence.evidence,
+      });
+    }
+    let sessionId;
+    if (transport.receipt.sessionIdPath !== undefined) {
+      const resolved = resolveDotPath(resultRecord, transport.receipt.sessionIdPath);
+      if (!resolved.found || !isNonEmptyString(resolved.value)) {
+        return makeStopped(
+          "outcome-unknown",
+          `sessionIdPath ${transport.receipt.sessionIdPath} did not resolve to a non-empty string`,
+          { stage: "receipt", resultRecord, evidence: seatEvidence.evidence }
+        );
+      }
+      sessionId = resolved.value;
+    } else {
+      sessionId = bestEffortSessionId(transport, records, resultRecord, stdout, stderr);
+    }
+    let resultText;
+    if (transport.receipt.resultPath !== undefined) {
+      const resolved = resolveDotPath(resultRecord, transport.receipt.resultPath);
+      if (!resolved.found || typeof resolved.value !== "string") {
+        return makeStopped(
+          "outcome-unknown",
+          `resultPath ${transport.receipt.resultPath} did not resolve to a result string`,
+          { stage: "receipt", resultRecord, evidence: seatEvidence.evidence, sessionId }
+        );
+      }
+      resultText = resolved.value;
+    }
+    const receipt = {
+      kind: "one-shot-cli",
+      transport: transportName,
+      requested: cloneSeat(selected),
+      effective: seatEvidence.effective,
+      evidence: seatEvidence.evidence,
+      ...(isNonEmptyString(sessionId) ? { sessionId } : {}),
+      ...(resultText !== undefined ? { result: resultText } : {}),
+      capability: capability.evidence,
+      process: {
+        command: transport.command,
+        args,
+        cwd: worktreeDir,
+        pid: pid ?? null,
+        exitStatus,
+        signal,
+        timedOut,
+      },
+    };
+    return {
+      ok: true,
+      stage: "launch",
+      status: "completed",
+      reason: "completed",
+      oneShot: true,
+      transport: transportName,
+      seat: cloneSeat(selected),
+      args,
+      cwd: worktreeDir,
+      capability: capability.evidence,
+      effective: seatEvidence.effective,
+      evidence: seatEvidence.evidence,
+      ...(isNonEmptyString(sessionId) ? { sessionId } : {}),
+      ...(resultText !== undefined ? { result: resultText } : {}),
+      receipt,
+      exitStatus,
+      ...(pid !== undefined ? { pid } : {}),
+    };
+  }
+  if (failureMatch) {
+    const liveResource =
+      records.some((record) => hasLiveResource(record)) || hasLiveResource(json);
+    const fallbackEligible =
+      transport.receipt.seatUnavailableSelector !== undefined &&
+      unavailableMatch &&
+      normalExit &&
+      !liveResource;
+    const failureSessionId = bestEffortSessionId(
+      transport,
+      records,
+      resultRecord,
+      stdout,
+      stderr
+    );
+    if (fallbackEligible) {
+      const recovery = oneShotRecovery({
+        transportName,
+        transport,
+        args,
+        run,
+        stdout,
+        stderr,
+        sessionId: failureSessionId,
+        timedOut,
+        exitStatus,
+        pid,
+        processError,
+      });
+      return {
+        ok: false,
+        stage: "launch",
+        status: "failed-seat-unavailable",
+        reason: "seat-unavailable",
+        oneShot: true,
+        transport: transportName,
+        seat: cloneSeat(selected),
+        seatUnavailable: true,
+        liveResource: false,
+        detail: `structured failure matched failureSelector and seatUnavailableSelector with normal process exit (status=${exitStatus})`,
+        args,
+        cwd: worktreeDir,
+        capability: capability.evidence,
+        exitStatus,
+        ...(pid !== undefined ? { pid } : {}),
+        ...(isNonEmptyString(failureSessionId) ? { sessionId: failureSessionId } : {}),
+        receipt: {
+          kind: "one-shot-cli",
+          transport: transportName,
+          requested: cloneSeat(selected),
+          ...(isNonEmptyString(failureSessionId) ? { sessionId: failureSessionId } : {}),
+          failureRecord: resultRecord,
+        },
+        recovery,
+      };
+    }
+    const because =
+      transport.receipt.seatUnavailableSelector === undefined
+        ? "seatUnavailableSelector is not configured"
+        : !unavailableMatch
+          ? "result record does not match seatUnavailableSelector"
+          : !normalExit
+            ? "process did not exit normally without timeout, signal, or spawn error"
+            : liveResource
+              ? "receipt indicates a live or residual resource"
+              : "unknown reason";
+    return makeStopped(
+      "dispatch-failed",
+      `result record matched failureSelector but is not an eligible seat-unavailable failure (${because})`,
+      { resultRecord, sessionId: failureSessionId }
+    );
+  }
+  return makeStopped(
+    "outcome-unknown",
+    `unique result record matched neither successSelector nor failureSelector (status=${exitStatus}, signal=${signal}, timedOut=${timedOut})`,
+    { stage: "receipt", resultRecord }
+  );
+}
+
+function launchSelectedSeat({ repo, config, role, selected, worktree, specFile, title }) {
+  const transportName = selected.transport;
+  if (typeof transportName === "string") {
+    const transport = isObject(config.transports) ? config.transports[transportName] : undefined;
+    if (!isObject(transport)) {
+      return {
+        ok: false,
+        stage: "selection",
+        status: "blocked",
+        reason: "invalid-config",
+        detail: `seat transport ${transportName} is not defined in config.transports`,
+        transport: transportName,
+        oneShot: true,
+      };
+    }
+    if (transport.kind === "one-shot-cli") {
+      if (role !== "verifier") {
+        return {
+          ok: false,
+          stage: "selection",
+          status: "blocked",
+          reason: "transport-unsupported-for-role",
+          detail: `role ${role} seat ${formatSeat(selected)} uses one-shot-cli transport ${transportName}; only role verifier may use one-shot-cli transports`,
+          transport: transportName,
+          oneShot: true,
+        };
+      }
+      return launchOneShotSeat({
+        repo,
+        transportName,
+        transport,
+        selected,
+        worktree,
+        specFile,
+        title,
+      });
+    }
+    return {
+      ok: false,
+      stage: "selection",
+      status: "blocked",
+      reason: "unsupported-transport",
+      detail: `transport ${transportName} has unsupported kind ${transport.kind}`,
+      transport: transportName,
+      oneShot: true,
+    };
+  }
+  return launchSeat({ repo, config, selected, worktree, specFile, title });
+}
+
+function attemptFromLaunch(seat, launch) {
+  return {
+    seat,
+    status: launch.status,
+    reason: launch.reason,
+    detail: launch.detail,
+    args: launch.args,
+    capability: launch.capability,
+    receipt: launch.receipt,
+    recovery: launch.recovery,
+    ...(launch.transport !== undefined ? { transport: launch.transport } : {}),
+    ...(launch.cwd !== undefined ? { cwd: launch.cwd } : {}),
+    ...(launch.exitStatus !== undefined ? { exitStatus: launch.exitStatus } : {}),
+    ...(launch.sessionId !== undefined ? { sessionId: launch.sessionId } : {}),
+    ...(launch.evidence !== undefined ? { evidence: launch.evidence } : {}),
+    ...(launch.effective !== undefined ? { effective: launch.effective } : {}),
+    ...(launch.result !== undefined ? { result: launch.result } : {}),
+    ...(launch.pid !== undefined ? { pid: launch.pid } : {}),
+    ...(launch.signal ? { signal: launch.signal } : {}),
+    ...(launch.stderrTail !== undefined ? { stderrTail: launch.stderrTail } : {}),
+  };
+}
+
+function oneShotResultFields(launch) {
+  if (!launch.oneShot) return {};
+  return {
+    transport: launch.transport,
+    ...(launch.cwd !== undefined ? { cwd: launch.cwd } : {}),
+    ...(launch.args !== undefined ? { args: launch.args } : {}),
+    ...(launch.capability !== undefined ? { capability: launch.capability } : {}),
+    ...(launch.evidence !== undefined ? { evidence: launch.evidence } : {}),
+    ...(launch.effective !== undefined ? { effective: launch.effective } : {}),
+    ...(launch.sessionId !== undefined ? { sessionId: launch.sessionId } : {}),
+    ...(launch.result !== undefined ? { result: launch.result } : {}),
+    ...(launch.receipt !== undefined ? { receipt: launch.receipt } : {}),
+    ...(launch.exitStatus !== undefined ? { exitStatus: launch.exitStatus } : {}),
+    ...(launch.pid !== undefined ? { pid: launch.pid } : {}),
+    ...(launch.signal ? { signal: launch.signal } : {}),
+    ...(launch.stderrTail !== undefined ? { stderrTail: launch.stderrTail } : {}),
+  };
+}
+
 function launchSeat({ repo, config, selected, worktree, specFile, title }) {
   const capability = checkCapabilityEvidence(selected, repo);
   if (!capability.ok) {
@@ -1652,6 +2385,37 @@ function runDispatch(opts) {
     return { ok: false, status: "blocked", reason: "missing-spec-file", error: `spec file is not a file: ${opts.specFile}` };
   }
   const specFile = path.resolve(opts.specFile);
+  if (opts.role !== "verifier") {
+    const fixedSeat = cloneSeat(config.agents[opts.role]);
+    const transportName = fixedSeat.transport;
+    if (typeof transportName === "string") {
+      const transport = isObject(config.transports) ? config.transports[transportName] : undefined;
+      if (isObject(transport) && transport.kind === "one-shot-cli") {
+        const base = dispatchResultBase({ repo: opts.repo, role: opts.role, now, config });
+        return {
+          ...base,
+          ok: false,
+          status: "blocked",
+          reason: "transport-unsupported-for-role",
+          detail: `role ${opts.role} seat ${formatSeat(fixedSeat)} uses one-shot-cli transport ${transportName}; only role verifier may use one-shot-cli transports`,
+          transport: transportName,
+          selected: null,
+          seat: fixedSeat,
+          candidates: [
+            {
+              index: 0,
+              seat: fixedSeat,
+              decision: "blocked",
+              reason: "transport-unsupported-for-role",
+              details: { transport: transportName, kind: "one-shot-cli" },
+            },
+          ],
+          attempts: [],
+          stopDispatch: true,
+        };
+      }
+    }
+  }
   const stateLoaded = readStateForReadOnly(opts.repo);
   if (!stateLoaded.ok) {
     return { ok: false, status: "blocked", reason: "corrupt-state", error: stateLoaded.error };
@@ -1673,9 +2437,10 @@ function runDispatch(opts) {
         stopDispatch: true,
       };
     }
-    const launch = launchSeat({
+    const launch = launchSelectedSeat({
       repo: opts.repo,
       config,
+      role: opts.role,
       selected: selection.selected,
       worktree: opts.worktree,
       specFile,
@@ -1684,24 +2449,14 @@ function runDispatch(opts) {
     return {
       ...base,
       ok: launch.ok,
-      status: launch.ok ? "started" : launch.status,
+      status: launch.status,
       reason: launch.reason,
       detail: launch.detail,
       selected: selection.selected,
       seat: selection.selected,
       candidates: selection.candidates,
-      attempts: [
-        {
-          seat: selection.selected,
-          status: launch.ok ? "started" : launch.status,
-          reason: launch.reason,
-          detail: launch.detail,
-          args: launch.args,
-          capability: launch.capability,
-          receipt: launch.receipt,
-          recovery: launch.recovery,
-        },
-      ],
+      attempts: [attemptFromLaunch(selection.selected, launch)],
+      ...oneShotResultFields(launch),
       recovery: launch.recovery ?? {},
       stopDispatch: !launch.ok,
     };
@@ -1779,31 +2534,23 @@ function runDispatch(opts) {
       };
     }
     const selected = selection.selected;
-    const launch = launchSeat({
+    const launch = launchSelectedSeat({
       repo: opts.repo,
       config,
+      role: opts.role,
       selected,
       worktree: opts.worktree,
       specFile,
       title: opts.title,
     });
-    const attempt = {
-      seat: selected,
-      status: launch.ok ? "started" : launch.status,
-      reason: launch.reason,
-      detail: launch.detail,
-      args: launch.args,
-      capability: launch.capability,
-      receipt: launch.receipt,
-      recovery: launch.recovery,
-    };
+    const attempt = attemptFromLaunch(selected, launch);
     attempts.push(attempt);
     if (launch.ok) {
       return {
         ...base,
         ok: true,
-        status: "started",
-        reason: "started",
+        status: launch.status,
+        reason: launch.reason,
         selected,
         seat: selected,
         executor: {
@@ -1813,6 +2560,7 @@ function runDispatch(opts) {
         },
         candidates: allCandidates,
         attempts,
+        ...oneShotResultFields(launch),
         recovery: launch.recovery ?? {},
       };
     }
@@ -1839,6 +2587,7 @@ function runDispatch(opts) {
       },
       candidates: allCandidates,
       attempts,
+      ...oneShotResultFields(launch),
       recovery: launch.recovery ?? {},
       stopDispatch: true,
     };

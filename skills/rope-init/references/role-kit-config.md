@@ -16,6 +16,13 @@ defines how to start, contact, and release workers.
   rendering preserves order as the verifier seat fallback sequence. Selection
   evaluates candidates in order, skipping unavailable and same-family seats
   until the first heterogeneous seat allowed by configured `families`/`pairs`.
+- seat `transport` (optional non-empty string on `agents.executor`,
+  `agents.executorText`, `agents.orchestrator`, and each `agents.verifier[i]`):
+  references a transport name defined in top-level optional `transports`.
+  Seats without `transport` keep the configured host-native dispatch path.
+  Legacy configs without `transports`/`transport` remain valid. Preview output
+  preserves the configured `transport` name on seats; thinking and transport
+  never change `{host, model}` identity or family matching.
 - `heterogeneity` (optional top-level object): a seat identity is
   `{ host, model }`; `thinking` never participates in identity or family
   matching, only in capability and launch verification. `families` maps
@@ -88,6 +95,92 @@ defines how to start, contact, and release workers.
 The worktree override filename is fixed to `AGENTS.override.md` at the worktree
 root, not a config field. Legacy extra `dispatch.overrideFile` is accepted and
 ignored.
+
+## One-Shot CLI Verification Transports
+
+Top-level optional `transports` maps non-empty transport names to transport
+definitions; the only supported `kind` is `"one-shot-cli"`. A seat `transport`
+reference must resolve to a defined transport. Both `roleKitOnly` validation
+(installer and tool config load) and full gate validation enforce this
+contract with named `config.transports.<name>...` and
+`config.agents.<role>.transport` errors; full validation preserves the
+`transports` block in its returned config, and invalid config writes nothing
+or launches nothing.
+
+Each `one-shot-cli` transport requires:
+
+- `command`: non-empty executable name or absolute path.
+- `args`: non-empty string array (empty string elements are allowed). Args
+  support `{host}`, `{model}`, `{thinking}`, `{spec}` (UTF-8 `--spec-file`
+  content), `{specFile}` (absolute spec path), `{worktree}` (resolved worktree
+  directory), and `{repo}` (repo root); any other `{...}` token is rejected by
+  name. Args must include `{model}`, `{thinking}`, and at least one of `{spec}`
+  or `{specFile}` so the selected seat and spec actually reach the CLI.
+- `timeoutMs`: optional integer from `1000` to `1800000` (default `120000`).
+- `capability`: required `{ command, args, contains }`. `command` is a
+  non-empty string, `args` is a string array (may be empty), and `contains` is
+  a non-empty array of non-empty tokens expanded with only `{host}`, `{model}`,
+  `{thinking}`; other placeholders are rejected. Before any launch the probe
+  command is actually executed read-only. It must exit `0` and its combined
+  stdout+stderr must contain every expanded token at a separator boundary
+  where the adjacent characters are not `[A-Za-z0-9_.-]`, so a token such as
+  `a` never matches inside `a-b`. Missing command, non-zero exit, timeout, or a
+  missing token blocks as capability evidence missing and must not launch or
+  try the next candidate. Capability probes prove command/token availability,
+  not model availability or a model catalog.
+- `receipt`: required `{ format, effectiveSeat, resultSelector,
+  successSelector, failureSelector?, seatUnavailableSelector?,
+  sessionIdPath?, resultPath? }`. `format` must be `"json"`. `effectiveSeat`
+  must explicitly declare `model` and may declare `host` and/or `thinking`;
+  each field is a dot-path string or `{ join: [paths], separator }` object.
+  Selectors are non-empty maps of dot paths to scalar values and match records
+  by exact structured equality only (no text/regex/keyword inference).
+
+Result records are the elements of a top-level JSON array, or the top-level
+object itself. `resultSelector` must match exactly one record in the whole
+record set (zero or multiple matches stop as outcome unknown); success,
+failure, and seat-unavailable selectors apply only to that unique result
+record. A record matching both success and failure selectors is outcome
+unknown. Effective seat evidence independently scans every structured record:
+for each configured field, all records providing that field must agree after
+normalization, and at least one record must provide it. Missing or
+contradictory field evidence stops as `seat-unverified`; consistent evidence
+whose value differs from the selected seat stops as `seat-mismatch`. Receipt
+`effective` includes only configured fields actually observed and verified
+(`model` always on success; optional `host`/`thinking` only when configured
+and observed), while the complete requested seat stays in `seat` and
+`receipt.requested`; `receipt.evidence` records field-to-path and observed
+value proof.
+
+Each one-shot dispatch starts a fresh independent subprocess without a shell,
+uses the resolved `--worktree` directory as cwd (`path:<dir>`, an absolute
+directory, or `current`/`active`; unresolved directories block), and never
+accepts or forwards continuation, existing-window, reply, or replay arguments.
+The new-dispatch rejection list runs before config load, capability probes, or
+any transport call. One-shot transports are allowed only for `role=verifier`;
+fixed roles (`executor`, `executorText`, `orchestrator`) may declare a valid
+transport reference but dispatch blocks at the dispatch layer with
+`transport-unsupported-for-role` instead of falling back to the native path or
+launching.
+
+One-shot outcomes stop or fall back only on structured evidence: empty stdout,
+invalid JSON, non-zero exit without a structured outcome, timeout, signal,
+process error, multiple result records, indeterminate state, or a success
+selector with non-zero exit stop as `outcome-unknown` without trying another
+candidate and without writing seat state. A structured failure may fall back
+only when a matching `failureSelector` is configured, the same result record
+also matches the configured `seatUnavailableSelector`, the synchronous process
+exited normally without timeout or signal, and no live/residual resource is
+indicated; then status is `failed-seat-unavailable` with reason
+`seat-unavailable` and ordered verifier fallback continues after a fresh
+capability probe. An unstructured 429 or other stderr text is never inferred as
+seat unavailability or usage freeze. Other structured failures stop as
+`dispatch-failed` without fallback. Successful one-shot receipts carry
+`kind: "one-shot-cli"`, transport name, requested seat, verified effective
+fields/evidence, session id, result text when configured, capability evidence,
+and process exit facts; they do not fabricate native dispatch/task/handle
+identifiers and do not replace native host acceptance receipts. Preview remains
+read-only and invokes no transport.
 
 ## Init Detection Preview
 
@@ -843,7 +936,9 @@ not start or install a host-bundled orchestration skill to replace these roles.
 upgrade hint when missing; `dispatch.resumeCommand: "none"` is valid.
 `delivery-gate.mjs` keeps legacy configs without `agents`/`dispatch`/`delivery`
 valid and validates each block only when present, including optional
-`heterogeneity`; malformed present fields fail with a named reason. Missing/invalid agent/dispatch/delivery/heterogeneity config writes
+`heterogeneity` and optional `transports`/seat `transport` references;
+malformed present fields fail with a named reason. Missing/invalid
+agent/dispatch/delivery/heterogeneity/transports config writes
 nothing; post-write dry-run failures leave already-written files in place; the
 installer never executes the configured project check during init and reports it
 as not executed. Existing `.rope/roles/*.md` files and custom content are
