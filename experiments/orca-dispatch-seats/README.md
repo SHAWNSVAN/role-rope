@@ -1,7 +1,7 @@
 # Orca Dispatch Seats — Slice 1 Experiment Record
 
 - Baseline SHA: `af3ebd751b7921d62332523b02708eff19727b29`
-- 实现候选提交：`984c431086ac79b6a51cf93f16d3463c99506d2a`（实现、测试、配置/安装/文档）。后续仅记录本实验证据的提交不修改运行时脚本、测试或配置；被测文件 SHA-256：`skills/rope-go/scripts/dispatch-seat.mjs` = `670f7b06b86d2b34220d3f35d8a4074210e0247c22902c54946db20f5ae57bc2`，`skills/rope-init/scripts/install-roles.mjs` = `1c836051d9ee3f772f5ea981b09c2b064bce80e051bfc7012b50f68ab07befb9`，`skills/rope-go/scripts/delivery-gate.mjs` = `be88729997610d80b8f40934e333c9c183fdd96a8823e563d7f3cf15fc8b35f`，`tests/dispatch-seat.test.mjs` = `f797fc404372a0fce332d90d6032fece833247e26da1bc56bafcb5883dc190d4`。
+- 实现候选提交：`984c431086ac79b6a51cf93f16d3463c99506d2a`（实现、测试、配置/安装/文档）。后续仅记录本实验证据的提交不修改运行时脚本、测试或配置；被测文件 SHA-256：`skills/rope-go/scripts/dispatch-seat.mjs` = `670f7b06b86d2b34220d3f35d8a4074210e0247c22902c54946db20f5ae57bc2`，`skills/rope-init/scripts/install-roles.mjs` = `1c836051d9ee3f772f5ea981b09c2b064bce80e051bfc7012b50f68ab07befb9`，`skills/rope-go/scripts/delivery-gate.mjs` = `be88729997610d80b8f40934e333c9c183fdd956a8823e563d7f3cf15fc8b35f`，`tests/dispatch-seat.test.mjs` = `f797fc404372a0fce332d90d6032fece833247e26da1bc56bafcb5883dc190d4`。
 - Environment: local Node `v26.15.1`, macOS, zero package dependencies. 模拟宿主传输用临时 `PATH` 中的 fake `orca`（记录参数并输出结构化回执）；另有下方隔离真机回执，来自真实本机 Orca 的原生任务。
 - 既有 `experiments/e234-parallel-speedup/results/baseline.json` 仅刷新了 `delivery-gate.mjs` 的摘要行以匹配本切片对共享校验函数的修改，未改其他基线内容。
 
