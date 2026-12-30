@@ -53,9 +53,14 @@ Default handoff: same-session `rope-go`.
    every source status, disposition, invariant, forbidden shortcut, evidence,
    scope, and conflict; no source found ⇒ risk-reviewed New decision candidate.
    Confirm high-risk candidates, supersedes, exceptions, and conflicts with user.
-6. **Slice outline quiz:** title, user-visible delivery, `Blocked by`,
+6. **Slice outline quiz:** for a grill handoff, reuse grill's `<slug>` and use
+   `<issue>/mechanism-audit.md` to plan slices. If a slice adds an item or
+   changes a decision, return to
+   grill for those items. Quiz title, user-visible delivery, `Blocked by`,
    matrix rows, constraint IDs, evidence → iterate until approved → then
-   write full files.
+   write full files. Under `Solution` in `prd.md`, copy the table and decisions
+   (or the skip line and reason). Keep the **Approved inference** label when
+   restating any such item.
 7. **Research record gate:** PRD cites `.rope/research/` findings or records
    `research: not-needed` + reason — neither present ⇒ return to grill.
    Write `prd.md`, `tasks.md`, `e2e.md`, and `manifest.json` per templates.

@@ -80,7 +80,10 @@ When present: `.rope/GLOSSARY.md`, `routes.md`, relevant `adr/`, `research/`,
     same round** (glossary / ADR / research / specs; chat dies on compact) —
     a confirmed decision still living only in chat when its round ends is a
     violation, never a batch for after the interview.
-11. **Shared-understanding gate:** recap 3–6 bullets; the user confirms before
+11. **Review the plan item by item:** once the plan takes shape, use the
+    [plan review](references/grilling.md#item-by-item-plan-review) to record
+    the user's keep, cut, or simplify decisions before the recap and shape handoff.
+12. **Shared-understanding gate:** recap 3–6 bullets; the user confirms before
     shape. Do not write the issue package until confirm (unless they said
     "直接 shape"). Shape later projects this recap into the PRD's Contract
     Note. Shape generates the issue-level `.rope/issues/<slug>/manifest.json`
@@ -89,14 +92,14 @@ When present: `.rope/GLOSSARY.md`, `routes.md`, relevant `adr/`, `research/`,
     `.rope/config.json` is a separate file. Changing the manifest or any
     criteria blob requires re-running shape (new manifest hash): old verdicts
     become invalid and a new dispatch record is required.
-12. **Done when** grilling.md's Ready checklist holds + user confirm. Else
+13. **Done when** grilling.md's Ready checklist holds + user confirm. Else
     list blockers.
-13. Handoff shape in-session by default; cross-window paste only if the user
+14. Handoff shape in-session by default; cross-window paste only if the user
     switches sessions. Inline shape: summary then nod before commit.
 
 ## Guardrails
 
-- No feature implementation code; no issue package before step 11 confirm.
+- No feature implementation code. The issue package waits for the shared-understanding gate.
 - No answerable uncertainty as an "implementation branch".
 - No product decisions only in chat — write `.rope/`.
 - Schema, dependency, auth, deploy, destructive FS/git, prod/shared → human gate.

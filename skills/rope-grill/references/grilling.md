@@ -106,6 +106,32 @@ there is no fixed fan-out quota.
 ADR only when hard to reverse **and** surprising **and** real tradeoff — see
 [doc-formats.md](doc-formats.md).
 
+## Item-by-item plan review
+
+Grill chooses `<slug>`; shape reuses it. Before shared understanding is
+confirmed, `.rope/issues/<slug>/mechanism-audit.md` is the only file allowed
+in that issue directory; the issue package waits for confirmation. Save the
+table there before asking for item decisions. Update it as each decision is
+made and pass its path to shape. For a purely internal small change, write
+`mechanism-audit: not-needed` and a one-line reason in the same file.
+
+| User's exact words | Implementation item | What it does (one plain sentence) | Source | What happens without it | Recommendation and simplest version |
+| --- | --- | --- | --- | --- | --- |
+
+- List one item per row. Group rows by quote in conversation order. If a
+  quote has several items, identify the phrase that calls for each item. Put
+  items with no identifiable matching phrase in a final “No matching quote” group.
+- Label each source **User's exact words** (quote the requirement),
+  **Verified** (link or code location), or **Model inference**. A claim about
+  what the user asked for without a quote is an inference. A design choice
+  inferred from a verified fact is also an inference.
+- Recommend keep, cut, or simplify for each item and say what remains without
+  it. Default to cutting inferences. Keep one only if you can complete
+  “If ___ happens, this lets you ___” and the user approves it.
+- Ask the user to decide each item. In the last cell, label the recommendation
+  and the user's decision separately (e.g. `建议：砍。你定：留`). Mark retained
+  inferences **Approved inference**.
+
 ## Ready for shape checklist
 
 - [ ] Behavior Contract six fields user-confirmed
@@ -115,4 +141,5 @@ ADR only when hard to reverse **and** surprising **and** real tradeoff — see
 - [ ] External facts in research or “not needed”
 - [ ] Human gates listed
 - [ ] Primary / failure / forbidden-shortcut scenarios discussed
+- [ ] Every item has a user decision on file, or `mechanism-audit: not-needed` is recorded with a reason
 - [ ] User confirmed shared understanding
