@@ -96,76 +96,14 @@ Role kit templates (rendered from `.rope/config.json`):
      leave check fields empty; if nothing is found, leave them empty
    Ask only:
    - which detected dispatch host preset to use (confirm the single or
-     recommended candidate; allow an explicit advanced custom choice)
-   - the two `executor` seats by task type, each `{host, model, thinking}`
-     chosen from detected candidates: `executor` for coding/code/strong-reasoning
-     tasks, and `executorText` for text/office/daily tasks
-   - the `orchestrator`, and non-empty ordered `verifier` seats: each
-     `{host, model, thinking}` chosen from detected candidates
-   - `heterogeneity.families` (optional): map each family name to a non-empty
-     list of `{host, model}` seat identities; a seat identity may belong to at
-     most one family, and family names/seat fields are non-empty
-   - `heterogeneity.pairs` (optional): explicit `{a: {host, model}, b:
-     {host, model}}` pairs of different seat identities allowed to verify each
-     other; the same pair cannot also be in one family. Explicit pairs such as
-     different routing groups on one host are a project-configured permission,
-     not a verified underlying model family, and selection output labels them
-     accordingly.
-   - `transports` (optional top-level) and per-seat `transport` references
-     (optional): collect only when the user chooses configured one-shot CLI
-     verifier candidates. A transport declares `kind: "one-shot-cli"`,
-     `command`, `args` templated with `{host} {model} {thinking} {spec}
-     {specFile} {worktree} {repo}` (must include `{model}`, `{thinking}`, and
-     `{spec}` or `{specFile}`), optional `timeoutMs`, a read-only `capability`
-     probe (`command`, `args`, non-empty `contains` tokens using only
-     `{host}`/`{model}`/`{thinking}`), and a structured JSON `receipt`
-     (`format`, explicit `effectiveSeat`, `resultSelector`, `successSelector`,
-     optional `failureSelector`/`seatUnavailableSelector`, optional
-     `sessionIdPath`/`resultPath`). Capability evidence must be proven by an
-     actual boundary-matched probe before launch; effective seat evidence is
-     aggregated from all structured receipt records, and `effective` contains
-     only observed verified fields. One-shot dispatch is verifier-only and
-     starts a fresh independent process and session per call; fixed roles may
-     declare a valid transport reference but dispatch blocks them as
-     `transport-unsupported-for-role`. Never bake provider, model, or local path
-     defaults into templates or examples, and preserve existing config values.
-   - any manual acceptance exception, only with an explicit reason; every
-     non-manual entry must name a runnable check/evidence command
-   Seats, ordered verifier fallback, family membership, and explicit pairs are
-   all project-configured: never infer family relationships from model names,
-   never bake provider/model defaults into role templates, and confirm the
-   configured verifier order and heterogeneity rules with the user. Keep the
-   two executor identities (`executor` for coding/strong reasoning and
-   `executorText` for text/office/daily tasks) distinct in the rendered role
-   contracts and use the matching executor identity when selecting a verifier.
-   Do not ask the user to type or memorize dispatch commands. The selected
-   preset fills preset-controlled dispatch values automatically.
-   The detected Orca preset uses native orchestration commands for supervised
-   worker launch, post-completion release, and follow-up; it fills those values
-   without choosing an agent or model.
-   `dispatch.agent` is not preset-defaulted: derive it from the
-   user's selected `executor.host` (or confirm an installed agent choice from
-   the candidates); dispatch each Executor task with the chosen seat's
-   host/model/thinking. Show auto-filled dispatch values on the confirmation
-   page with the chosen seats; advanced users may override them explicitly.
-   If no known host preset is detected or the user chooses custom, enter the
-   advanced custom path and ask only the minimum raw dispatch fields needed;
-   `resumeCommand: "none"` means the host provides no supported resume command.
-   Write `.rope/config.json` before installing the role kit, derived from the
-   detection preview. Preserve an existing file and its values, including
-   manual customizations; only add missing fields. Never silently choose model,
-   host, effort, seat order, family membership, or pairs. When an existing
-   config lacks `agents`, `dispatch`, or optional `heterogeneity`/`transports`,
-   keep its existing values untouched and add only the missing selections
-   without replacing user-chosen values; legacy configs without
-   `heterogeneity` or `transports` remain valid, and adding them later is an
-   explicit user-approved edit. An existing
-   dispatch preset is not rewritten silently, so adopting a new native preset
-   requires an explicit user-approved config edit. Field details and config
-   example:
-   [references/templates.md](references/templates.md); validation, legacy
-   compatibility, and conventions:
-   [references/role-kit-config.md](references/role-kit-config.md).
+     recommended candidate; allow an explicit advanced custom path)
+   - the two `executor` seats by task type, each `{harness, host, model, thinking, family}` chosen from detected candidates: `executor` for coding/code/strong-reasoning tasks, and `executorText` for text/office/daily tasks
+   - the `orchestrator`, and non-empty ordered `verifier` seats: each with the same seat fields chosen from detected candidates
+   - one `harnesses.<name>` argv string array per launch method used by those seats. Do not build shell strings; use only documented placeholders (`{host}`, `{model}`, `{thinking}`, `{spec}`, `{specFile}`, `{worktree}`, `{repo}`, `{title}`, etc.). Omit turn/step/tool/permission-mode/session restrictions and rely on harness defaults, except the user-approved CodeBuddy `-y` (`--dangerously-skip-permissions`) in the `codebuddy-cli` template for headless read-file/report-write tasks in a trusted or isolated workspace; never add permission-bypass flags to other harnesses. The selector imposes no runtime limit; do not add a timeout field or `{timeoutMs}` placeholder to config or templates, and never pass a runtime cap to a harness.
+   - Declare each seat's `family` directly from the user's project knowledge; never infer it from model names. Seats in one model family (for example both HY seats) share a family; Pi executor and verifier routing groups may use different project-declared family values when the user confirms them. The fixed seats, orchestrator, and ordered verifier fallback are preserved; adding or changing seats/harnesses is an explicit user-approved edit.
+   - Preserve an existing file and its values; existing config values are preserved and only missing fields added. `dispatch.resumeCommand: "none"` means the host provides no supported resume command. `dispatch.agent` is not preset-defaulted: derive it from the user's selected `executor.host`. Do not ask the user to type or memorize dispatch commands; ask for manual acceptance exceptions only with an explicit reason. Field details, example templates, validation, and conventions:
+   [references/templates.md](references/templates.md); [references/role-kit-config.md](references/role-kit-config.md).
+
 8. Install the role kit and merge its entry block:
    ```bash
    node "<skill-dir>/scripts/install-roles.mjs" --target <repo-root>

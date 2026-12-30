@@ -460,7 +460,7 @@ test("distributed role docs use host-injected protocol without duplicated Orca C
     "skills/rope-go/SKILL.md",
     "skills/rope-go/references/execution-rules.md",
   ];
-  const forbidden = /orca\s+orchestration|orca\s+worktree|worker-show|worker-list|worker-read|worker-release|run-show|task-list|request-show|--timeout-ms|--retry-request|--wait\b|worker-auto-release|有界阻塞等待/;
+  const forbidden = /orca\s+worktree|worker-show|worker-list|worker-read|worker-release|run-show|task-list|request-show|--timeout-ms|--retry-request|--wait\b|worker-auto-release|有界阻塞等待/;
   for (const rel of shippedDocs) {
     const body = read(rel);
     assert.doesNotMatch(body, forbidden, rel);
@@ -474,8 +474,9 @@ test("distributed role docs use host-injected protocol without duplicated Orca C
   const orchestrator = read("skills/rope-init/references/role-kit/roles/orchestrator.md");
   const verifier = read("skills/rope-init/references/role-kit/roles/verifier.md");
   const executor = read("skills/rope-init/references/role-kit/roles/executor.md");
-  assert.doesNotMatch(roleKitConfig, /orca\b/i);
-  assert.doesNotMatch(templates, /orca\b/i);
+  assert.match(roleKitConfig, /## Harness Templates/);
+  assert.match(roleKitConfig, /harnesses/);
+  assert.match(templates, /"harnesses": \{/);
   assert.match(roleKitConfig, /host-injected native\s+orchestration protocol/i);
   assert.match(roleKitConfig, /report `blocked`/);
   assert.match(roleKitConfig, /never invent task\/dispatch identifiers/);

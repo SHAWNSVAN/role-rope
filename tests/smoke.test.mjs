@@ -39,12 +39,59 @@ const VALID_CONFIG = {
   seats: { executor: 1, verifier: 1 },
   worktreeSetup: "host-managed",
   agents: {
-    executor: { host: "test-host", model: "provider/executor-model", thinking: "medium" },
-    executorText: { host: "text-host", model: "provider/text-executor-model", thinking: "medium" },
-    orchestrator: { host: "test-host", model: "provider/orchestrator-model", thinking: "medium" },
+    executor: {
+      harness: "native",
+      host: "test-host",
+      model: "provider/executor-model",
+      thinking: "medium",
+      family: "executor-family",
+    },
+    executorText: {
+      harness: "native",
+      host: "text-host",
+      model: "provider/text-executor-model",
+      thinking: "medium",
+      family: "text-family",
+    },
+    orchestrator: {
+      harness: "native",
+      host: "test-host",
+      model: "provider/orchestrator-model",
+      thinking: "medium",
+      family: "orchestrator-family",
+    },
     verifier: [
-      { host: "verify-a", model: "provider/verifier-a", thinking: "medium" },
-      { host: "verify-b", model: "provider/verifier-b", thinking: "high" },
+      {
+        harness: "native",
+        host: "verify-a",
+        model: "provider/verifier-a",
+        thinking: "medium",
+        family: "verify-a-family",
+      },
+      {
+        harness: "native",
+        host: "verify-b",
+        model: "provider/verifier-b",
+        thinking: "high",
+        family: "verify-b-family",
+      },
+    ],
+  },
+  harnesses: {
+    native: [
+      "orca",
+      "orchestration",
+      "worker-start",
+      "--spec-file",
+      "{specFile}",
+      "--worktree",
+      "{worktree}",
+      "--agent",
+      "{host}",
+      "--model",
+      "{model}",
+      "--effort",
+      "{thinking}",
     ],
   },
   dispatch: {
@@ -460,7 +507,10 @@ test("rope-init ships the canonical role-kit config and override reference", asy
   assertStatementAnchors(reference, "role-kit config report authority", REPORT_NON_AUTHORITATIVE_ANCHORS);
   assertStatementAnchors(reference, "role-kit config report writing fallback", NO_WRITE_REPORT_ANCHORS);
   assertStatementAnchors(reference, "role-kit config polling", NO_POLLING_ANCHORS);
-  assert.doesNotMatch(reference, /pi-extensions|\/Users\/|orca\b/i);
+  assert.doesNotMatch(reference, /pi-extensions|\/Users\//i);
+  assert.match(reference, /## Harness Templates/);
+  assert.match(reference, /The selector imposes no runtime limit/);
+  assert.doesNotMatch(reference, /900000|15 minutes/);
 });
 
 test("role kit dispatch defaults to direct Coordinator parallelism with bounded Orchestrator use", async () => {

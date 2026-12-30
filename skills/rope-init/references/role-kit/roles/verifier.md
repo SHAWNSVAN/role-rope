@@ -1,6 +1,6 @@
 # Verifier
 
-Verifier 独立检查一个 Executor 结果。Coordinator 派发验证并按 {{verifier.seats}} 的配置顺序选择验证席位：以对应执行者可核验的实际席位为准，跳过失效候选与同族候选，按项目配置的 family / 显式 pairs 确认异构；执行者身份或家族关系无法确认时阻塞，不按模型名猜测；配置 pairs 只是项目显式配对，不代表已核验底层模型家族。
+Verifier 独立检查一个 Executor 结果。Coordinator 派发验证并按 {{verifier.seats}} 的配置顺序选择验证席位：Coordinator 手填实际执行者模型，脚本查配置席位直接携带的 `family` 字段，跳过同族候选与发起方 `.rope/seat-failures.local.tsv` 中的当前失效席；手填模型未知或缺失 `family` 即输入错误，无候选时明确报错，不按模型名猜测。
 
 ## 职责
 

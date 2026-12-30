@@ -3,60 +3,92 @@
   "checkScripts": ["<path-to-script>"],
   "worktreeSetup": "host-managed",
   "agents": {
-    "executor": { "host": "<executor-host>", "model": "<provider>/<executor-model>", "thinking": "high" },
-    "executorText": { "host": "<text-host>", "model": "<provider>/<text-model>", "thinking": "medium" },
-    "orchestrator": { "host": "<orchestrator-host>", "model": "<provider>/<orchestrator-model>", "thinking": "high" },
+    "executor": {
+      "harness": "orca-native",
+      "host": "<executor-host>",
+      "model": "<provider>/<executor-model>",
+      "thinking": "high",
+      "family": "<executor-family>"
+    },
+    "executorText": {
+      "harness": "orca-native",
+      "host": "<text-host>",
+      "model": "<provider>/<text-model>",
+      "thinking": "medium",
+      "family": "<text-family>"
+    },
+    "orchestrator": {
+      "harness": "orca-native",
+      "host": "<orchestrator-host>",
+      "model": "<provider>/<orchestrator-model>",
+      "thinking": "high",
+      "family": "<orchestrator-family>"
+    },
     "verifier": [
       {
+        "harness": "codebuddy-cli",
         "host": "<verifier-host-a>",
         "model": "<provider>/<verifier-model-a>",
         "thinking": "medium",
-        "transport": "<transport-name>"
+        "family": "<verifier-family-a>"
       },
       {
+        "harness": "mcode-cli",
         "host": "<verifier-host-b>",
         "model": "<provider>/<verifier-model-b>",
-        "thinking": "high"
+        "thinking": "high",
+        "family": "<verifier-family-b>"
       }
     ]
   },
-  "transports": {
-    "<transport-name>": {
-      "kind": "one-shot-cli",
-      "command": "<cli-command>",
-      "args": ["--model", "{model}", "--effort", "{thinking}", "--spec-file", "{specFile}"],
-      "timeoutMs": 120000,
-      "capability": {
-        "command": "<capability-command>",
-        "args": ["--help"],
-        "contains": ["--model", "--effort", "{model}", "{thinking}"]
-      },
-      "receipt": {
-        "format": "json",
-        "effectiveSeat": {
-          "model": "<dot.path.to.effective.model>"
-        },
-        "resultSelector": { "<result-key>": "<result-value>" },
-        "successSelector": { "<success-key>": "<success-value>" },
-        "failureSelector": { "<failure-key>": "<failure-value>" },
-        "seatUnavailableSelector": { "<unavailable-key>": "<unavailable-value>" },
-        "sessionIdPath": "<dot.path.to.session.id>",
-        "resultPath": "<dot.path.to.result.text>"
-      }
-    }
-  },
-  "heterogeneity": {
-    "families": {
-      "<family-name>": [
-        { "host": "<host-a>", "model": "<provider>/<model-a>" },
-        { "host": "<host-b>", "model": "<provider>/<model-b>" }
-      ]
-    },
-    "pairs": [
-      {
-        "a": { "host": "<host-c>", "model": "<provider>/<model-c>" },
-        "b": { "host": "<host-d>", "model": "<provider>/<model-d>" }
-      }
+  "harnesses": {
+    "orca-native": [
+      "orca",
+      "orchestration",
+      "worker-start",
+      "--environment",
+      "local",
+      "--spec-file",
+      "{specFile}",
+      "--worktree",
+      "{worktree}",
+      "--agent",
+      "{host}",
+      "--model",
+      "{model}",
+      "--effort",
+      "{thinking}",
+      "--task-title",
+      "{title}",
+      "--json"
+    ],
+    "codebuddy-cli": [
+      "codebuddy",
+      "-p",
+      "-y",
+      "--model",
+      "{model}",
+      "--effort",
+      "{thinking}",
+      "{spec}"
+    ],
+    "mcode-cli": [
+      "mcode",
+      "exec",
+      "--model",
+      "{model}",
+      "--effort",
+      "{thinking}",
+      "{spec}"
+    ],
+    "pi-cli": [
+      "pi",
+      "-p",
+      "--model",
+      "{model}",
+      "--thinking",
+      "{thinking}",
+      "{spec}"
     ]
   },
   "dispatch": {

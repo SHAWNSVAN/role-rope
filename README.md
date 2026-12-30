@@ -100,7 +100,9 @@ reference for executable entries, binding rules, re-preparing old evidence, and
 manual recovery steps.
 
 Real Orca external management config example (passed with `--config <file>`;
-`dispatch` uses the Orca host preset commands and read-only receipt lookup):
+`dispatch-seat.mjs` starts the selected seat through its configured `harnesses`
+argv template without a runtime timeout, while the receipt lookup remains
+read-only host evidence):
 
 ```json
 {
@@ -108,10 +110,58 @@ Real Orca external management config example (passed with `--config <file>`;
   "checkScripts": [],
   "worktreeSetup": "host-managed",
   "agents": {
-    "executor": { "host": "pi", "model": "group/executor", "thinking": "high" },
-    "executorText": { "host": "codebuddy", "model": "hy4.1-flash-paid", "thinking": "medium" },
-    "orchestrator": { "host": "pi", "model": "group/orchestrator", "thinking": "high" },
-    "verifier": [{ "host": "pi", "model": "group/verifier", "thinking": "high" }]
+    "executor": {
+      "harness": "orca-native",
+      "host": "pi",
+      "model": "group/executor",
+      "thinking": "high",
+      "family": "pi-executor"
+    },
+    "executorText": {
+      "harness": "orca-native",
+      "host": "codebuddy",
+      "model": "hy4.1-flash-paid",
+      "thinking": "medium",
+      "family": "hy"
+    },
+    "orchestrator": {
+      "harness": "orca-native",
+      "host": "pi",
+      "model": "group/orchestrator",
+      "thinking": "high",
+      "family": "pi-orchestrator"
+    },
+    "verifier": [
+      {
+        "harness": "orca-native",
+        "host": "pi",
+        "model": "group/verifier",
+        "thinking": "high",
+        "family": "pi-verifier"
+      }
+    ]
+  },
+  "harnesses": {
+    "orca-native": [
+      "orca",
+      "orchestration",
+      "worker-start",
+      "--environment",
+      "local",
+      "--spec-file",
+      "{specFile}",
+      "--worktree",
+      "{worktree}",
+      "--agent",
+      "{host}",
+      "--model",
+      "{model}",
+      "--effort",
+      "{thinking}",
+      "--task-title",
+      "{title}",
+      "--json"
+    ]
   },
   "dispatch": {
     "command": "orca orchestration worker-start --environment local",
@@ -203,14 +253,15 @@ Then, in the repo you want to manage, invoke the `rope-init` skill to scaffold
 `rope-init` detects installed host presets and agent/model/effort candidates,
 previews existing project static checks, verification commands, and entrypoints
 (without executing them), asks for the dispatch host preset plus coding/reasoning executor,
-text/office executor, orchestrator, and ordered verifier seats (showing
-preset-filled dispatch values and deriving `dispatch.agent` from the selected
-coding/reasoning executor host; hy-family executors start verifier seats from
-the first heterogeneous seat; absent presets use explicit custom fields),
+text/office executor, orchestrator, and ordered verifier seats, each with a
+`harness` reference and project-declared `family` (with per-harness argv
+templates; showing preset-filled dispatch values and deriving `dispatch.agent`
+from the selected coding/reasoning executor host; absent presets use explicit
+custom fields),
 preserves existing config values and manual customizations, prefills
 `.rope/routes.md` and `.rope/config.json` check fields (empty when the project
 has no runnable check), installs `.rope/roles/<role>.md` and `.rope/scripts/`
-(`delivery-gate.mjs`, `prepare-worktree-brief.mjs`), and merges the `## Rope`
+(`delivery-gate.mjs`, `dispatch-seat.mjs`, `prepare-worktree-brief.mjs`), and merges the `## Rope`
 entry block into `AGENTS.md`, or into `CLAUDE.md` when `AGENTS.md` is absent and
 `CLAUDE.md` exists. Initialization finishes only after the installed
 `delivery-gate.mjs` dry-run passes; the configured `check` is reported as not
@@ -239,7 +290,7 @@ executed during init. Full contract:
   routes.md         # navigation map
   config.json       # seats, dispatch, delivery settings (role kit)
   roles/            # Coordinator, Orchestrator, Executor, Verifier contracts
-  scripts/          # delivery-gate, prepare-worktree-brief
+  scripts/          # delivery-gate, dispatch-seat, prepare-worktree-brief
   adr/              # architecture decision records
   research/         # verified external/internal facts
   specs/            # architecture contracts

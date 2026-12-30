@@ -80,35 +80,31 @@ preset, installed agent/model/effort candidates, and a preview of project
 static checks, verification commands, entrypoints, and CI entrypoints with
 provider/source provenance marked `not executed`; the user confirms preset,
 seats, and prefills once. `executor` is the
-coding/code/strong-reasoning seat; `executorText` is
-the text/office/daily seat. Collect the ordered verifier fallback seats and,
-when the project knows model-family boundaries, the optional `heterogeneity`
-map: `families` assign `{host, model}` identities to named families, and
-`pairs` explicitly allow two different seat identities to verify each other.
-A pair on one host may represent different project routing groups, but it is
-only a configured pairing, not a verified underlying model family. Unknown
-family relationships block verifier selection; never guess from model names.
-Fill `.rope/routes.md` and `check`/`checkScripts` from the preview, preserving
+coding/code/strong-reasoning seat; `executorText` is the text/office/daily seat.
+Each fixed seat and each ordered verifier fallback seat carries
+`{ harness, host, model, thinking, family }` directly. `family` is
+project-declared, never inferred from model names; seats in one family (for
+example both HY seats) share a family, while Pi executor and verifier routing
+groups may be different declared family values when confirmed. Fill
+`.rope/routes.md` and `check`/`checkScripts` from the preview, preserving
 existing values and manual customizations. If only CI is detected and no
-locally runnable check is confirmed, record its provenance/source and
-leave check fields empty; do not invent commands from CI prose. If nothing is
-found, leave check fields empty too. Never execute CI workflows or detected
-commands during init; ask for manual acceptance exceptions only with an
-explicit reason.
+locally runnable check is confirmed, record its provenance/source and leave
+check fields empty; do not invent commands from CI prose. If nothing is found,
+leave check fields empty too. Never execute CI workflows or detected commands
+during init; ask for manual acceptance exceptions only with an explicit reason.
 Never ask the user to type dispatch commands. Field definitions, validation,
-rendering, and legacy compatibility are in [role-kit-config.md](role-kit-config.md).
-Optional top-level `transports` and per-seat `transport` add configured
-one-shot CLI execution for verifier candidates; seats without `transport` keep
-the configured host-native dispatch path, and legacy configs without these
-fields remain valid. A `one-shot-cli` transport declares its command, argument
-template placeholders (`{host}`, `{model}`, `{thinking}`, `{spec}`,
-`{specFile}`, `{worktree}`, `{repo}`), a read-only capability probe with
-boundary-matched `contains` tokens, and a structured JSON receipt contract with
-`effectiveSeat` evidence, selectors, and optional session/result paths. Each
-dispatch starts a fresh independent process and session; capability evidence is
-checked before launch, and effective seat evidence comes only from structured
-receipt records. Collect these values only when the user chooses them; never
-bake provider, model, or local path defaults into configs or templates.
+rendering, and verification of templates are in [role-kit-config.md](role-kit-config.md).
+
+Each harness is one argv string array with no shell string. Native and
+one-shot CLI examples verified against the installed host tools are listed in
+[role-kit-config.md](role-kit-config.md#harness-templates). Omit turn, step,
+tool, permission-mode, and session restrictions; the only permission exception
+is the user-approved CodeBuddy `-y` (`--dangerously-skip-permissions`) in
+`codebuddy-cli`, which pre-authorizes headless file-read and report-write in a
+trusted or isolated workspace and skips CodeBuddy's per-action permission
+checks for that run (never copy it to other harnesses). The selector imposes no
+runtime limit: do not add a timeout to config or templates, and never use the
+`{timeoutMs}` placeholder.
 
 ```json
 {
@@ -116,53 +112,92 @@ bake provider, model, or local path defaults into configs or templates.
   "checkScripts": [],
   "worktreeSetup": "<setup command | host-managed | unknown>",
   "agents": {
-    "executor": { "host": "<host>", "model": "<model>", "thinking": "<effort>" },
-    "executorText": { "host": "<host>", "model": "<model>", "thinking": "<effort>" },
-    "orchestrator": { "host": "<host>", "model": "<model>", "thinking": "<effort>" },
+    "executor": {
+      "harness": "orca-native",
+      "host": "<executor-host>",
+      "model": "<provider>/<executor-model>",
+      "thinking": "high",
+      "family": "<executor-family>"
+    },
+    "executorText": {
+      "harness": "orca-native",
+      "host": "<text-host>",
+      "model": "<provider>/<text-model>",
+      "thinking": "medium",
+      "family": "<text-family>"
+    },
+    "orchestrator": {
+      "harness": "orca-native",
+      "host": "<orchestrator-host>",
+      "model": "<provider>/<orchestrator-model>",
+      "thinking": "high",
+      "family": "<orchestrator-family>"
+    },
     "verifier": [
       {
-        "host": "<host>",
-        "model": "<model>",
-        "thinking": "<effort>",
-        "transport": "<transport-name>"
+        "harness": "codebuddy-cli",
+        "host": "<host-a>",
+        "model": "<model-a>",
+        "thinking": "medium",
+        "family": "<family-a>"
+      },
+      {
+        "harness": "mcode-cli",
+        "host": "<host-b>",
+        "model": "<model-b>",
+        "thinking": "high",
+        "family": "<family-b>"
       }
     ]
   },
-  "transports": {
-    "<transport-name>": {
-      "kind": "one-shot-cli",
-      "command": "<cli-command>",
-      "args": ["--model", "{model}", "--effort", "{thinking}", "--spec-file", "{specFile}"],
-      "timeoutMs": 120000,
-      "capability": {
-        "command": "<capability-command>",
-        "args": ["--help"],
-        "contains": ["--model", "--effort", "{model}", "{thinking}"]
-      },
-      "receipt": {
-        "format": "json",
-        "effectiveSeat": { "model": "<dot.path.to.effective.model>" },
-        "resultSelector": { "<result-key>": "<result-value>" },
-        "successSelector": { "<success-key>": "<success-value>" },
-        "failureSelector": { "<failure-key>": "<failure-value>" },
-        "seatUnavailableSelector": { "<unavailable-key>": "<unavailable-value>" },
-        "sessionIdPath": "<dot.path.to.session.id>",
-        "resultPath": "<dot.path.to.result.text>"
-      }
-    }
-  },
-  "heterogeneity": {
-    "families": {
-      "<family-name>": [
-        { "host": "<host-a>", "model": "<model-a>" },
-        { "host": "<host-b>", "model": "<model-b>" }
-      ]
-    },
-    "pairs": [
-      {
-        "a": { "host": "<host-c>", "model": "<model-c>" },
-        "b": { "host": "<host-d>", "model": "<model-d>" }
-      }
+  "harnesses": {
+    "orca-native": [
+      "orca",
+      "orchestration",
+      "worker-start",
+      "--environment",
+      "local",
+      "--spec-file",
+      "{specFile}",
+      "--worktree",
+      "{worktree}",
+      "--agent",
+      "{host}",
+      "--model",
+      "{model}",
+      "--effort",
+      "{thinking}",
+      "--task-title",
+      "{title}",
+      "--json"
+    ],
+    "codebuddy-cli": [
+      "codebuddy",
+      "-p",
+      "-y",
+      "--model",
+      "{model}",
+      "--effort",
+      "{thinking}",
+      "{spec}"
+    ],
+    "mcode-cli": [
+      "mcode",
+      "exec",
+      "--model",
+      "{model}",
+      "--effort",
+      "{thinking}",
+      "{spec}"
+    ],
+    "pi-cli": [
+      "pi",
+      "-p",
+      "--model",
+      "{model}",
+      "--thinking",
+      "{thinking}",
+      "{spec}"
     ]
   },
   "dispatch": {

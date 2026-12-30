@@ -119,10 +119,10 @@ npx git+https://github.com/SHAWNSVAN/role-rope.git add --target ./.agents/skills
 
 `rope-init` 检测已安装的宿主预设与 agent/model/effort 候选，只读预览项目已有的静态检查、验证命令和入口（不执行检测到的命令），询问派发宿主预设，
 以及编程/推理 executor、文本/办公 executor、orchestrator 和非空有序的 verifier 席位（展示预设自动填好的派发值，
-并从选定的编程/推理 executor.host 推导 `dispatch.agent`；hy 系 executor 的验证席位从首个异构席位开始；无预设时走显式自定义字段），
+并从选定的编程/推理 executor.host 推导 `dispatch.agent`；每个席位带 `harness` 和项目声明的 `family`，按 `harnesses` argv 模板直接启动（选择器不设置也不传递运行超时）并跳过同族或本地失效席；无预设时走显式自定义字段），
 保留已有配置值和人工定制，预填 `.rope/routes.md` 与 `.rope/config.json` 的检查字段（无检查项目留空），
 安装 `.rope/roles/<role>.md` 与
-`.rope/scripts/`（`delivery-gate.mjs`、`prepare-worktree-brief.mjs`），并把
+`.rope/scripts/`（`delivery-gate.mjs`、`dispatch-seat.mjs`、`prepare-worktree-brief.mjs`），并把
 `## Rope` 入口块合并进 `AGENTS.md`；
 `AGENTS.md` 不存在且只有 `CLAUDE.md` 时写入后者。只有已安装的 `delivery-gate.mjs`
 干跑通过后才算初始化完成；配置的 `check` 在 init 期间报告为未执行。完整契约见
@@ -154,7 +154,7 @@ npx git+https://github.com/SHAWNSVAN/role-rope.git add --target ./.agents/skills
   routes.md         # 导航地图
   config.json       # 席位、派发、交付设置（角色套件）
   roles/            # Coordinator、Orchestrator、Executor、Verifier 契约
-  scripts/          # delivery-gate、prepare-worktree-brief
+  scripts/          # delivery-gate、dispatch-seat、prepare-worktree-brief
   adr/              # 架构决策记录
   research/         # 已验证的内部/外部事实
   specs/            # 架构契约

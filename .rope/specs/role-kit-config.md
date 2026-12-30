@@ -24,15 +24,18 @@ read-only dispatch, and external child-repository delivery with explicit target
 repo/config/evidence root, Git common-dir plus actual config-byte binding for
 evidence and push/publish action intents, cross-repo isolation, and the release
 brief external flags/canonical Verifier verdict path, and the worktree
-`AGENTS.override.md` generation contract. It also defines the optional
-`heterogeneity` families/explicit-pairs contract, the optional `transports` /
-seat `transport` one-shot CLI verification transport contract (placeholders,
-capability probe evidence, structured JSON receipt selectors/effectiveSeat
-evidence, verifier-only fresh-process dispatch, seat-unavailable fallback
-boundaries), the installed `dispatch-seat.mjs`
-preview/selection/record/history/unfreeze/new-dispatch boundary, per-project
-common-dir failure state shared across worktrees, and native reuse/reply/replay
-boundaries. Update the canonical file first; this spec stays a pointer.
+`AGENTS.override.md` generation contract. It also defines per-seat `family`,
+`harnesses` argv templates, the selector's no-runtime-limit boundary, and the
+installed `dispatch-seat.mjs` `preview`/`dispatch` boundary. Only those two public commands
+remain (plus `--help`): fixed roles read their configured seat, Verifier scans
+`agents.verifier` in order using `--executor-model` to skip same-family seats,
+and unknowns or missing fields fail as input errors. Failure state is the
+initiating worktree's human-edited, read-only
+`.rope/seat-failures.local.tsv`; shared Git common-dir state, locks, event
+history, automatic recording, capability probes, receipt parsing, result
+classification, and automatic fallback are removed. Existing-window reply,
+follow-up, and recovery stay native host commands. Update the canonical file
+first; this spec stays a pointer.
 
 ## Closeout and pruning
 

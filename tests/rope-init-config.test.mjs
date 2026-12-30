@@ -15,12 +15,59 @@ const VALID_CONFIG = {
   seats: { executor: 1, verifier: 1 },
   worktreeSetup: "host-managed",
   agents: {
-    executor: { host: "test-host", model: "provider/executor-model", thinking: "medium" },
-    executorText: { host: "text-host", model: "provider/text-executor-model", thinking: "medium" },
-    orchestrator: { host: "test-host", model: "provider/orchestrator-model", thinking: "medium" },
+    executor: {
+      harness: "native",
+      host: "test-host",
+      model: "provider/executor-model",
+      thinking: "medium",
+      family: "executor-family",
+    },
+    executorText: {
+      harness: "native",
+      host: "text-host",
+      model: "provider/text-executor-model",
+      thinking: "medium",
+      family: "text-family",
+    },
+    orchestrator: {
+      harness: "native",
+      host: "test-host",
+      model: "provider/orchestrator-model",
+      thinking: "medium",
+      family: "orchestrator-family",
+    },
     verifier: [
-      { host: "verify-a", model: "provider/verifier-a", thinking: "medium" },
-      { host: "verify-b", model: "provider/verifier-b", thinking: "high" },
+      {
+        harness: "native",
+        host: "verify-a",
+        model: "provider/verifier-a",
+        thinking: "medium",
+        family: "verify-a-family",
+      },
+      {
+        harness: "native",
+        host: "verify-b",
+        model: "provider/verifier-b",
+        thinking: "high",
+        family: "verify-b-family",
+      },
+    ],
+  },
+  harnesses: {
+    native: [
+      "orca",
+      "orchestration",
+      "worker-start",
+      "--spec-file",
+      "{specFile}",
+      "--worktree",
+      "{worktree}",
+      "--agent",
+      "{host}",
+      "--model",
+      "{model}",
+      "--effort",
+      "{thinking}",
     ],
   },
   dispatch: {
@@ -209,11 +256,18 @@ test("rope-init docs point to single-source config and override references", asy
   assert.match(skill, /\[references\/templates\.md\]\(references\/templates\.md\)/);
   assert.match(skill, /\[references\/role-kit-config\.md\]\(references\/role-kit-config\.md\)/);
   assert.match(skill, /`executorText` for text\/office\/daily tasks/);
-  assert.match(skill, /heterogeneity\.families/);
-  assert.match(skill, /heterogeneity\.pairs/);
-  assert.match(skill, /never infer family relationships from model names/);
-  assert.match(skill, /configured permission,?\s+not a verified underlying model family/i);
+  assert.match(skill, /`harnesses\.<name>` argv string array/);
+  assert.match(skill, /harness, host, model, thinking, family/);
+  assert.match(skill, /never infer it from model names/);
+  assert.match(skill, /imposes no runtime limit/);
+  assert.doesNotMatch(skill, /dispatch\.timeoutMs|900000|15 minutes/);
   assert.doesNotMatch(skill, /## Role contract|## Task|Base: <sha>/);
+
+  const exampleConfig = JSON.parse(
+    await readFile(join(ROOT, ".rope", "config.example.json"), "utf8")
+  );
+  assert.equal(Object.hasOwn(exampleConfig.dispatch, "timeoutMs"), false);
+  assert.equal(Object.hasOwn(exampleConfig, "timeoutMs"), false);
 
   const templates = await readFile(
     join(ROOT, "skills", "rope-init", "references", "templates.md"),
@@ -226,11 +280,14 @@ test("rope-init docs point to single-source config and override references", asy
   assert.doesNotMatch(templates, /## Role contract|## Task|Base: <sha>/);
   assert.doesNotMatch(templates, /"overrideFile":/);
   assert.match(templates, /"command": "<host preset dispatch command>"/);
-  assert.match(templates, /"executorText": \{ "host": "<host>", "model": "<model>", "thinking": "<effort>" \}/);
+  assert.match(templates, /"executorText": \{/);
   assert.match(templates, /"agent": "<selected executor\.host>"/);
   assert.match(templates, /"closeCommand": "<host preset close\/release command>"/);
   assert.match(templates, /"resumeCommand": "<host preset resume\/follow-up command>"/);
-  assert.doesNotMatch(templates, /orca\s+orchestration|worker-start|worker-release|send\s+--to\s+dispatch:/i);
+  assert.match(templates, /"harnesses": \{/);
+  assert.match(templates, /imposes no\s+runtime limit/);
+  assert.doesNotMatch(templates, /"timeoutMs"|900000|15 minutes/);
+  assert.doesNotMatch(templates, /"transports"|"heterogeneity"/);
   assert.doesNotMatch(templates, /Ask the user for every value below/);
 
   const reference = await readFile(
@@ -247,7 +304,9 @@ test("rope-init docs point to single-source config and override references", asy
   assert.match(reference, /dispatch\.overrideFile/);
   assert.match(reference, /does not install a Monitor or observer process/);
   assert.match(reference, /agents\.executorText/);
-  assert.match(reference, /first\s+heterogeneous seat/);
+  assert.match(reference, /first remaining seat/);
+  assert.match(reference, /The selector imposes no runtime limit/);
+  assert.doesNotMatch(reference, /900000|15 minutes/);
 
   const spec = await readFile(join(ROOT, ".rope", "specs", "role-kit-config.md"), "utf8");
   assert.match(spec, /\.\.\/\.\.\/skills\/rope-init\/references\/role-kit-config\.md/);
@@ -282,6 +341,136 @@ test("rope-init docs point to single-source config and override references", asy
       /dispatch\.overrideFile/,
       `${file} must not duplicate the legacy overrideFile note`
     );
+  }
+});
+
+test("CodeBuddy harness allows only the approved -y exception and other harnesses keep no bypass or restriction flags", async () => {
+  const expectedCodeBuddy = [
+    "codebuddy",
+    "-p",
+    "-y",
+    "--model",
+    "{model}",
+    "--effort",
+    "{thinking}",
+    "{spec}",
+  ];
+  const forbiddenFlags = [
+    /^-y$/,
+    /^--dangerously-skip-permissions$/,
+    /^--permission/,
+    /^--max-/,
+    /^--tools?$/,
+    /^--allowedTools$/,
+    /^--no-session-persistence$/,
+  ];
+  const assertHarnesses = (harnesses) => {
+    assert.deepEqual(harnesses["codebuddy-cli"], expectedCodeBuddy);
+    for (const [name, template] of Object.entries(harnesses)) {
+      assert.ok(Array.isArray(template) && template.length > 0, `${name} template`);
+      if (name === "codebuddy-cli") {
+        assert.deepEqual(template.filter((item) => item === "-y"), ["-y"]);
+        assert.equal(template.some((item) => /^--dangerously-skip-permissions$/.test(item)), false);
+        for (const item of template) {
+          if (item === "-y") continue;
+          assert.equal(forbiddenFlags.some((pattern) => pattern.test(item)), false, `${name}: ${item}`);
+        }
+      } else {
+        for (const item of template) {
+          assert.equal(forbiddenFlags.some((pattern) => pattern.test(item)), false, `${name}: ${item}`);
+        }
+      }
+    }
+  };
+
+  const example = JSON.parse(
+    await readFile(join(ROOT, ".rope", "config.example.json"), "utf8")
+  );
+  assertHarnesses(example.harnesses);
+
+  const templatesDoc = await readFile(
+    join(ROOT, "skills", "rope-init", "references", "templates.md"),
+    "utf8"
+  );
+  const templateConfigs = [...templatesDoc.matchAll(/```json\n([\s\S]*?)```/g)]
+    .map((match) => JSON.parse(match[1]))
+    .filter((block) => block.harnesses);
+  assert.equal(templateConfigs.length, 1);
+  assert.equal(Object.hasOwn(templateConfigs[0].dispatch, "timeoutMs"), false);
+  assertHarnesses(templateConfigs[0].harnesses);
+
+  const reference = await readFile(
+    join(ROOT, "skills", "rope-init", "references", "role-kit-config.md"),
+    "utf8"
+  );
+  assert.match(reference, /"codebuddy", "-p", "-y"/);
+  assert.match(reference, /sole permission exception/);
+  assert.match(reference, /--dangerously-skip-permissions/);
+  assert.match(reference, /No other harness template/);
+  assert.match(reference, /residual risk/);
+  assert.doesNotMatch(reference, /"codebuddy", "-p", "--model"/);
+  assert.match(templatesDoc, /CodeBuddy `-y`/);
+  assert.match(templatesDoc, /never copy it to other harnesses/);
+  const skill = await readFile(join(ROOT, "skills", "rope-init", "SKILL.md"), "utf8");
+  assert.match(skill, /CodeBuddy `-y`/);
+  assert.match(skill, /never add permission-bypass flags to other harnesses/);
+
+  const target = await mkdtemp(join(tmpdir(), "rope-init-codebuddy-y-"));
+  try {
+    const config = {
+      ...VALID_CONFIG,
+      agents: {
+        executor: { ...VALID_CONFIG.agents.executor, harness: "orca-native" },
+        executorText: { ...VALID_CONFIG.agents.executorText, harness: "orca-native" },
+        orchestrator: { ...VALID_CONFIG.agents.orchestrator, harness: "orca-native" },
+        verifier: [
+          {
+            harness: "codebuddy-cli",
+            host: "codebuddy",
+            model: "hy4.1-flash-free",
+            thinking: "medium",
+            family: "hy",
+          },
+          {
+            harness: "mcode-cli",
+            host: "mcode",
+            model: "minimax-code",
+            thinking: "high",
+            family: "minimax",
+          },
+        ],
+      },
+      harnesses: example.harnesses,
+    };
+    await writeConfig(target, config);
+    const run = runInstaller(target);
+    assert.equal(run.status, 0, run.output);
+    const installedConfig = JSON.parse(
+      await readFile(join(target, ".rope", "config.json"), "utf8")
+    );
+    assert.deepEqual(installedConfig.harnesses, example.harnesses);
+
+    const preview = spawnSync(
+      process.execPath,
+      [
+        join(target, ".rope", "scripts", "dispatch-seat.mjs"),
+        "preview",
+        "--repo",
+        target,
+        "--role",
+        "verifier",
+        "--executor-model",
+        "provider/executor-model",
+        "--json",
+      ],
+      { encoding: "utf8" }
+    );
+    assert.equal(preview.status, 0, preview.stderr);
+    const selected = JSON.parse(preview.stdout);
+    assert.equal(selected.seat.harness, "codebuddy-cli");
+    assert.deepEqual(selected.argv.slice(0, 4), ["codebuddy", "-p", "-y", "--model"]);
+  } finally {
+    await rm(target, { recursive: true, force: true });
   }
 });
 
@@ -458,7 +647,7 @@ test("installer and delivery gate share the same config validation contract", as
       ...VALID_CONFIG,
       agents: {
         ...VALID_CONFIG.agents,
-        executor: { host: "", model: "provider/executor-model", thinking: "medium" },
+        executor: { harness: "native", host: "", model: "provider/executor-model", thinking: "medium", family: "executor-family" },
       },
     });
     const installer = runInstaller(target);
