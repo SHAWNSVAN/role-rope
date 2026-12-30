@@ -71,6 +71,80 @@ function validateSeat(value, label) {
   return null;
 }
 
+function validateHeterogeneitySeat(seat, label) {
+  if (!isObject(seat)) {
+    return `config.${label} must be an object with host and model`;
+  }
+  for (const field of ["host", "model"]) {
+    if (!isNonEmptyString(seat[field])) {
+      return `config.${label}.${field} must be a non-empty string`;
+    }
+  }
+  return null;
+}
+
+function heterogeneityKey(seat) {
+  return `${seat.host.trim()}\u0000${seat.model.trim()}`;
+}
+
+function validateHeterogeneityShape(heterogeneity) {
+  if (heterogeneity === undefined) return null;
+  if (!isObject(heterogeneity)) {
+    return "config.heterogeneity must be an object with optional families and pairs";
+  }
+  const seatFamilies = new Map();
+  if (heterogeneity.families !== undefined) {
+    if (!isObject(heterogeneity.families)) {
+      return "config.heterogeneity.families must be an object mapping family names to seat arrays";
+    }
+    for (const [family, seats] of Object.entries(heterogeneity.families)) {
+      if (!isNonEmptyString(family)) {
+        return "config.heterogeneity.families family names must be non-empty strings";
+      }
+      if (!Array.isArray(seats) || seats.length === 0) {
+        return `config.heterogeneity.families.${family} must be a non-empty array of seats`;
+      }
+      for (let index = 0; index < seats.length; index += 1) {
+        const label = `heterogeneity.families.${family}[${index}]`;
+        const failure = validateHeterogeneitySeat(seats[index], label);
+        if (failure) return failure;
+        const key = heterogeneityKey(seats[index]);
+        const previous = seatFamilies.get(key);
+        if (previous !== undefined && previous !== family) {
+          return `config.heterogeneity.families.${family}[${index}] conflicts with config.heterogeneity.families.${previous}: seat ${seats[index].host}/${seats[index].model} must not appear in multiple families`;
+        }
+        if (previous === undefined) seatFamilies.set(key, family);
+      }
+    }
+  }
+  if (heterogeneity.pairs !== undefined) {
+    if (!Array.isArray(heterogeneity.pairs)) {
+      return "config.heterogeneity.pairs must be an array of paired seat identities";
+    }
+    for (let index = 0; index < heterogeneity.pairs.length; index += 1) {
+      const pair = heterogeneity.pairs[index];
+      if (!isObject(pair)) {
+        return `config.heterogeneity.pairs[${index}] must be an object with a and b seats`;
+      }
+      for (const side of ["a", "b"]) {
+        const failure = validateHeterogeneitySeat(pair[side], `heterogeneity.pairs[${index}].${side}`);
+        if (failure) return failure;
+      }
+      const leftKey = heterogeneityKey(pair.a);
+      const rightKey = heterogeneityKey(pair.b);
+      if (leftKey === rightKey) {
+        return `config.heterogeneity.pairs[${index}] must pair two different seat identities`;
+      }
+      const leftFamily = seatFamilies.get(leftKey);
+      const rightFamily = seatFamilies.get(rightKey);
+      if (leftFamily !== undefined && leftFamily === rightFamily) {
+        return `config.heterogeneity.pairs[${index}] conflicts with config.heterogeneity.families.${leftFamily}: pair seats ${pair.a.host}/${pair.a.model} and ${pair.b.host}/${pair.b.model} are already in the same family`;
+      }
+    }
+  }
+  return null;
+}
+
 function validateAgentsShape(agents) {
   if (!isObject(agents)) {
     return "config.agents must be an object with executor, executorText, orchestrator, and verifier seats";
@@ -206,6 +280,8 @@ export function validateConfig(value, options = {}) {
     if (dispatchFailure) return { ok: false, error: dispatchFailure };
     const deliveryFailure = validateDeliveryShape(value.delivery);
     if (deliveryFailure) return { ok: false, error: deliveryFailure };
+    const heterogeneityFailure = validateHeterogeneityShape(value.heterogeneity);
+    if (heterogeneityFailure) return { ok: false, error: heterogeneityFailure };
     return { ok: true, config: value };
   }
   if (typeof value.check !== "string") {
@@ -240,6 +316,8 @@ export function validateConfig(value, options = {}) {
   }
   const deliveryFailure = validateDeliveryShape(value.delivery);
   if (deliveryFailure) return { ok: false, error: deliveryFailure };
+  const heterogeneityFailure = validateHeterogeneityShape(value.heterogeneity);
+  if (heterogeneityFailure) return { ok: false, error: heterogeneityFailure };
   const delivery = value.delivery ?? {};
   return {
     ok: true,
@@ -250,6 +328,7 @@ export function validateConfig(value, options = {}) {
       worktreeSetup,
       agents: value.agents,
       dispatch: value.dispatch,
+      heterogeneity: value.heterogeneity,
       delivery: {
         mainBranch: delivery.mainBranch ?? "main",
         remote: delivery.remote ?? "origin",

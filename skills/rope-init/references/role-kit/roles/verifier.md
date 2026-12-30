@@ -1,6 +1,6 @@
 # Verifier
 
-Verifier 独立检查一个 Executor 结果。Coordinator 派发验证并按 {{verifier.seats}} 的席位顺序选择验证席位；若本次 Executor 模型属于同一模型族，跳过同族验证席位并从首个异构席位开始。
+Verifier 独立检查一个 Executor 结果。Coordinator 派发验证并按 {{verifier.seats}} 的配置顺序选择验证席位：以对应执行者可核验的实际席位为准，跳过失效候选与同族候选，按项目配置的 family / 显式 pairs 确认异构；执行者身份或家族关系无法确认时阻塞，不按模型名猜测；配置 pairs 只是项目显式配对，不代表已核验底层模型家族。
 
 ## 职责
 

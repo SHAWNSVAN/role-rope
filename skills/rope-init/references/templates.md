@@ -81,8 +81,13 @@ static checks, verification commands, entrypoints, and CI entrypoints with
 provider/source provenance marked `not executed`; the user confirms preset,
 seats, and prefills once. `executor` is the
 coding/code/strong-reasoning seat; `executorText` is
-the text/office/daily seat. When an executor is hy-family, verifier seats start
-from the first heterogeneous seat (`mcode` in the standard order).
+the text/office/daily seat. Collect the ordered verifier fallback seats and,
+when the project knows model-family boundaries, the optional `heterogeneity`
+map: `families` assign `{host, model}` identities to named families, and
+`pairs` explicitly allow two different seat identities to verify each other.
+A pair on one host may represent different project routing groups, but it is
+only a configured pairing, not a verified underlying model family. Unknown
+family relationships block verifier selection; never guess from model names.
 Fill `.rope/routes.md` and `check`/`checkScripts` from the preview, preserving
 existing values and manual customizations. If only CI is detected and no
 locally runnable check is confirmed, record its provenance/source and
@@ -104,6 +109,20 @@ rendering, and legacy compatibility are in [role-kit-config.md](role-kit-config.
     "orchestrator": { "host": "<host>", "model": "<model>", "thinking": "<effort>" },
     "verifier": [
       { "host": "<host>", "model": "<model>", "thinking": "<effort>" }
+    ]
+  },
+  "heterogeneity": {
+    "families": {
+      "<family-name>": [
+        { "host": "<host-a>", "model": "<model-a>" },
+        { "host": "<host-b>", "model": "<model-b>" }
+      ]
+    },
+    "pairs": [
+      {
+        "a": { "host": "<host-c>", "model": "<model-c>" },
+        "b": { "host": "<host-d>", "model": "<model-d>" }
+      }
     ]
   },
   "dispatch": {

@@ -209,7 +209,10 @@ test("rope-init docs point to single-source config and override references", asy
   assert.match(skill, /\[references\/templates\.md\]\(references\/templates\.md\)/);
   assert.match(skill, /\[references\/role-kit-config\.md\]\(references\/role-kit-config\.md\)/);
   assert.match(skill, /`executorText` for text\/office\/daily tasks/);
-  assert.match(skill, /start the ordered verifier seats from `mcode`/);
+  assert.match(skill, /heterogeneity\.families/);
+  assert.match(skill, /heterogeneity\.pairs/);
+  assert.match(skill, /never infer family relationships from model names/);
+  assert.match(skill, /configured permission,?\s+not a verified underlying model family/i);
   assert.doesNotMatch(skill, /## Role contract|## Task|Base: <sha>/);
 
   const templates = await readFile(

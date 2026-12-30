@@ -11,6 +11,20 @@
       { "host": "<verifier-host-b>", "model": "<provider>/<verifier-model-b>", "thinking": "high" }
     ]
   },
+  "heterogeneity": {
+    "families": {
+      "<family-name>": [
+        { "host": "<host-a>", "model": "<provider>/<model-a>" },
+        { "host": "<host-b>", "model": "<provider>/<model-b>" }
+      ]
+    },
+    "pairs": [
+      {
+        "a": { "host": "<host-c>", "model": "<provider>/<model-c>" },
+        "b": { "host": "<host-d>", "model": "<provider>/<model-d>" }
+      }
+    ]
+  },
   "dispatch": {
     "command": "<worker-start-command>",
     "agent": "<dispatch-agent>",

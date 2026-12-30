@@ -102,12 +102,24 @@ Role kit templates (rendered from `.rope/config.json`):
      tasks, and `executorText` for text/office/daily tasks
    - the `orchestrator`, and non-empty ordered `verifier` seats: each
      `{host, model, thinking}` chosen from detected candidates
+   - `heterogeneity.families` (optional): map each family name to a non-empty
+     list of `{host, model}` seat identities; a seat identity may belong to at
+     most one family, and family names/seat fields are non-empty
+   - `heterogeneity.pairs` (optional): explicit `{a: {host, model}, b:
+     {host, model}}` pairs of different seat identities allowed to verify each
+     other; the same pair cannot also be in one family. Explicit pairs such as
+     different routing groups on one host are a project-configured permission,
+     not a verified underlying model family, and selection output labels them
+     accordingly.
    - any manual acceptance exception, only with an explicit reason; every
      non-manual entry must name a runnable check/evidence command
-   When the selected executor model is hy-family (for example
-   `codebuddy/hy*`), start the ordered verifier seats from `mcode` (skip
-   same-family hy verifier seats) so executor and verifier stay heterogeneous;
-   show the order for confirmation and never choose it silently.
+   Seats, ordered verifier fallback, family membership, and explicit pairs are
+   all project-configured: never infer family relationships from model names,
+   never bake provider/model defaults into role templates, and confirm the
+   configured verifier order and heterogeneity rules with the user. Keep the
+   two executor identities (`executor` for coding/strong reasoning and
+   `executorText` for text/office/daily tasks) distinct in the rendered role
+   contracts and use the matching executor identity when selecting a verifier.
    Do not ask the user to type or memorize dispatch commands. The selected
    preset fills preset-controlled dispatch values automatically.
    The detected Orca preset uses native orchestration commands for supervised
@@ -124,11 +136,13 @@ Role kit templates (rendered from `.rope/config.json`):
    Write `.rope/config.json` before installing the role kit, derived from the
    detection preview. Preserve an existing file and its values, including
    manual customizations; only add missing fields. Never silently choose model,
-   host, effort, or seat order. When an existing config lacks `agents` or
-   `dispatch`, keep its existing values untouched and add only the missing
-   selections without replacing user-chosen values; an existing dispatch
-   preset is not rewritten silently, so adopting a new native preset requires
-   an explicit user-approved config edit. Field details and config
+   host, effort, seat order, family membership, or pairs. When an existing
+   config lacks `agents`, `dispatch`, or optional `heterogeneity`, keep its
+   existing values untouched and add only the missing selections without
+   replacing user-chosen values; legacy configs without `heterogeneity` remain
+   valid, and adding it later is an explicit user-approved edit. An existing
+   dispatch preset is not rewritten silently, so adopting a new native preset
+   requires an explicit user-approved config edit. Field details and config
    example:
    [references/templates.md](references/templates.md); validation, legacy
    compatibility, and conventions:
@@ -139,9 +153,12 @@ Role kit templates (rendered from `.rope/config.json`):
    ```
    The helper is idempotent, never executes the configured project check during
    init (it reports it as `not executed`), and prints `初始化完成` with exit 0
-   only after roles and scripts are installed, the entry block merged, and the
-   installed `delivery-gate.mjs` dry-run passes; contract details live in
-   [references/role-kit-config.md](references/role-kit-config.md).
+   only after roles and scripts (including `.rope/scripts/dispatch-seat.mjs`)
+   are installed, the entry block merged, and the installed `delivery-gate.mjs`
+   dry-run passes; contract details live in
+   [references/role-kit-config.md](references/role-kit-config.md). Existing
+   `.rope/roles/*.md`, `.rope/config.json`, and `.rope/routes.md` are
+   preserved on rerun while installed scripts are refreshed.
    On `初始化未完成: <reason>` or exit 1, fix the reported config or check
    problem and rerun; already-written files remain in place. Treat that as a
    failed setup step and do not report initialization as done.

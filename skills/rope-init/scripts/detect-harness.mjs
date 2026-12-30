@@ -44,24 +44,37 @@ function parseJson(result) {
   }
 }
 
+function normalizeEffortList(list) {
+  if (!Array.isArray(list)) return [];
+  return list
+    .map((effort) => (typeof effort === "string" ? effort : effort?.value))
+    .filter((effort) => typeof effort === "string" && effort.trim());
+}
+
 function normalizeModels(models) {
   if (!Array.isArray(models)) return [];
   return models
     .filter((model) => model && typeof model.id === "string" && model.id.trim())
-    .map((model) => ({
-      id: model.id,
-      label: typeof model.label === "string" && model.label.trim() ? model.label : model.id,
-      isDefault: Boolean(model.isDefault),
-      defaultEffort:
-        typeof model.defaultEffort === "string" && model.defaultEffort.trim()
-          ? model.defaultEffort
-          : null,
-      efforts: Array.isArray(model.efforts)
-        ? model.efforts
-            .map((effort) => (typeof effort === "string" ? effort : effort?.value))
-            .filter((effort) => typeof effort === "string" && effort.trim())
-        : [],
-    }));
+    .map((model) => {
+      const efforts = [...normalizeEffortList(model.efforts)];
+      const chatEfforts = normalizeEffortList(model.chatEfforts);
+      for (const effort of chatEfforts) {
+        if (!efforts.includes(effort)) efforts.push(effort);
+      }
+      const normalized = {
+        id: model.id,
+        label: typeof model.label === "string" && model.label.trim() ? model.label : model.id,
+        isDefault: Boolean(model.isDefault),
+        defaultEffort:
+          typeof model.defaultEffort === "string" && model.defaultEffort.trim()
+            ? model.defaultEffort
+            : null,
+        efforts,
+      };
+      if (chatEfforts.length > 0) normalized.chatEfforts = chatEfforts;
+      if (typeof model.effortsKnown === "boolean") normalized.effortsKnown = model.effortsKnown;
+      return normalized;
+    });
 }
 
 function detectOrca(env) {

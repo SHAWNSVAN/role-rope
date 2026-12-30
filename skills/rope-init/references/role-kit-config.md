@@ -13,10 +13,23 @@ defines how to start, contact, and release workers.
   coding/code/strong-reasoning tasks; `executorText` serves text/office/daily
   tasks.
 - `agents.verifier`: non-empty ordered array of `{ host, model, thinking }`;
-  rendering preserves order as the verifier seat fallback sequence. When the
-  selected executor model is in the same family (for example an hy-family
-  executor), skip same-family seats and start verification from the first
-  heterogeneous seat (`mcode` when present in the standard order).
+  rendering preserves order as the verifier seat fallback sequence. Selection
+  evaluates candidates in order, skipping unavailable and same-family seats
+  until the first heterogeneous seat allowed by configured `families`/`pairs`.
+- `heterogeneity` (optional top-level object): a seat identity is
+  `{ host, model }`; `thinking` never participates in identity or family
+  matching, only in capability and launch verification. `families` maps
+  non-empty family names to non-empty arrays of `{ host, model }` seats, and a
+  seat identity may not appear in more than one family. `pairs` is an optional
+  array of `{ a: { host, model }, b: { host, model } }` entries explicitly
+  permitting two different seat identities as heterogeneous; the same
+  unordered pair may not also be in one family. Explicit pairs are project
+  configuration (for example different routing groups on one host), are
+  reported as configured pairs, and do not assert a verified underlying model
+  family. Legacy configs without `heterogeneity` remain valid. Different
+  families or a configured pair permit selection; same family skips the
+  candidate; an unknown family relation or an unknown/mismatched executor
+  identity blocks selection rather than guessing from model names.
 - `dispatch.command`, `dispatch.agent`, `dispatch.promptPrefix`,
   `dispatch.closeCommand`: non-empty strings; `promptPrefix` is the fixed first
   line of worktree dispatch prompts, `closeCommand` releases a settled native
@@ -110,13 +123,17 @@ check as not executed during init.
 
 ## Installed Scripts
 
-`install-roles.mjs` copies two single-source scripts on each successful
-install, refreshing existing copies:
+`install-roles.mjs` copies three single-source scripts on each successful
+install, refreshing existing copies while preserving `.rope/roles/*.md` and
+`.rope/config.json` content:
 
 - `.rope/scripts/delivery-gate.mjs` from sibling
   `rope-go/scripts/delivery-gate.mjs`; the rope-go skill keeps its own copy and
   role-kit Coordinator/Orchestrator use the project path. The installer removes
   any stale `.rope/scripts/merge-gate.mjs` copy.
+- `.rope/scripts/dispatch-seat.mjs` from sibling
+  `rope-go/scripts/dispatch-seat.mjs`; the installer copies the same bytes and
+  sets the executable bit.
 - `.rope/scripts/prepare-worktree-brief.mjs` from
   `rope-init/scripts/prepare-worktree-brief.mjs`.
 
@@ -607,6 +624,94 @@ pass. `prepare` never overwrites a changed canonical verdict file.
 }
 ```
 
+## Dispatch Seat Selection Tool
+
+`rope-init` installs `.rope/scripts/dispatch-seat.mjs`, a zero-dependency host
+CLI with exported pure helpers for tests. Run
+`node .rope/scripts/dispatch-seat.mjs <command> [options]`; `--repo <root>`
+defaults to the current directory, `--json` emits machine-readable results, and
+`--now <ISO-8601-with-timezone>` injects a fixed clock for deterministic tests
+(otherwise the system clock is used). Human output explains each decision and
+reason. A seat label shown as `host/model` splits on the first `/`, preserving
+any further slashes in the model name; `--host <host> --model <model>` is also
+accepted where manual seat input is allowed.
+
+- `preview --repo <root> --role <executor|executorText|orchestrator|verifier>`
+  never mutates state or starts a worker. Fixed roles read the configured seat
+  directly. `verifier` requires `--for-role executor|executorText` and
+  `--executor-receipt <file>` containing either a normalized
+  `{ seat: { host, model, thinking }, source, sourceId }` receipt or a host
+  full worker receipt whose `startOptions.launch.requested` and
+  `startOptions.launch.effective` agree and prove a started or completed
+  worker; the extracted seat must match the configured executor seat for that
+  role. Candidate evaluation checks failure state first (timed unexpired,
+  usage-frozen, and mechanism-frozen skip; expired timed records participate
+  again), then compares family relation: same family skips, different families
+  or an explicit pair is heterogeneous, and unknown relation stops the whole
+  selection at that candidate without trying later ones. The result has status
+  `selected`, `blocked`, or `exhausted`, a stable reason code, and one entry
+  per evaluated candidate with seat, decision, reason, and details.
+- Failure state lives in the project's Git common directory, resolved from
+  `git rev-parse --git-common-dir`, at
+  `<git-common-dir>/rope/dispatch-seat-state.json`, so every worktree of one
+  project shares it while different projects remain isolated; it is never
+  written into a worktree `.rope/` or a user-global directory. Events are
+  append-only with a unique id, type (`failure`/`unfreeze`), seat identity,
+  category, recorded-at time, source type (`manual`/`host-receipt`), source id,
+  reason, diagnostics, and for `timed` a timezone-bearing `recoverAt`;
+  unfreeze events link the effective failure event id. Writes take a
+  cross-process exclusive lock in the common-dir and replace the state file by
+  atomic rename, cleaning up temporary files and locks on failure. Concurrent
+  writers are serialized so no record is lost. A corrupt/unreadable state file
+  fails safely naming its path and is never silently overwritten.
+- `record --repo <root> --receipt <file>` writes state only when the structured
+  receipt explicitly carries an attributable seat, one explicit category
+  (`timed`, `usage`, `mechanism`, `shared-mechanism`, or `unattributable`),
+  source id, reason, and diagnostics; `timed` also requires an explicit
+  timezone-bearing `recoverAt` later than the record time. Missing categories
+  or attribution are rejected: timeout text, a bare 429, launch failure, or
+  free text is never inferred into a category. `shared-mechanism` and
+  `unattributable` receipts do not change any seat state; output carries a stop
+  marker and any native recovery identifiers from the receipt.
+- Manual `record --repo <root> --seat <host>/<model>` (or `--host`/`--model`)
+  requires explicit `--category timed|usage|mechanism`, `--reason`,
+  `--diagnostics`, and `--source-id`; `sourceType` is `manual`, and `timed`
+  requires `--recover-at` later than the record time. `history --repo <root>`
+  returns chronological events with current effective, expired, or unfrozen
+  status. `unfreeze --repo <root> --seat <host>/<model>` or `--event
+  <failure-event-id>` requires an effective failure record, links the new
+  unfreeze event to that failure id, and preserves all history; no effective
+  record or a non-effective target fails without writing. Timed failures apply
+  while `now < recoverAt` and recover automatically at `now >= recoverAt`;
+  usage failures stay frozen until explicit unfreeze; mechanism failures keep
+  diagnostics and wait for repair plus explicit unfreeze.
+- `dispatch` serves only new dispatches. It accepts new-dispatch arguments
+  (`--role`, `--worktree`, `--spec-file`, optional `--title`, and verifier
+  `--for-role`/`--executor-receipt`) and passes the selected seat plus
+  `--agent <host> --model <model> --effort <thinking>`, `--worktree`,
+  `--spec-file`, `--json` (with the host full receipt flag), and optional
+  `--task-title` to the configured `dispatch.command`. It rejects existing
+  window/terminal reuse, direct reply, message linking, retry/request replay,
+  and unknown pass-through options before any transport call and points to the
+  corresponding native host entry for existing-window reuse, reply, retry, or
+  item-linked starts. Read-only queries and explicit native recovery remain
+  native and are not wrapped.
+- Before every launch the tool queries the host's read-only installed-agent
+  and model catalog on `PATH` and requires evidence that the host is installed,
+  the model exists, and the thinking level is supported by `efforts` or
+  `chatEfforts`; a model marked `effortsKnown: false` without an explicit match
+  is insufficient evidence. Missing or insufficient capability evidence blocks
+  without starting anything. After launch, receipt
+  `startOptions.launch.requested` and `startOptions.launch.effective`
+  (`agent`/`model`/`effort`, plus runtime/worker fields) must both equal the
+  selected seat; extraction failure or mismatch stops as unproven effective
+  seat. Only an explicit failure whose structured stage/category says the seat
+  is unavailable and whose receipt has no live terminal/residual process may
+  advance to the next ordered verifier candidate; outcome-unknown, timeout,
+  ambiguous output, shared mechanism failure, or unknown cause stops without
+  launching the next candidate and preserves native recovery identifiers
+  (dispatch/task/handle/request fields) in the output.
+
 ## Worktree Override
 
 `AGENTS.override.md` stays untracked at the worktree root. Generate it with:
@@ -713,15 +818,17 @@ prior record when the host provides no resume command.
 host presets and agent/model/effort candidates, and preview project static
 checks, verification commands, and entrypoints (not executed). The user chooses only the
 dispatch host preset and the coding/reasoning executor, text/office executor,
-orchestrator, and ordered verifier seats; built-in presets auto-fill `command`,
+orchestrator, ordered verifier seats, and optional `heterogeneity.families` /
+`pairs`; automatic family or name inference is not performed; built-in presets auto-fill `command`,
 `promptPrefix`, `closeCommand`, and `resumeCommand`, while `dispatch.agent`
 derives from selected coding/reasoning `executor.host` and each task uses its
 chosen executor seat's host/model/thinking; the agent writes them with `agents`
 to `.rope/config.json`. The user confirms auto-filled values;
 advanced overrides and the raw custom path apply only with no known preset or
 explicit custom choice. Existing config values are preserved and only missing
-fields added. No model, host, thinking, seat order, or dispatch default is
-baked into role-kit templates. Templates use `{{path}}` placeholders, rendered
+fields added; existing custom fields, roles, and config bytes survive installer
+reruns. No model, host, thinking, seat order, family/pair relationship, or
+dispatch default is baked into role-kit templates. Templates use `{{path}}` placeholders, rendered
 by `install-roles.mjs` before writing new role files and merging the managed
 block into `AGENTS.md`, or into `CLAUDE.md` only when `AGENTS.md` is absent and
 `CLAUDE.md` exists.
@@ -735,8 +842,8 @@ not start or install a host-bundled orchestration skill to replace these roles.
 `install-roles.mjs` requires `agents` and `dispatch` and fails with a named
 upgrade hint when missing; `dispatch.resumeCommand: "none"` is valid.
 `delivery-gate.mjs` keeps legacy configs without `agents`/`dispatch`/`delivery`
-valid and validates each block only when present; malformed present fields fail
-with a named reason. Missing/invalid agent/dispatch/delivery config writes
+valid and validates each block only when present, including optional
+`heterogeneity`; malformed present fields fail with a named reason. Missing/invalid agent/dispatch/delivery/heterogeneity config writes
 nothing; post-write dry-run failures leave already-written files in place; the
 installer never executes the configured project check during init and reports it
 as not executed. Existing `.rope/roles/*.md` files and custom content are

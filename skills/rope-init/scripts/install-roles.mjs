@@ -19,7 +19,8 @@ Usage:
   node install-roles.mjs [--target <repo-root>]
 
 Renders .rope/roles/*.md from .rope/config.json when missing, copies the
-project scripts to .rope/scripts/, and merges the rendered role kit entry block
+project scripts (delivery-gate.mjs, dispatch-seat.mjs, prepare-worktree-brief.mjs)
+to .rope/scripts/, and merges the rendered role kit entry block
 into AGENTS.md, or CLAUDE.md when only that file exists. The configured project
 check is not executed during init; the helper reports it as not executed.
 `);
@@ -163,6 +164,7 @@ function installScripts(target) {
   const ropeGoScripts = path.resolve(scriptDir, "..", "..", "rope-go", "scripts");
   const sources = [
     { src: path.join(ropeGoScripts, "delivery-gate.mjs"), name: "delivery-gate.mjs" },
+    { src: path.join(ropeGoScripts, "dispatch-seat.mjs"), name: "dispatch-seat.mjs" },
     { src: path.join(scriptDir, "prepare-worktree-brief.mjs"), name: "prepare-worktree-brief.mjs" },
   ];
   const bodies = sources.map(({ src, name }) => {
