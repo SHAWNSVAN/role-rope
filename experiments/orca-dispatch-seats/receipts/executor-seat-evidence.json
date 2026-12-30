@@ -1,0 +1,29 @@
+{
+  "command": "orca orchestration worker-show --dispatch ctx_156be3c59158 --json --full",
+  "dispatchId": "ctx_156be3c59158",
+  "taskId": "task_b22a393bce2e",
+  "runId": "run_c92723dc7045",
+  "dispatchStatus": "completed",
+  "workerState": "succeeded",
+  "workerStage": "settled",
+  "terminal": "structworker_f84e8960-2aa7-4a2a-81ab-3175f9afa310",
+  "workspace": "a06e5ac9-7b7f-4cd9-866f-060498fbf7b1::/Users/svan/orca/workspaces/role-rope/seat-selection-exec",
+  "startOptionsLaunch": {
+    "requested": {
+      "agent": "pi",
+      "model": "magpie/group/executor",
+      "effort": "high"
+    },
+    "effective": {
+      "agent": "pi",
+      "model": "magpie/group/executor",
+      "effort": "high"
+    }
+  },
+  "runtime": {
+    "source": "admitted",
+    "model": "magpie/group/executor",
+    "effort": "high"
+  },
+  "note": "Real receipt of the executor dispatch used as actual executor seat evidence for verifier preview."
+}

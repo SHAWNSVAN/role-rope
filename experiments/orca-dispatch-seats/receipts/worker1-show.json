@@ -1,0 +1,74 @@
+{
+  "command": "orca orchestration worker-show --dispatch ctx_8b9e97684f8a --json --full",
+  "dispatch": {
+    "id": "ctx_8b9e97684f8a",
+    "taskId": "task_375f4da5355f",
+    "runId": "run_c92723dc7045",
+    "status": "dispatched",
+    "retryOfDispatchId": null,
+    "creatorDispatchId": "ctx_68429897718b"
+  },
+  "worker": {
+    "state": "ready",
+    "stage": "input_accepted",
+    "dispatchId": "ctx_8b9e97684f8a",
+    "terminal": "structworker_9d0f333e-96ce-46f4-98bc-436d6884e921",
+    "worktreeId": "a06e5ac9-7b7f-4cd9-866f-060498fbf7b1::/Users/svan/orca/workspaces/role-rope/seat-selection-e2e",
+    "effects": [
+      {
+        "kind": "worktree",
+        "action": "reused",
+        "id": "a06e5ac9-7b7f-4cd9-866f-060498fbf7b1::/Users/svan/orca/workspaces/role-rope/seat-selection-e2e"
+      },
+      {
+        "kind": "setup",
+        "action": "not_applicable",
+        "state": "not_applicable"
+      },
+      {
+        "kind": "terminal",
+        "role": "agent",
+        "action": "created",
+        "id": "structworker_9d0f333e-96ce-46f4-98bc-436d6884e921",
+        "sessionId": "2138bd55-f204-4e5c-aa17-77d24d40764d",
+        "surface": "background"
+      },
+      {
+        "kind": "dispatch_input",
+        "role": "agent",
+        "id": "structworker_9d0f333e-96ce-46f4-98bc-436d6884e921",
+        "state": "accepted"
+      }
+    ],
+    "residualResources": [
+      {
+        "kind": "terminal",
+        "role": "agent",
+        "action": "created",
+        "id": "structworker_9d0f333e-96ce-46f4-98bc-436d6884e921",
+        "sessionId": "2138bd55-f204-4e5c-aa17-77d24d40764d",
+        "surface": "background"
+      }
+    ],
+    "startOptions": {
+      "launch": {
+        "requested": {
+          "agent": "pi",
+          "model": "magpie/group/verifier",
+          "effort": "high"
+        },
+        "effective": {
+          "agent": "pi",
+          "model": "magpie/group/verifier",
+          "effort": "high"
+        }
+      },
+      "runtime": {
+        "source": "admitted",
+        "model": "magpie/group/verifier",
+        "effort": "high"
+      },
+      "worktree": "path:/Users/svan/orca/workspaces/role-rope/seat-selection-e2e"
+    }
+  }
+}
