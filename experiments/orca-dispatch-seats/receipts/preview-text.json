@@ -1,0 +1,90 @@
+{
+  "ok": true,
+  "schemaVersion": 1,
+  "command": "preview",
+  "repo": "/tmp/seat-cli-e2e-repo-ea347b5",
+  "role": "verifier",
+  "forRole": "executorText",
+  "now": "2026-12-30T16:00:00+08:00",
+  "status": "selected",
+  "reason": "available",
+  "selected": {
+    "host": "mcode",
+    "model": "minimax/MiniMax-M3.1-Flash",
+    "thinking": "medium",
+    "transport": "mcode-cli"
+  },
+  "selectedSeat": {
+    "host": "mcode",
+    "model": "minimax/MiniMax-M3.1-Flash",
+    "thinking": "medium",
+    "transport": "mcode-cli"
+  },
+  "executor": {
+    "seat": {
+      "host": "codebuddy",
+      "model": "hy4.1-flash-paid",
+      "thinking": "medium"
+    },
+    "source": "host-receipt",
+    "sourceId": "01a2c616-6556-7d85-88fd-56db124c4cee",
+    "receiptStatus": {
+      "dispatchStatus": null,
+      "workerState": null
+    }
+  },
+  "candidates": [
+    {
+      "index": 0,
+      "seat": {
+        "host": "codebuddy",
+        "model": "hy4.1-flash",
+        "thinking": "medium",
+        "transport": "codebuddy-cli"
+      },
+      "decision": "skipped",
+      "reason": "same-family",
+      "details": {
+        "kind": "same-family",
+        "source": "families",
+        "family": "hy",
+        "detail": "both seats belong to configured family hy"
+      }
+    },
+    {
+      "index": 1,
+      "seat": {
+        "host": "codebuddy",
+        "model": "hy4.1-flash-paid",
+        "thinking": "medium",
+        "transport": "codebuddy-cli"
+      },
+      "decision": "skipped",
+      "reason": "same-family",
+      "details": {
+        "kind": "same-family",
+        "source": "same-identity",
+        "detail": "executor and verifier have the same seat identity"
+      }
+    },
+    {
+      "index": 2,
+      "seat": {
+        "host": "mcode",
+        "model": "minimax/MiniMax-M3.1-Flash",
+        "thinking": "medium",
+        "transport": "mcode-cli"
+      },
+      "decision": "selected",
+      "reason": "available",
+      "details": {
+        "kind": "heterogeneous",
+        "source": "families",
+        "executorFamily": "hy",
+        "candidateFamily": "minimax",
+        "detail": "different configured families: hy vs minimax"
+      }
+    }
+  ],
+  "statePath": "/private/tmp/seat-cli-e2e-repo-ea347b5/.git/rope/dispatch-seat-state.json"
+}

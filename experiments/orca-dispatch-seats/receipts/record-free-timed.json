@@ -1,0 +1,24 @@
+{
+  "ok": true,
+  "schemaVersion": 1,
+  "command": "record",
+  "status": "recorded",
+  "sourceType": "manual",
+  "category": "timed",
+  "event": {
+    "id": "evt_b92fd31c-c8eb-4c9c-977f-8092c9edbba4",
+    "type": "failure",
+    "seat": {
+      "host": "codebuddy",
+      "model": "hy4.1-flash"
+    },
+    "category": "timed",
+    "recordedAt": "2026-12-30T16:00:00+08:00",
+    "sourceType": "manual",
+    "sourceId": "01a2c643-07f5-7c16-89de-bbecd19f62fb",
+    "reason": "observed 429 rate limit reset window",
+    "diagnostics": "429 您的使用量已超出频率限制，将在 2026-12-30 17:57:53 UTC+8 重置，您也可以切换其他模型继续使用。 (01a2c643118d726683ab419e25f3bbe0/01a2c643-07f5-7c16-89de-bbecd19f62fb)",
+    "recoverAt": "2026-12-30T17:57:53+08:00"
+  },
+  "statePath": "/private/tmp/seat-cli-e2e-repo-ea347b5/.git/rope/dispatch-seat-state.json"
+}
