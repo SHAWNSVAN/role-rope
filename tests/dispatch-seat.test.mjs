@@ -41,6 +41,28 @@ if (mode === "marker") {
 process.stdout.write(JSON.stringify({ argv, cwd: process.cwd() }) + "\\n");
 `;
 
+const FAKE_ORCA = `#!/usr/bin/env node
+const args = process.argv.slice(2);
+const [kind, action] = args;
+function rows(name) {
+  return JSON.parse(process.env[name] || "[]");
+}
+if (kind === "terminal" && action === "list") {
+  console.log(JSON.stringify({ ok: true, result: { terminals: rows("FAKE_ORCA_TERMINALS") } }));
+} else if (kind === "agent" && action === "list") {
+  console.log(JSON.stringify({ ok: true, result: { agents: rows("FAKE_ORCA_AGENTS") } }));
+} else {
+  console.log(JSON.stringify({ ok: true, result: { argv: args } }));
+}
+`;
+
+function writeFakeOrca(dir) {
+  const file = join(dir, "fake-orca.mjs");
+  writeFileSync(file, FAKE_ORCA);
+  chmodSync(file, 0o755);
+  return file;
+}
+
 function seat(harness, host, model, thinking, family) {
   return { harness, host, model, thinking, family };
 }
@@ -103,9 +125,16 @@ function failurePath(root) {
 }
 
 function runSeat(args, options = {}) {
-  const result = spawnSync(process.execPath, [SOURCE, ...args], {
+  let fullArgs = args;
+  if (!options.noRequiredDefaults && (args[0] === "preview" || args[0] === "dispatch")) {
+    fullArgs = [...args];
+    if (!fullArgs.includes("--terminal")) fullArgs.push("--terminal", "new");
+    if (!fullArgs.includes("--keep-open")) fullArgs.push("--keep-open", "close");
+  }
+  const result = spawnSync(process.execPath, [SOURCE, ...fullArgs], {
     cwd: options.cwd ?? ROOT,
     encoding: "utf8",
+    ...(options.env ? { env: options.env } : {}),
   });
   return {
     status: result.status,
@@ -115,8 +144,8 @@ function runSeat(args, options = {}) {
   };
 }
 
-function previewJson(args) {
-  const result = runSeat(["preview", ...args, "--json"]);
+function previewJson(args, env) {
+  const result = runSeat(["preview", ...args, "--json"], env ? { env } : {});
   assert.equal(result.status, 0, result.output);
   return JSON.parse(result.stdout);
 }
@@ -683,6 +712,10 @@ test("dispatch runs a slow harness without a timeout option and preview has no t
         fixture.root,
         "--role",
         "executor",
+        "--terminal",
+        "new",
+        "--keep-open",
+        "close",
         "--worktree",
         fixture.root,
         "--spec-file",
@@ -904,6 +937,10 @@ test("installer copies dispatch-seat byte-for-byte and installs no old command e
         target,
         "--role",
         "verifier",
+        "--terminal",
+        "new",
+        "--keep-open",
+        "close",
         "--executor-model",
         "magpie/group/executor",
         "--json",
@@ -920,16 +957,29 @@ test("installer copies dispatch-seat byte-for-byte and installs no old command e
 test("config example installs through existing installer and previews fixed role, manual executor model, and family filter", () => {
   const target = mkdtempSync(join(tmpdir(), "dispatch-seat-example-"));
   try {
-    const example = readFileSync(join(ROOT, ".rope", "config.example.json"), "utf8");
-    writeConfig(target, JSON.parse(example));
+    const example = JSON.parse(readFileSync(join(ROOT, ".rope", "config.example.json"), "utf8"));
+    example.harnesses["orca-native"][0] = writeFakeOrca(target);
+    writeConfig(target, example);
     const install = spawnSync(process.execPath, [INSTALLER, "--target", target], {
       cwd: ROOT,
       encoding: "utf8",
     });
     assert.equal(install.status, 0, `${install.stdout ?? ""}${install.stderr ?? ""}`);
+
     const installed = join(target, ".rope", "scripts", "dispatch-seat.mjs");
     const preview = (args) =>
-      spawnSync(process.execPath, [installed, "preview", "--repo", target, "--json", ...args], {
+      spawnSync(process.execPath, [
+        installed,
+        "preview",
+        "--repo",
+        target,
+        "--terminal",
+        "new",
+        "--keep-open",
+        "close",
+        "--json",
+        ...args,
+      ], {
         encoding: "utf8",
       });
     const fixed = preview(["--role", "executor"]);
@@ -950,5 +1000,306 @@ test("config example installs through existing installer and previews fixed role
     assert.deepEqual(JSON.parse(skipped.stdout).argv.slice(0, 4), ["mcode", "exec", "--model", "<provider>/<verifier-model-b>"]);
   } finally {
     rmSync(target, { recursive: true, force: true });
+  }
+});
+
+function makeOrcaFixture() {
+  const root = mkdtempSync(join(tmpdir(), "dispatch-seat-orca-"));
+  const fakeOrca = writeFakeOrca(root);
+  const config = {
+    agents: {
+      executor: seat("orca-native", "pi", "magpie/group/executor", "high", "pi-executor"),
+      executorText: seat("orca-native", "codebuddy", "hy4.1-flash-paid", "medium", "hy"),
+      orchestrator: seat("orca-native", "pi", "magpie/group/orchestrator", "high", "pi-orchestrator"),
+      verifier: [seat("codebuddy", "codebuddy", "hy4.1-flash-free", "medium", "hy")],
+    },
+    harnesses: {
+      "orca-native": [
+        fakeOrca,
+        "orchestration",
+        "worker-start",
+        "--environment",
+        "local",
+        "--spec-file",
+        "{specFile}",
+        "{worktreeArgs}",
+        "{keepOpenArgs}",
+        "{launchTarget}",
+        "--task-title",
+        "{title}",
+        "--json",
+      ],
+      codebuddy: ["true", "{model}", "{thinking}", "{spec}"],
+    },
+  };
+  writeConfig(root, config);
+  const specPath = join(root, "task-spec.md");
+  writeSpec(specPath, "Do the task.\n");
+  const worktree = join(root, "wt");
+  mkdirSync(worktree);
+  return { root, fakeOrca, specPath, worktree };
+}
+
+function orcaEnv(terminals, agents) {
+  return {
+    ...process.env,
+    FAKE_ORCA_TERMINALS: JSON.stringify(terminals ?? []),
+    FAKE_ORCA_AGENTS: JSON.stringify(agents ?? []),
+  };
+}
+
+test("required inputs: --terminal and --keep-open must be present and valid", () => {
+  const fixture = makeFixture();
+  try {
+    let result = runSeat(["preview", "--repo", fixture.root, "--role", "executor"], {
+      noRequiredDefaults: true,
+    });
+    assert.equal(result.status, 1);
+    assert.match(result.output, /--terminal is required/);
+
+    result = runSeat(["preview", "--repo", fixture.root, "--role", "executor", "--terminal", "new"], {
+      noRequiredDefaults: true,
+    });
+    assert.equal(result.status, 1);
+    assert.match(result.output, /--keep-open is required/);
+
+    result = runSeat([
+      "preview",
+      "--repo",
+      fixture.root,
+      "--role",
+      "executor",
+      "--terminal",
+      "new",
+      "--keep-open",
+      "maybe",
+    ], { noRequiredDefaults: true });
+    assert.equal(result.status, 1);
+    assert.match(result.output, /--keep-open must be keep or close/);
+  } finally {
+    rmSync(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test("orca new dispatch renders keep-open and worktree args and preview lists idle subagents", () => {
+  const fixture = makeOrcaFixture();
+  try {
+    const terminals = [
+      { handle: "term_free", verdict: "live", connected: true, writable: true },
+      { handle: "term_busy", verdict: "live", connected: true, writable: true },
+      { handle: "term_exited", verdict: "exited", connected: false, writable: false },
+      { handle: "term_noagent", verdict: "live", connected: true, writable: true },
+    ];
+    const agents = [
+      { terminalHandle: "term_free", state: "done", title: "old task" },
+      { terminalHandle: "term_busy", state: "working", title: "busy task" },
+      { terminalHandle: "term_exited", state: "done", title: "gone task" },
+    ];
+    const env = orcaEnv(terminals, agents);
+    const args = [
+      "--repo",
+      fixture.root,
+      "--role",
+      "executor",
+      "--worktree",
+      fixture.worktree,
+      "--spec-file",
+      fixture.specPath,
+      "--title",
+      "New task",
+    ];
+    const preview = previewJson([...args, "--terminal", "new", "--keep-open", "keep"], env);
+    assert.deepEqual(preview.argv, [
+      fixture.fakeOrca,
+      "orchestration",
+      "worker-start",
+      "--environment",
+      "local",
+      "--spec-file",
+      fixture.specPath,
+      "--worktree",
+      fixture.worktree,
+      "--keep-open",
+      "--agent",
+      "pi",
+      "--model",
+      "magpie/group/executor",
+      "--effort",
+      "high",
+      "--task-title",
+      "New task",
+      "--json",
+    ]);
+    assert.deepEqual(preview.idleSubagents, [{ handle: "term_free", title: "old task" }]);
+
+    const human = runSeat(["preview", ...args, "--terminal", "new", "--keep-open", "keep"], { env });
+    assert.equal(human.status, 0, human.output);
+    assert.match(human.stdout, /idle-subagents: term_free old task/);
+
+    const close = previewJson([...args, "--terminal", "new", "--keep-open", "close"], env);
+    assert.ok(!close.argv.includes("--keep-open"));
+    assert.ok(close.argv.includes("--worktree"));
+  } finally {
+    rmSync(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test("orca resume replaces launch args with --terminal and omits worktree, agent, model, effort", () => {
+  const fixture = makeOrcaFixture();
+  try {
+    const env = orcaEnv(
+      [{ handle: "term_free", verdict: "live", connected: true, writable: true }],
+      [{ terminalHandle: "term_free", state: "done", title: "old task" }]
+    );
+    const args = [
+      "--repo",
+      fixture.root,
+      "--role",
+      "executor",
+      "--terminal",
+      "term_free",
+      "--keep-open",
+      "close",
+      "--worktree",
+      fixture.worktree,
+      "--spec-file",
+      fixture.specPath,
+      "--title",
+      "Follow-up task",
+    ];
+    const preview = previewJson(args, env);
+    assert.deepEqual(preview.argv, [
+      fixture.fakeOrca,
+      "orchestration",
+      "worker-start",
+      "--environment",
+      "local",
+      "--spec-file",
+      fixture.specPath,
+      "--terminal",
+      "term_free",
+      "--task-title",
+      "Follow-up task",
+      "--json",
+    ]);
+    assert.deepEqual(preview.idleSubagents, [{ handle: "term_free", title: "old task" }]);
+
+    const kept = previewJson([...args.slice(0, 7), "keep", ...args.slice(8)], env);
+    assert.ok(kept.argv.includes("--keep-open"));
+    assert.deepEqual(kept.argv.slice(kept.argv.indexOf("--keep-open") - 1, kept.argv.indexOf("--keep-open") + 2), [
+      fixture.specPath,
+      "--keep-open",
+      "--terminal",
+    ]);
+
+    const dispatched = runSeat(["dispatch", ...args], { env });
+    assert.equal(dispatched.status, 0, dispatched.output);
+    const receipt = JSON.parse(dispatched.stdout);
+    assert.ok(receipt.result.argv.includes("--terminal"));
+    assert.ok(!receipt.result.argv.includes("--worktree"));
+  } finally {
+    rmSync(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test("orca resume rejects missing, exited, unbound, and busy handles with explicit errors", () => {
+  const fixture = makeOrcaFixture();
+  try {
+    const args = [
+      "preview",
+      "--repo",
+      fixture.root,
+      "--role",
+      "executor",
+      "--keep-open",
+      "close",
+      "--worktree",
+      fixture.worktree,
+      "--spec-file",
+      fixture.specPath,
+    ];
+    const cases = [
+      ["term_missing", [], [], /no such terminal/],
+      [
+        "term_exited",
+        [{ handle: "term_exited", verdict: "exited", connected: false, writable: false }],
+        [{ terminalHandle: "term_exited", state: "done", title: "x" }],
+        /not live and writable/,
+      ],
+      [
+        "term_closed",
+        [{ handle: "term_closed", verdict: "live", connected: false, writable: false }],
+        [{ terminalHandle: "term_closed", state: "done", title: "x" }],
+        /not live and writable/,
+      ],
+      [
+        "term_noagent",
+        [{ handle: "term_noagent", verdict: "live", connected: true, writable: true }],
+        [],
+        /no subagent record/,
+      ],
+      [
+        "term_working",
+        [{ handle: "term_working", verdict: "live", connected: true, writable: true }],
+        [{ terminalHandle: "term_working", state: "working", title: "x" }],
+        /not idle \(state=working\)/,
+      ],
+      [
+        "term_waiting",
+        [{ handle: "term_waiting", verdict: "live", connected: true, writable: true }],
+        [{ terminalHandle: "term_waiting", state: "waiting", title: "x" }],
+        /not idle \(state=waiting\)/,
+      ],
+    ];
+    for (const [handle, terminals, agents, pattern] of cases) {
+      const result = runSeat([...args, "--terminal", handle], { env: orcaEnv(terminals, agents) });
+      assert.equal(result.status, 1, `${handle}: ${result.output}`);
+      assert.match(result.output, pattern, handle);
+      assert.ok(!result.stdout.includes("worker-start"), handle);
+    }
+  } finally {
+    rmSync(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test("harness without launch placeholders rejects resume and keep-open keep", () => {
+  const fixture = makeOrcaFixture();
+  try {
+    const verifier = [
+      "preview",
+      "--repo",
+      fixture.root,
+      "--role",
+      "verifier",
+      "--executor-model",
+      "magpie/group/executor",
+    ];
+    let result = runSeat([...verifier, "--terminal", "term_x", "--keep-open", "close"]);
+    assert.equal(result.status, 1);
+    assert.match(result.output, /does not support --terminal term_x/);
+
+    result = runSeat([...verifier, "--terminal", "new", "--keep-open", "keep"]);
+    assert.equal(result.status, 1);
+    assert.match(result.output, /does not support --keep-open keep/);
+
+    result = runSeat([...verifier, "--terminal", "new", "--keep-open", "close"]);
+    assert.equal(result.status, 0, result.output);
+  } finally {
+    rmSync(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test("multi-token placeholders must be standalone argv elements", () => {
+  const fixture = makeFixture({
+    mutateConfig(config) {
+      config.harnesses.native[0] = "{title}-{launchTarget}";
+    },
+  });
+  try {
+    const result = runSeat(["preview", "--repo", fixture.root, "--role", "executor"]);
+    assert.equal(result.status, 1);
+    assert.match(result.output, /must be a standalone argv element/);
+  } finally {
+    rmSync(fixture.root, { recursive: true, force: true });
   }
 });

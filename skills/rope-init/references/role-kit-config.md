@@ -22,8 +22,16 @@ its `family` directly.
   `{repo}`, `{role}`, `{harness}`, `{host}`, `{model}`, `{thinking}`,
   `{family}`, `{worktree}`, `{specFile}`, `{spec}`, `{title}`, and
   `{executorModel}` inside each argv element and spawns directly without a
-  shell, preserving task text and path argument boundaries. Unknown placeholders
-  and a seat referencing an unknown harness fail validation by name. Families
+  shell, preserving task text and path argument boundaries. Three placeholders
+  must be standalone argv elements and expand to zero or more items:
+  `{worktreeArgs}` is `["--worktree", "<selector>"]` for `new` and empty for an
+  existing terminal handle; `{keepOpenArgs}` is `["--keep-open"]` for
+  `--keep-open keep` and empty for `close`; `{launchTarget}` is `["--agent",
+  host, "--model", model, "--effort", thinking]` for `new` and
+  `["--terminal", handle]` for continuation. Unknown placeholders, embedded
+  multi-token placeholders, and a seat referencing an unknown harness fail
+  validation by name. A handle requires `{launchTarget}` and `{worktreeArgs}`;
+  `--keep-open keep` requires `{keepOpenArgs}`. Families
   are project-declared; never infer them from model names. The two HY seats use
   one family; Pi executor and verifier routing groups may use different family
   values when the project declares them.
@@ -103,11 +111,10 @@ orchestration`, `orca orchestration worker-start --help`), CodeBuddy 2.192.0
 (`codebuddy --help`), MiniMax Code 0.8.9 (`mcode exec --help`), and Pi 1.12.0
 (`pi --help`) on 2026-12-30:
 
-- Native Orca new dispatch:
+- Native Orca dispatch:
   `["orca", "orchestration", "worker-start", "--environment", "local",
-  "--spec-file", "{specFile}", "--worktree", "{worktree}", "--agent", "{host}",
-  "--model", "{model}", "--effort", "{thinking}", "--task-title", "{title}",
-  "--json"]`
+  "--spec-file", "{specFile}", "{worktreeArgs}", "{keepOpenArgs}",
+  "{launchTarget}", "--task-title", "{title}", "--json"]`
 - CodeBuddy one-shot:
   `["codebuddy", "-p", "-y", "--model", "{model}", "--effort", "{thinking}",
   "{spec}"]`
@@ -673,13 +680,24 @@ receipt parsing, result classification, and automatic seat fallback are removed.
 `--repo <root>` defaults to the current directory and identifies the initiating
 worktree; `--json` emits machine-readable results.
 
-- `preview --repo <root> --role <executor|executorText|orchestrator|verifier>`
+- `preview --repo <root> --role <executor|executorText|orchestrator|verifier> --terminal <new|handle> --keep-open <keep|close>`
   prints the selected seat (`host/model`), harness, complete harness argv, cwd,
   and skipped seats without starting anything or mutating files; `family` and
   `thinking` are shown in the `seat` object of `--json` output. `--worktree`,
   `--spec-file`, and `--title` are accepted; preview without them shows
   `current`, `<spec-file>`/`<spec>`, and the inferred title so the shape matches a
-  real dispatch.
+  real dispatch. For templates with `{launchTarget}`, preview queries the host
+  tables and prints one `idle-subagents:` line listing each idle handle and its
+  last title (JSON: `idleSubagents`); `(none)` means no resumable subagent.
+- `--terminal` and `--keep-open` are required on both commands with no default.
+  `--terminal new` launches a fresh subagent; `--keep-open keep` adds the host
+  keep-open flag and `close` omits it. Coordinator decides continuation and
+  keep-open; the script never picks a handle or reuses automatically, and it
+  never releases terminals. Coordinator releases kept terminals when the task
+  line ends. For a handle, the script only checks two host tables: the terminal
+  must exist as live, connected, and writable, and its agent record must exist
+  with state `done`. Missing, exited, unlinked, working, blocked, or waiting
+  handles fail explicitly before launch.
 - Fixed roles use their configured `agents.<role>` seat. If that seat is marked
   failed in the initiating worktree's local failure file, selection fails with
   an explicit no-available-seat error.
@@ -690,8 +708,9 @@ worktree; `--json` emits machine-readable results.
   `family` differs from the executing model's family and which is not marked
   failed in the local failure file. Same-family seats and active local failures
   are skipped; no candidate is an explicit nonzero error.
-- `dispatch --repo <root> --role <role> [--executor-model <model>] --worktree
-  <selector> --spec-file <path> [--title <text>]` uses the same selection and
+- `dispatch --repo <root> --role <role> --terminal <new|handle> --keep-open
+  <keep|close> [--executor-model <model>] --worktree <selector> --spec-file
+  <path> [--title <text>]` uses the same selection and
   argv as `preview` and starts the harness directly with an argv array, no shell.
   `--spec-file` must be a readable regular file; `{spec}` is its UTF-8 content as
   one argument and `{specFile}` is its absolute path. `--title` defaults to the

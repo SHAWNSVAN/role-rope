@@ -17,22 +17,30 @@ const PLACEHOLDERS = new Set([
   "spec",
   "title",
   "executorModel",
+  "worktreeArgs",
+  "keepOpenArgs",
+  "launchTarget",
 ]);
+
+const MULTI_TOKEN_PLACEHOLDERS = ["worktreeArgs", "keepOpenArgs", "launchTarget"];
 
 function usage() {
   console.log(`dispatch-seat
 
 Usage:
-  node .rope/scripts/dispatch-seat.mjs preview --repo <root> --role <executor|executorText|orchestrator|verifier> [--executor-model <model>] [--worktree <selector>] [--spec-file <path>] [--title <text>] [--json]
-  node .rope/scripts/dispatch-seat.mjs dispatch --repo <root> --role <executor|executorText|orchestrator|verifier> [--executor-model <model>] --worktree <selector> --spec-file <path> [--title <text>] [--json]
+  node .rope/scripts/dispatch-seat.mjs preview --repo <root> --role <executor|executorText|orchestrator|verifier> --terminal <new|handle> --keep-open <keep|close> [--executor-model <model>] [--worktree <selector>] [--spec-file <path>] [--title <text>] [--json]
+  node .rope/scripts/dispatch-seat.mjs dispatch --repo <root> --role <executor|executorText|orchestrator|verifier> --terminal <new|handle> --keep-open <keep|close> [--executor-model <model>] --worktree <selector> --spec-file <path> [--title <text>] [--json]
 
 preview selects one seat, prints its full argv, and starts nothing. dispatch uses
 the same selection and argv and starts the harness directly without a shell or
 runtime limit.
+--terminal new starts a fresh subagent; a terminal handle continues an idle
+subagent terminal after checking the Orca terminal and agent tables.
+--keep-open keep adds the host keep-open flag; close does not.
 The local failure file is <repo>/.rope/seat-failures.local.tsv, owned by the
-initiating worktree and read-only to this tool. Existing-window reply, follow-up,
-and recovery remain native host commands; this tool only previews and starts new
-dispatches.`);
+initiating worktree and read-only to this tool. This tool only previews and
+starts dispatches; reply, follow-up, recovery, and release remain native host
+commands.`);
 }
 
 function fail(message) {
@@ -59,6 +67,8 @@ function parseArgs(argv) {
   const valueFlags = new Set([
     "--repo",
     "--role",
+    "--terminal",
+    "--keep-open",
     "--executor-model",
     "--worktree",
     "--spec-file",
@@ -107,6 +117,9 @@ function validateHarnessTemplate(name, template) {
     for (const match of element.matchAll(/\{([A-Za-z][A-Za-z0-9]*)\}/g)) {
       if (!PLACEHOLDERS.has(match[1])) {
         fail(`config.harnesses.${name}[${index}] contains unknown placeholder {${match[1]}}`);
+      }
+      if (MULTI_TOKEN_PLACEHOLDERS.includes(match[1]) && element !== `{${match[1]}}`) {
+        fail(`config.harnesses.${name}[${index}] placeholder {${match[1]}} must be a standalone argv element`);
       }
     }
   }
@@ -337,12 +350,75 @@ function resolveSpec(options, command) {
   }
 }
 
-function buildLaunch({ command, options, config, repoRoot, seat }) {
+function queryOrcaList(template, kind, repoRoot) {
+  const executable = template[0];
+  const args = [kind, "list", "--json"];
+  const environment = template.indexOf("--environment");
+  if (environment !== -1 && typeof template[environment + 1] === "string" &&
+      !template[environment + 1].includes("{")) {
+    args.push("--environment", template[environment + 1]);
+  }
+  const result = spawnSync(executable, args, { cwd: repoRoot, encoding: "utf8" });
+  if (result.error) fail(`cannot query Orca ${kind} list: ${result.error.message}`);
+  if (result.status !== 0) {
+    fail(`cannot query Orca ${kind} list: ${(result.stderr || result.stdout || `exit ${result.status}`).trim()}`);
+  }
+  let payload;
+  try {
+    payload = JSON.parse(result.stdout);
+  } catch {
+    fail(`Orca ${kind} list returned invalid JSON`);
+  }
+  if (payload.ok === false) fail(`Orca ${kind} list failed: ${payload.error ?? "unknown error"}`);
+  const rows = (payload.result ?? payload)[`${kind}s`];
+  if (!Array.isArray(rows)) fail(`Orca ${kind} list response is missing ${kind}s`);
+  return rows;
+}
+
+function resolveTerminalHandle({ terminal, template, lists }) {
+  if (terminal === "new") return null;
+  if (!template.includes("{launchTarget}") || !template.includes("{worktreeArgs}")) {
+    fail(`selected harness does not support --terminal ${terminal}: template lacks {launchTarget} and {worktreeArgs}`);
+  }
+  const row = lists.terminals.find((entry) => entry.handle === terminal);
+  if (!row) fail(`--terminal ${terminal}: no such terminal`);
+  if (row.verdict !== "live" || row.connected === false || row.writable === false) {
+    fail(`--terminal ${terminal}: terminal is not live and writable (verdict=${row.verdict ?? "unknown"})`);
+  }
+  const agent = lists.agents.find((entry) => entry.terminalHandle === terminal);
+  if (!agent) fail(`--terminal ${terminal}: terminal has no subagent record`);
+  if (agent.state !== "done") {
+    fail(`--terminal ${terminal}: subagent is not idle (state=${agent.state ?? "unknown"})`);
+  }
+  return terminal;
+}
+
+function queryLists(template, repoRoot) {
+  return {
+    terminals: queryOrcaList(template, "terminal", repoRoot),
+    agents: queryOrcaList(template, "agent", repoRoot),
+  };
+}
+
+function idleSubagents(lists) {
+  const live = new Set(lists.terminals.filter((row) =>
+    row.verdict === "live" && row.connected !== false && row.writable !== false
+  ).map((row) => row.handle));
+  return lists.agents.filter((row) => row.state === "done" && live.has(row.terminalHandle)).map((row) => ({
+    handle: row.terminalHandle,
+    title: typeof row.title === "string" ? row.title : "",
+  }));
+}
+
+function buildLaunch({ command, options, config, repoRoot, seat, terminalHandle }) {
   const harnessName = seat.harness;
   const template = config.harnesses[harnessName];
   if (!template) fail(`selected seat references unknown harness "${harnessName}"`);
   if (command === "dispatch") {
     if (!options.worktree) fail("dispatch requires --worktree <selector>");
+  }
+  if (options.keepOpen === "keep" && !template.includes("{keepOpenArgs}")) {
+    fail(`selected harness does not support --keep-open keep: template lacks {keepOpenArgs}`);
   }
   const worktree = options.worktree ?? "current";
   const spec = resolveSpec(options, command);
@@ -365,9 +441,22 @@ function buildLaunch({ command, options, config, repoRoot, seat }) {
     title,
     executorModel: options.executorModel ?? "",
   };
-  const argv = template.map((element) =>
-    element.replace(/\{([A-Za-z][A-Za-z0-9]*)\}/g, (_, key) => values[key])
-  );
+  const expansions = {
+    worktreeArgs: terminalHandle ? [] : ["--worktree", worktree],
+    keepOpenArgs: options.keepOpen === "keep" ? ["--keep-open"] : [],
+    launchTarget: terminalHandle
+      ? ["--terminal", terminalHandle]
+      : ["--agent", seat.host, "--model", seat.model, "--effort", seat.thinking],
+  };
+  const argv = [];
+  for (const element of template) {
+    if (element.startsWith("{") && element.endsWith("}") &&
+        MULTI_TOKEN_PLACEHOLDERS.includes(element.slice(1, -1))) {
+      argv.push(...expansions[element.slice(1, -1)]);
+      continue;
+    }
+    argv.push(element.replace(/\{([A-Za-z][A-Za-z0-9]*)\}/g, (_, key) => values[key]));
+  }
   if (!isNonEmptyString(argv[0])) fail(`harness "${harnessName}" produced an empty executable`);
   return {
     argv,
@@ -375,29 +464,29 @@ function buildLaunch({ command, options, config, repoRoot, seat }) {
   };
 }
 
-function describePreview(selection, launch, options) {
+function describePreview(selection, launch, options, idle) {
   if (options.json) {
-    console.log(
-      JSON.stringify(
-        {
-          command: "preview",
-          role: options.role,
-          seat: selection.seat,
-          seatLabel: seatLabel(selection.seat),
-          argv: launch.argv,
-          cwd: launch.cwd,
-          skipped: selection.skipped,
-        },
-        null,
-        2
-      )
-    );
+    const payload = {
+      command: "preview",
+      role: options.role,
+      seat: selection.seat,
+      seatLabel: seatLabel(selection.seat),
+      argv: launch.argv,
+      cwd: launch.cwd,
+      skipped: selection.skipped,
+    };
+    if (idle !== null) payload.idleSubagents = idle;
+    console.log(JSON.stringify(payload, null, 2));
     return;
   }
   console.log(`seat: ${seatLabel(selection.seat)}`);
   console.log(`harness: ${selection.seat.harness}`);
   console.log(`argv: ${JSON.stringify(launch.argv)}`);
   console.log(`cwd: ${launch.cwd}`);
+  if (idle !== null) {
+    const listed = idle.map((entry) => `${entry.handle} ${entry.title || "(no title)"}`).join("; ");
+    console.log(`idle-subagents: ${listed || "(none)"}`);
+  }
   for (const entry of selection.skipped) {
     console.log(`skipped: ${entry.seat} (${entry.reason})`);
   }
@@ -432,13 +521,35 @@ function main() {
     usage();
     return;
   }
+  if (!isNonEmptyString(options.terminal)) {
+    fail("--terminal is required: pass new or a subagent terminal handle");
+  }
+  if (!isNonEmptyString(options.keepOpen)) {
+    fail("--keep-open is required: pass keep or close");
+  }
+  if (!["keep", "close"].includes(options.keepOpen)) {
+    fail(`--keep-open must be keep or close, got "${options.keepOpen}"`);
+  }
   const repoRoot = path.resolve(options.repo ?? process.cwd());
   const config = loadConfig(repoRoot);
   const failures = readLocalFailures(repoRoot, Date.now());
   const selection = selectSeat({ config, options, failures });
-  const launch = buildLaunch({ command: options.command, options, config, repoRoot, seat: selection.seat });
+  const template = config.harnesses[selection.seat.harness];
+  const needsLists = template.includes("{launchTarget}") &&
+    (options.command === "preview" || options.terminal !== "new");
+  const lists = needsLists ? queryLists(template, repoRoot) : null;
+  const idle = options.command === "preview" && lists ? idleSubagents(lists) : null;
+  const terminalHandle = resolveTerminalHandle({ terminal: options.terminal, template, lists });
+  const launch = buildLaunch({
+    command: options.command,
+    options,
+    config,
+    repoRoot,
+    seat: selection.seat,
+    terminalHandle,
+  });
   if (options.command === "preview") {
-    describePreview(selection, launch, options);
+    describePreview(selection, launch, options, idle);
     return;
   }
   const status = runDispatch(selection, launch);
