@@ -2,38 +2,25 @@
 
 ## E2E Executor Rules
 
-Every e2e item carries a **mechanism label** — how the behavior is
-observable: `browser-walk` | `cli` | `api` | `file-inspect` |
-`judgment` | `credentialed` | `unreachable`. Executors are resolved
-against the **harness capability probe** at go/verify time (the tool
-surface this host actually exposes — browser automation, HTTP/CLI,
-file inspection), never frozen at shape:
+Every e2e item carries a **mechanism label** — how the behavior is observable: `browser-walk` | `cli` | `api` | `file-inspect` | `judgment` | `credentialed` | `unreachable`. Executors are resolved against the **harness capability probe** at go/verify time (the tool surface this host actually exposes — browser automation, HTTP/CLI, file inspection), never frozen at shape:
 
-- mechanism covered by a probed tool ⇒ **agent** runs it; record
-  `agent_passed` + the tool + evidence. Browser automation on the host
-  makes every `browser-walk` item agent-runnable — a UI item is parked
-  on `user` only when driving it needs human judgment.
-- covered but touching restart / deploy / shared-write / expensive
-  operations ⇒ **agent-with-gate**; approval first.
-- `judgment` (taste, sign-off), `credentialed` (2FA, private session),
-  `unreachable` ⇒ **user** — the durable human classes.
-- out of scope ⇒ `not-run` with reason + user-accepted waiver.
+- WHEN a probed tool covers the mechanism ⇒ **agent** runs it; record `agent_passed` + the tool + evidence. Browser automation on the host makes every `browser-walk` item agent-runnable — park a UI item on `user` only WHEN driving it needs human judgment.
+- WHEN covered but touching restart / deploy / shared-write / expensive operations ⇒ **agent-with-gate**; approval first.
+- `judgment` (taste, sign-off), `credentialed` (2FA, private session), `unreachable` ⇒ **user** — the durable human classes.
+- WHEN out of scope ⇒ `not-run` with reason + user-accepted waiver.
 
-Write each item's `executor` and `decision` into `e2e.md`, and a `reason`
-for anything that will not run: an `agent-with-gate` item never starts
-without a recorded approval, and a kept-out item is recorded by its
-decision instead of dropped.
+Write each item's `executor` and `decision` into `e2e.md`, and a `reason` for anything that will not run: an `agent-with-gate` item MUST NOT start without a recorded approval, and a kept-out item is recorded by its decision instead of dropped.
 
-E2E items carry **real-environment behaviors only** (real APIs, real entrypoints, real data). Ticket-level unit validation lives in TDD evidence and never appears as an E2E item — no `covered_by_slice` bookkeeping: if it would be `covered_by_slice`, it does not belong in e2e.md at all.
+E2E items carry **real-environment behaviors only** (real APIs, real entrypoints, real data). Ticket-level unit validation lives in TDD evidence and MUST NOT appear as an E2E item — no `covered_by_slice` bookkeeping: if it would be `covered_by_slice`, it does not belong in `e2e.md` at all.
 
-Acceptance entries default to the project's runnable checks declared in `.rope/config.json` and `routes.md`. Only genuinely manual judgment is marked `manual: <reason>`; every non-manual entry must name runnable evidence (command plus expected observable result). There is no extra sign-off point.
+Acceptance entries default to the project's runnable checks declared in `.rope/config.json` and `routes.md`. Mark only genuinely manual judgment as `manual: <reason>`; every non-manual entry MUST name runnable evidence (command plus expected observable result). There is no extra sign-off point.
 
 ## Gate Approval Rules
 
 - Approve **actions**, not exact commands (e.g. restart local dev server).
 - Each approval: scope, risk, pass criteria, forbidden out-of-scope actions.
-- Go may pick commands; re-ask only if action/scope/risk/env/target changes.
-- Skipped agent-with-gate → go records `skipped_by_user_at_shape`, does not run.
+- Go may pick commands; re-ask ONLY WHEN action/scope/risk/env/target changes.
+- WHEN an agent-with-gate item is skipped THEN go records `skipped_by_user_at_shape` and does not run it.
 
 ## Vocabulary (do not blur)
 
@@ -50,12 +37,11 @@ Acceptance entries default to the project's runnable checks declared in `.rope/c
 | **Component slice** | A slice serving part of one user story; brief cites the story row + its own completion criteria; legal under tracer-bullet slicing |
 | **Prefactor** | A structural-enabling slice that makes later slices easy ("make the change easy, then make the easy change"); often the first source of wide parallelism |
 
-Upstream “spec/ticket” is upstream vocabulary only; keep Rope names in artifacts we write.
+Upstream "spec/ticket" is upstream vocabulary only; keep Rope names in artifacts we write.
 
 ## Edge Classification
 
-Every `Blocked by` edge gets exactly one label at shape; `seam-required`
-always blocks dispatch, `file-overlap` is mode-dependent:
+Every `Blocked by` edge gets exactly one label at shape; `seam-required` always blocks dispatch, `file-overlap` is mode-dependent:
 
 | Label | Test | Effect |
 | --- | --- | --- |
@@ -63,67 +49,29 @@ always blocks dispatch, `file-overlap` is mode-dependent:
 | **seam-required** | the downstream consumes a public seam the upstream must first create | blocks dispatch in both modes |
 | **methodology-order** | no overlap, no seam — only "reads better if done first" (e.g. instrumentation before refactor) | merge-order preference only; go dispatches across it |
 
-A missing label is a shape defect. "Feels safer sequential" is not a label —
-it is a merge-order preference at best.
+A missing label is a shape defect. "Feels safer sequential" is not a label — it is a merge-order preference at best.
 
 ## Slice granularity hard rules & anti-patterns
 
-- **Demo path (mandatory per slice):** the answer to "what can I demo when
-  this slice lands?" — a behavior, never a layer name ("schema done" fails).
-- **Lower bound:** the whole change fits one fresh context window ⇒ do not
-  make a multi-slice issue; recommend `rope-quick` — a one-window change pays more in orchestration than it earns.
-- **Upper bound:** one slice ≈ one fresh context window (default ~400 diff
-  lines / ~4 owned files); exceeded ⇒ re-cut on the spot.
-- **Even granularity (parallel makespan):** split large slices further until
-  same-wave slices have similar execution weight (owned files, estimated
-  diff, and test/verification scope), not merely under the cap. If one slice
-  is near the cap or clearly heavier than peers (e.g. >2× median owned
-  files/diff estimate), split it or move it to a serial wave; never split
-  below the lower bound/independent demo path.
-- **Owned files declaration (mandatory):** every slice lists explicit owned
-  files; same-wave overlaps are a `file-overlap` edge and serial wave in
-  both worktree and shared modes (worktree isolation removes index
-  contention, not merge-conflict cost).
-- **Narrow-first default:** the fresh-window upper bound is a
-  re-cut ceiling, not a sizing target — cut the smallest independently
-  verifiable behavior with its own demo path; more, thinner slices beat
-  fewer packed ones, and file-disjoint slices parallelize.
-- **Two-stage contract slices:** deep durability/concurrency/protocol work in
-  a contract slice is thin-interface + hardening; consumers block only on the
-  thin-interface half.
-- **Consumer sweep (seam migration):** a slice that moves/renames a shared
-  seam carries a mandatory Required-evidence entry — old-symbol
-  `grep`/import-graph assertion over the whole repo (zero hits, or every hit
-  accounted for). Owning the seam never owns the consumers; nobody else will
-  sweep (field evidence: two broken assembly files were in no slice's owned
-  files; `reply_queue` residue shipped for 6 days).
-- **Anti-patterns** (field evidence: mattpocock/skills pin 6654f6b6 —
-  horizontal slicing produced 26 tickets × ~20 agent runs each, 3/4 rework):
-  horizontal (per-layer) slicing; over-decomposition (trivial grouping lost);
-  acceptance criteria that are already true on the base commit, satisfiable
-  only by another ticket's work, or restatements of the request instead of
-  artifact-derived checks.
+- **Demo path (mandatory per slice):** the answer to "what can I demo when this slice lands?" — a behavior, never a layer name ("schema done" fails).
+- **Lower bound:** WHEN the whole change fits one fresh context window THEN do not make a multi-slice issue; recommend `rope-quick` — a one-window change pays more in orchestration than it earns.
+- **Upper bound:** one slice ≈ one fresh context window (default ~400 diff lines / ~4 owned files); WHEN exceeded THEN re-cut on the spot.
+- **Even granularity (parallel makespan):** split large slices until same-wave slices have similar execution weight (owned files, estimated diff, and test/verification scope), not merely under the cap. WHEN one slice is near the cap or clearly heavier than peers (e.g. >2× median owned files/diff estimate) THEN split it or move it to a serial wave; MUST NOT split below the lower bound/independent demo path.
+- **Owned files declaration (mandatory):** every slice lists explicit owned files; same-wave overlaps are a `file-overlap` edge and serial wave in both worktree and shared modes (worktree isolation removes index contention, not merge-conflict cost).
+- **Narrow-first default:** the fresh-window upper bound is a re-cut ceiling, not a sizing target — cut the smallest independently verifiable behavior with its own demo path; more, thinner slices beat fewer packed ones, and file-disjoint slices parallelize.
+- **Two-stage contract slices:** deep durability/concurrency/protocol work in a contract slice is thin-interface + hardening; consumers block only on the thin-interface half.
+- **Consumer sweep (seam migration):** WHEN a slice moves/renames a shared seam THEN it carries a mandatory Required-evidence entry — old-symbol `grep`/import-graph assertion over the whole repo (zero hits, or every hit accounted for). Owning the seam never owns the consumers; nobody else will sweep (field evidence: two broken assembly files were in no slice's owned files; `reply_queue` residue shipped for 6 days).
+- **Anti-patterns** (field evidence: mattpocock/skills pin 6654f6b6 — horizontal slicing produced 26 tickets × ~20 agent runs each, 3/4 rework): horizontal (per-layer) slicing; over-decomposition (trivial grouping lost); acceptance criteria that are already true on the base commit, satisfiable only by another ticket's work, or restatements of the request instead of artifact-derived checks.
 
 ## Wide refactor (expand–contract)
 
-One mechanical change with huge blast radius: do not slice it into fake
-independent pieces (tracer bullets still apply — but along the
-expand → migrate → contract chain, not across it).
-Sequence expand → migrate batch(es) → contract; `Kind: wide-refactor-*`;
-Blocked by along the chain; prefer green batches.
+One mechanical change with huge blast radius: MUST NOT slice it into fake independent pieces (tracer bullets still apply — but along the expand → migrate → contract chain, not across it).
+Sequence expand → migrate batch(es) → contract; `Kind: wide-refactor-*`; `Blocked by` along the chain; prefer green batches.
 
 ## Frontier, waves, rivers
 
 Read the slice graph from `Blocked by` edges — never guess it.
 
-- **Frontier** — slices with no unresolved blockers. Same-wave slices must
-  declare disjoint owned files in every execution mode and run concurrently;
-  overlapping owned files become a `file-overlap` edge and force a serial
-  wave.
-- **Wave** — one topological level of the graph; wave N+1 starts as wave N
-  clears.
-- **River** — a slice cluster with no edge, direct or transitive, to the rest
-  of the graph. Two rivers are two journeys: shape offers to split them into
-  separate issues (each its own pipeline, deliverable alone) or keeps one
-  issue and lets go run the rivers in parallel. Never merge rivers into one
-  slice to dodge the question.
+- **Frontier** — slices with no unresolved blockers. Same-wave slices MUST declare disjoint owned files in every execution mode and run concurrently; overlapping owned files become a `file-overlap` edge and force a serial wave.
+- **Wave** — one topological level of the graph; wave N+1 starts as wave N clears.
+- **River** — a slice cluster with no edge, direct or transitive, to the rest of the graph. Two rivers are two journeys: shape offers to split them into separate issues (each its own pipeline, deliverable alone) or keeps one issue and lets go run the rivers in parallel. MUST NOT merge rivers into one slice to dodge the question.
