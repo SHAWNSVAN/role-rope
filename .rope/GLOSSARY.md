@@ -122,10 +122,6 @@ _Avoid_: auto-fix, retry (too generic)
 The act of the verify model deciding on its own that a finding needs deeper inspection — either by reading more itself or by dispatching a read-only leaf (`explore`). Driven by the model's judgment, not by mechanical trigger rules.
 _Avoid_: upgrade, promote (mechanical connotation)
 
-**Upstream Harvest**:
-A maintenance workflow for this Rope repository that compares pinned external inspiration sources (initially Matt Pocock skills, optionally Trellis) against the last reviewed revision, produces a human-facing review brief of idea/reference changes, and only after human accept/adapt/ignore decisions lands changes into Rope-native skills or `.rope/` docs. Not a product skill shipped by `rope add`, and not automatic vendor merge.
-_Avoid_: sync (ambiguous with file copy), submodule update (mechanism only), one-time migration bridge (retired)
-
 **Acceptance Behavior**:
 The user- or caller-visible outcome a ticket or issue must make true. Layered (ADR 0009): **ticket-TDD** — each ticket's units proved by red→green at a shape-confirmed seam; **issue-BDD** — the Behavior Matrix is the issue's behavior spec (no slice pointers), walked at the real entrypoint by the end-of-issue reviewer; e2e.md carries real-environment behaviors only (`covered_by_slice` is deleted — anything that would earn it does not belong in e2e.md).
 _Avoid_: TDD as “write many unit tests then code”, acceptance test as synonym for issue-level verify only, re-running every green unit test at verify by default

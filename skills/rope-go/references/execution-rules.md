@@ -97,14 +97,14 @@ read-only worker with explicit instructions — no new role or script.
   re-checks only the changed parts. The first round that fails to shrink the
   must-fix set is Human Escalation Stop.
 - **Record and incremental reuse:** write `<issue>/task-review.md` with date,
-  reviewer identity/seat/worker type, verdict, reviewed commit, the frozen
-  manifest sha256, and `git hash-object` (or equivalent content hashes) of each
-  reviewed task document; record findings and fix/re-review rounds. If the
-  published task doc hashes and frozen manifest hash are unchanged since the
-  last `approve`, reuse that approval without re-review. If a task document,
-  its commands/paths/acceptance steps, or the manifest changes, re-review only
-  the changed documents/diffs before the next dispatch and append the delta
-  verdict/hashes.
+  reviewer identity/seat/worker type, verdict, reviewed commit, and
+  `git hash-object` (or equivalent content hashes) of each reviewed task
+  document; record findings and fix/re-review rounds. If the published task
+  doc hashes and manifest criteria are unchanged since the last `approve`,
+  reuse that approval without re-review. If a task document, its
+  commands/paths/acceptance steps, or the manifest criteria change, re-review
+  only the changed documents/diffs before the next dispatch and append the
+  delta verdict/hashes.
 
 ## Modes
 
@@ -149,12 +149,14 @@ never merges while a leaf is running that could touch the same paths.
 
 ## Delivery gate (coordinator side)
 
-Coordinator runs `rope-go/scripts/delivery-gate.mjs` once per action before
-main-branch delivery, not per segment; feature-branch operations do not use this gate.
+Coordinator runs `preflight`, `prepare`, and `merge` from
+`rope-go/scripts/delivery-gate.mjs` in order before main-branch delivery, not
+per segment; feature-branch operations do not use this gate.
 Config and approval evidence contract: [role-kit config reference](../../rope-init/references/role-kit-config.md). `prepare`
-accepts optional `approval-merge.json` evidence with `action`, `sha`,
-`approvedBy`, `quote`, `approvedAt`, `targetBranch`; missing/invalid/expired/
-mismatched evidence fails named without writing. Local `merge` accepts no approval/issue/config/evidence flags
+accepts optional `authorization` in `--evidence` with `actions` (`merge`),
+`approvedBy`, `quote`, `approvedAt`, optional `expiresAt`, and generates
+`approval-merge.json` bound to the candidate SHA and configured main branch;
+missing/invalid/expired/mismatched authorization fails named without writing. Local `merge` accepts no approval/issue/config/evidence flags
 and consumes only the exact full commit SHA passed from upstream independent
 acceptance for the explicit target worktree and target branch.
 
@@ -168,13 +170,11 @@ brief's external flags (`--tool`, `--repo`, `--config`, `--evidence-root`) to
 write the canonical Verifier verdict path directly; local `merge` is not an
 external-mode command and needs no config or evidence.
 
-**Summary-only consumption and migration from removed `merge --check-only`:**
-invoke each delivery command once per action and read only its printed
-PASS/FAIL/FAIL summary, HINT repair guidance, and exit status. `merge
---check-only` was removed with the local merge gate: use `preflight` for
-the sole precheck, `prepare` for
-acceptance/evidence binding, and `merge --repo <target-worktree>
---target-branch <branch> --candidate-sha <full-sha>` for local landing. Do not
+**Summary-only consumption:**
+read only each command's printed PASS/FAIL summary, HINT repair guidance, and
+exit status. `preflight` is the sole precheck, `prepare` binds acceptance
+evidence, and `merge --repo <target-worktree> --target-branch <branch>
+--candidate-sha <full-sha>` performs local landing. Do not
 read the gate source, recompute manifest/approval hashes, or duplicate
 dirty-tree/diff checks by hand in the normal flow; open the evidence files only
 when writing them or when a named FAIL needs judgment. Local `merge` is one

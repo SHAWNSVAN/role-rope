@@ -7,14 +7,13 @@
   prd.md
   tasks.md
   e2e.md
-  manifest.json   # frozen judgment basis (criteria git blob hashes, acceptance, budget)
+  manifest.json   # judgment basis (criteria git blob hashes, acceptance, budget)
   map.md   # optional: one fact per line, path + date; shared leaf orientation
 ```
 
 ## `manifest.json`
 
-Per-issue judgment basis, generated at shape and frozen once grill confirms
-the package. Repo-level `.rope/config.json` holds check command, check
+Per-issue judgment basis, generated at shape and confirmed with the package. Repo-level `.rope/config.json` holds check command, check
 scripts, seats, and worktree setup; keep the two separate. Issue-level
 manifest:
 
@@ -32,12 +31,11 @@ Required fields: non-empty `issue`, `criteria` array (each entry has `path` and
 `acceptance` array, `budget` object. Each `acceptance` entry defaults to a
 runnable project check command from `.rope/config.json`/`routes.md`; only
 genuinely manual judgment is marked `manual: <reason>`. Non-manual entries must
-name runnable evidence; there is no extra sign-off point. Manifest hash is the sha256 of the
-manifest file bytes. Gate compares each `blob` against
-`git rev-parse <candidateSha>:<path>`, so shape freezes blobs rather than file
-bytes. Changing the manifest or a criteria path/blob requires re-running shape
-to produce a new manifest hash; the old verdict is then invalid and a new
-dispatch record is required.
+name runnable evidence; there is no extra sign-off point. The gate compares
+each `blob` against `git rev-parse <candidateSha>:<path>`; format fixes do not
+freeze a manifest hash or trigger re-freeze. WHEN the manifest or a criteria
+path/blob changes THEN re-run shape and re-check the criteria against the
+candidate.
 
 ## `prd.md`
 
@@ -208,9 +206,9 @@ records it after reading sources and before writing code, and returns it as
 evidence; `none` requires the checked non-applicability reason. It is not a
 second approval round. See [package readiness](architecture-continuity.md#package-readiness-gate).
 
-`manifest.json` is frozen after grill confirmation. Edits to the manifest or
-its criteria paths/blobs after freeze follow the re-shape path: new manifest
-hash, invalid old verdict, new dispatch record.
+`manifest.json` is confirmed with the package. WHEN the manifest or its
+criteria paths/blobs change THEN follow the re-shape path and re-check the
+criteria against the candidate.
 
 `Verification` granularity: default is **focused** — the seam
 tests and guards the slice can affect, seconds not minutes. The full

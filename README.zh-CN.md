@@ -62,12 +62,12 @@ Orchestrator、Executor、Verifier）；它检测已安装的派发宿主预设�
 写入任务在独立 worktree 里执行，并带有生成的 `AGENTS.override.md`（只读任务可
 共享固定检出）。主分支本地 merge 走 `.rope/scripts/delivery-gate.mjs`
 ——只针对配置的主分支，要求 fast-forward，并只接受独立验收通过的显式完整候选 SHA。
-Coordinator 每个动作只调用一次门，只读具名 PASS/FAIL 摘要，不在
+Coordinator 按顺序执行 preflight、prepare、merge，只读具名 PASS/FAIL 摘要，不在
 正常流程手算复检，也不在自己的会话里轮询长时间等待。收稿使用配置宿主的原生编排信号（完成、提问、升级、停止）；信号只触发收稿
 或上级决定，从不授予验收或授权。Rope 不运行 Monitor 或轮询观察器。Orca 预设使用原生
 编排完成受管 worker 的启动、释放和续接，不启动宿主自带的编排技能来替代 Rope。
 
-没有自己的 `.rope/` 的子仓，可以由 Coordinator 显式传目标仓库、单配置文件与成对子仓证据根走外部模式；证据只落在管理目录，子仓不写 Rope 文件，仓库与配置身份绑定到证据及交付动作缓存。发行版 brief 脚本接收同样的显式参数并直接给出 Verifier 的规范 verdict 路径。可执行入口、绑定规则、旧证据重新备证据和人工恢复步骤见 role-kit 配置参考。
+没有自己的 `.rope/` 的子仓，可以由 Coordinator 显式传目标仓库、单配置文件与成对子仓证据根走外部模式；证据只落在管理目录，子仓不写 Rope 文件，仓库身份 `repoCommonDir` 绑定到证据。发行版 brief 脚本接收同样的显式参数并直接给出 Verifier 的规范 verdict 路径。可执行入口、仓库身份绑定和人工恢复步骤见 role-kit 配置参考。
 
 ## 有什么不一样
 
@@ -104,7 +104,7 @@ Coordinator 每个动作只调用一次门，只读具名 PASS/FAIL 摘要，不
 - **2026-12-23 · 合并门与许可**——面向主分支合并的 coordinator 侧 merge-only 门落地（静态检查后 fast-forward 合并）；本 fork 采用 MIT + NO CLAUDE 许可（MITNC-1.0）。
 - **2026-12-25 · 交付门通用化**——门扩展到 merge、push、publish，授权证据绑定 commit、主分支与发布版本/标签；merge 仍只允许 fast-forward。
 - **2026-12-26 · 发布前评审与原生编排**——任务文档加入独立发布前评审并记录到 `task-review.md`；子代理问题先由直属上级处理；Orca worker 派发改用原生编排信号，移除 Monitor。
-- **2027-01-01 · 精简契约、未知回执与可选执行/编排风格**——`new` 派发要求 `--worktree` 为真实目录且 `AGENTS.override.md` 存在非空；override 只含规则与角色契约；包就绪合入唯一的发布前评审，`preview` 按需、diagnostics 按触发条件运行、收稿与 Return Gate 合并为一次对账、非主分支 Verifier 条件触发。中断/响应丢失统一记 `unknown`，`map.md` 记录被取代的复查行，评审双数报 `errors: N | completed: M/T`；`rope-init` 可经明确授权为执行者与编排者派工启用 `i-have-adhd` 输出风格（不含 Verifier）。
+- **2027-01-01 · 精简契约、未知回执与可选执行/编排风格**——`new` 派发要求 `--worktree` 为真实目录且 `AGENTS.override.md` 存在非空；override 只含规则与角色契约；包就绪合入唯一的发布前评审，`preview` 按需、收稿与 Return Gate 合并为一次对账、非主分支 Verifier 条件触发。中断/响应丢失统一记 `unknown`，`map.md` 记录被取代的复查行，评审双数报 `errors: N | completed: M/T`；`rope-init` 可经明确授权为执行者与编排者派工启用 `i-have-adhd` 输出风格（不含 Verifier）。
 
 ## 安装
 
@@ -127,7 +127,7 @@ npx git+https://github.com/SHAWNSVAN/role-rope.git add --target ./.agents/skills
 `.rope/scripts/`（`delivery-gate.mjs`、`dispatch-seat.mjs`、`prepare-worktree-brief.mjs`），并把
 `## Rope` 入口块合并进 `AGENTS.md`；
 `AGENTS.md` 不存在且只有 `CLAUDE.md` 时写入后者。只有已安装的 `delivery-gate.mjs`
-干跑通过后才算初始化完成；配置的 `check` 在 init 期间报告为未执行。完整契约见
+preflight 通过后才算初始化完成；配置的 `check` 在 init 期间报告为未执行。完整契约见
 [role-kit-config.md](skills/rope-init/references/role-kit-config.md)。
 
 
@@ -164,7 +164,7 @@ npx git+https://github.com/SHAWNSVAN/role-rope.git add --target ./.agents/skills
     prd.md          # 契约、矩阵来源、约束束
     tasks.md        # 切片 + 状态 + 评审结论
     e2e.md          # 分类过的端到端计划
-    manifest.json   # 冻结的判断依据（criteria blob、验收、预算）；rope-quick 豁免
+    manifest.json   # 判断依据（criteria blob、验收、预算）；rope-quick 豁免
     map.md          # 调查事实，一行一条
     verify.md       # 文书轮次
     task-review.md  # 任务文档发布前评审结论 + 哈希

@@ -8,7 +8,7 @@ fields, init detection preview (including CI entrypoint provenance without
 execution), installed project scripts, main-branch delivery (including
 exact-SHA local merge via explicit target worktree, target branch, and accepted
 full commit SHA with bounded five-git-subcommand fast-forward verification and no
-local checks/cache/waivers/ledger; prepare-run configured project check in an
+local checks/waivers; prepare-run configured project check in an
 isolated exact-candidate worktree with `projectCheck` recorded in
 `dispatch.json`; repair hints, canonical Verifier handoff binding with
 digest integrity (not author authentication), required-field-only

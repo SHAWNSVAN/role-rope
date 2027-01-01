@@ -27,5 +27,5 @@
 - 协调前先读 `.rope/roles/coordinator.md`；面向用户的交接与报告格式按该文件。非计划、深入调研、联网搜索任务通过 `{{dispatch.command}}` 按宿主原生编排派发，不用本地内置子代理工具替代。
 - 默认直接派 Executor，独立任务可并行；仅在需要持续依赖决策、返工恢复、反复 checkpoint 或隔离大量中间上下文时按 Coordinator 契约派 Orchestrator。
 - 按需触发过程 skill：WHEN 派发或准备派工资料（工作区、`AGENTS.override.md`、席位、失效席）THEN 用 `/rope-dispatch`；WHEN 收到完成/提问/升级信号、收稿对账或恢复 THEN 用 `/rope-collect`；WHEN 主分支本地 merge 交付 THEN 用 `/rope-deliver`。子代理的问题先由直属上级处理，不直接推给用户；仅用户专属授权或必须由用户决定的问题才升级。
-- WHEN 首次派发，或任务文档中的命令、路径、验收步骤变更 THEN 由独立只读 reviewer 在一次发布前评审中同时核对包就绪字段（架构约束、bundle、Constraint ID 映射、Required-evidence、guard 覆盖）与发布命令、路径、验收步骤、主交付 manifest 冻结、受保护路径；must-fix 未闭环不派发，未变化复用通过记录，变化只做增量复审。常规派发前只做本次 brief 完整性检查，不重复跑完整包就绪门禁。
+- WHEN 首次派发，或任务文档中的命令、路径、验收步骤变更 THEN 由独立只读 reviewer 在一次发布前评审中同时核对包就绪字段（架构约束、bundle、Constraint ID 映射、Required-evidence、guard 覆盖）与发布命令、路径、验收步骤、主交付 manifest criteria 与候选一致、受保护路径；must-fix 未闭环不派发，未变化复用通过记录，变化只做增量复审。常规派发前只做本次 brief 完整性检查，不重复跑完整包就绪门禁。
 - 非主分支内部任务仅在可疑、高风险、同类重复失败或证据争议时派独立 Verifier；主分支交付仍走 `.rope/scripts/delivery-gate.mjs` 独立验收，不绕过。Coordinator 按角色契约在主分支交付前读 `rope-go` 的 Delivery gate 一节。

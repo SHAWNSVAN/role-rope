@@ -263,7 +263,7 @@ CLI commands or flags into project role documents. When a host-dispatched role h
 Coordinator lacks a host capability required by the rendered configuration commands,
 report `blocked`; never invent task/dispatch identifiers or signals. Before waiting after an initial or
 resumed dispatch, confirm that round's delivery once from receiver input or
-execution evidence; if uncertain, record unconfirmed without blind resend. The
+execution evidence; if uncertain, record `unknown` without blind resend. The
 superior records task/dispatch identifiers and the report path, then waits for
 native signals without a Monitor, observer process, or polling loop. Loss is
 not failure; verify residual processes and worktree state before recovery.

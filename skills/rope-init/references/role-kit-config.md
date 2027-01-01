@@ -42,26 +42,18 @@ its `family` directly.
   template containing `{timeoutMs}` fails as an unknown placeholder, and
   `dispatch.timeoutMs` is rejected as unsupported input. Other `dispatch.*`
   settings below are unchanged.
-- `transports` and `heterogeneity` are removed from the selection contract and
-  rejected by `dispatch-seat.mjs`. Configure `harnesses` and per-seat
-  `family` instead.
 - `dispatch.command`, `dispatch.agent`, `dispatch.promptPrefix`,
   `dispatch.closeCommand`: non-empty strings; `promptPrefix` is the fixed first
   line of worktree dispatch prompts, `closeCommand` releases a settled native
   worker or closes its finished independent session.
-- `dispatch.executorSkill` (optional string): output-style skill name for
-  Executor and Orchestrator dispatch, written only by `rope-init` step 7b after
-  explicit consent and verified availability in the target Executor harness's
-  skills directory
-  (`i-have-adhd`, MIT, https://github.com/ayghri/i-have-adhd; shapes output —
-  lead with the next action, numbered steps, restate state, suppress tangents,
-  not a thinking-budget control). Refusal or install failure leaves the field
-  unset. `install-roles.mjs` derives `{{dispatch.executorSkillPrompt}}`:
-  empty when unset, otherwise `用 /<skill> skill 输出；Required-evidence 对账表与 errors: N | completed: M/T 优先，不因输出精简省略。`
-  Coordinator and Orchestrator role contracts append that value to Executor
-  dispatch prompt/spec first line; Coordinator also appends it when dispatching
-  Orchestrator. Verifier does not receive it, and `dispatch-seat.mjs` never
-  reads it.
+- `dispatch.executorSkill` (optional string): Executor/Orchestrator output-style
+  skill name, written only by `rope-init` step 7b after explicit consent
+  (`i-have-adhd`, MIT, https://github.com/ayghri/i-have-adhd). `install-roles.mjs`
+  derives `{{dispatch.executorSkillPrompt}}`: empty when unset, otherwise
+  `用 /<skill> skill 输出；Required-evidence 对账表与 errors: N | completed: M/T 优先，不因输出精简省略。`
+  Coordinator and Orchestrator role contracts append it to Executor and
+  Orchestrator dispatch prompts; Verifier does not receive it, and
+  `dispatch-seat.mjs` never reads it.
 - `dispatch.resumeCommand`: command to continue or resume a settled/stopped
   worker, or `"none"` when the host provides no supported resume command; rendered as
   `宿主未提供恢复命令，无需执行`, not as an executable command.
@@ -69,10 +61,10 @@ its `family` directly.
 ## Harness Templates
 
 Each harness is a direct argv string array; the script never builds a shell
-string. Templates verified against installed Orca 1.4.327 (`orca skills get
-orchestration`, `orca orchestration worker-start --help`), CodeBuddy 2.192.0
-(`codebuddy --help`), MiniMax Code 0.8.9 (`mcode exec --help`), and Pi 1.12.0
-(`pi --help`) on 2026-12-30:
+string. Templates (`orca-native`, `codebuddy-cli`, `mcode-cli`, `pi-cli`) verified
+on 2026-12-30 against Orca 1.4.327 (`orca skills get orchestration`),
+CodeBuddy 2.192.0 (`codebuddy --help`), MiniMax Code 0.8.9
+(`mcode exec --help`), and Pi 1.12.0 (`pi --help`):
 
 - Native Orca dispatch:
   `["orca", "orchestration", "worker-start", "--environment", "local",
@@ -87,51 +79,14 @@ orchestration`, `orca orchestration worker-start --help`), CodeBuddy 2.192.0
 - Pi one-shot:
   `["pi", "-p", "--model", "{model}", "--thinking", "{thinking}", "{spec}"]`
 
-Templates omit turn, step, tool, permission-mode, and session restrictions
-(`--max-turns`, `--max-steps`, `--tools`, other `--permission*` flags,
-`--no-session-persistence`, and similar flags) and use harness defaults. The
-sole permission exception is the user-approved CodeBuddy `-y`
-(`--dangerously-skip-permissions`) in `codebuddy-cli`: a headless CodeBuddy
-verifier cannot answer interactive file-read or report-write permission
-prompts, so `-y` pre-authorizes tool use inside the authorized workspace. That
-pre-authorization skips CodeBuddy's per-action permission checks for the whole
-run and is a residual risk: use it only in trusted or isolated worktrees with
-reviewed task text, never with untrusted prompts. No other harness template
-(`mcode-cli`, `pi-cli`, `orca-native`) may add `-y` or any other
-permission-bypass flag, and no template may add hidden equivalent limits
-elsewhere. Existing-window reply, follow-up, and request recovery stay native
-Orca entries and are not wrapped by `dispatch-seat.mjs`.
-
-## Init Detection Preview
-
-`rope-init` inspects the repo root directly for the project's existing static
-checks, project verification commands, recognizable entrypoints, and existing
-CI entrypoints with determinable provenance from manifests and conventional CI
-configs (for example `.github/workflows/*.yml`, `.gitlab-ci.yml`, `.circleci/`,
-Travis, Azure, Bitbucket, Buildkite, and Jenkinsfile). Inspection is read-only
-and never executes detected commands or CI workflows; all findings are reported
-as `not executed`.
-
-CI entrypoints are registered as `{ path, provider, evidence }` with the source
-path as evidence. `routesPrefill.ciEntrypoints` lists source paths and
-`routesPrefill.ciProvenance` carries that metadata so `.rope/routes.md` records
-the CI entrypoints and provenance. Locally runnable static checks and
-verification commands keep the existing check prefill. When only CI is found
-and no locally runnable command can be confirmed, report the provenance/source
-and leave check fields empty (`check`/`checkScripts`); do not derive commands
-from workflow prose. When nothing is found, those check fields stay empty.
-Malformed, empty, or unreadable CI material is skipped conservatively with a
-warning.
-
-The confirmed inventory prefills `.rope/routes.md` navigation fields and `.rope/config.json`
-`check`/`checkScripts` so the user confirms once; there is no extra sign-off
-point. Existing `.rope/config.json` values, `.rope/routes.md` content, project
-config, and manual customizations are preserved: fill only missing fields,
-never overwrite user content. Ask for a manual acceptance exception only with an
-explicit reason; every non-manual acceptance entry must name a runnable project
-check or other runnable evidence. `install-roles.mjs` validates with the canonical
-config validator, preserves existing config values, and reports the configured
-check as not executed during init.
+Omit turn, step, tool, permission-mode, and session restrictions (`--max-turns`,
+`--max-steps`, `--tools`, `--permission*`, `--no-session-persistence`, and
+similar flags) and use harness defaults. The sole permission exception is the user-approved CodeBuddy `-y`
+(`--dangerously-skip-permissions`) in `codebuddy-cli` for headless read-file and
+report-write in a trusted or isolated workspace; it skips per-action permission
+checks for that run, so never copy it to other harnesses. No template may add
+hidden equivalent limits or a runtime timeout. Existing-window reply, follow-up,
+and recovery stay native host entries.
 
 ## Installed Scripts
 
@@ -159,33 +114,26 @@ overwritten).
 Main-branch local merge uses `.rope/scripts/delivery-gate.mjs`; feature-branch
 operations do not use this gate. Local merge takes an explicit target worktree,
 target branch, and independently accepted full commit SHA, and reads neither
-config nor evidence. Invoke the gate once per action and
-consume only its named PASS/FAIL summary, HINT guidance, and exit status; do not
+config nor evidence. Run `preflight`, `prepare`, and `merge` in order and
+consume only their named PASS/FAIL summary, HINT guidance, and exit status; do not
 duplicate dirty-tree or diff checks by hand; see
 `rope-go/references/execution-rules.md` Delivery gate.
 
-**Migration from removed `merge --check-only`:** `merge --check-only` no longer
-exists. For config/manifest/binding previews use `preflight`; for acceptance and evidence binding
-use `prepare`; for local landing pass the accepted exact commit SHA to
-`merge --repo <target-worktree> --target-branch <branch> --candidate-sha
-<full-sha>`. Invoking
-`--check-only`, `--candidate <path>`, `--waive`/`--reason`, or legacy
-merge-only flags fails with `FAIL ARGS` and the migration hint.
+Removed flags such as `--check-only`, `--candidate <path>`, `--waive`/`--reason`,
+`--approval`, `--issue` on `merge`, and `--config`/`--evidence-root` on `merge`
+fail with `FAIL ARGS`.
 
 ### External Child Repository Delivery (M5/C4)
 
-Default same-repo calls keep using `<repo>/.rope/config.json` and evidence under
-`<repo>/.rope/issues/<slug>/`. External child mode is explicit: pass target
-repository `--repo <target-repo>` plus paired `--config <config-file>` and
-`--evidence-root <root>` on every command that reads or writes delivery
-evidence (`preflight`, `prepare`). Passing only one of `--config`/`--evidence-root` fails; a
-child repo without `.rope` never inherits the parent/coordinator config and the
-gate never creates `<target>/.rope`. Evidence is written and read only under
-`<root>/.rope/issues/<slug>/`. Git refs/checks always use the target
-repository. Config `check`/`checkScripts` remain target-repository-relative. Local `merge` is not an external-mode
-command: it accepts only `--repo`/`--coordinator`, `--target-branch`, and
-`--candidate-sha <full-sha>`, uses no config or evidence, and works directly on
-a child repository that has no `.rope`.
+Default same-repo mode uses `<repo>/.rope/config.json` and evidence under
+`<repo>/.rope/issues/<slug>/`. External child mode passes `--repo <target-repo>`
+plus paired `--config <config-file>` and `--evidence-root <root>` on every
+evidence command (`preflight`, `prepare`); passing only one fails. A child repo
+without `.rope` never inherits parent config and the gate never creates
+`<target>/.rope`. Evidence stays under `<root>/.rope/issues/<slug>/`; Git
+refs/checks and `check`/`checkScripts` use the target repo. Local `merge` is not
+an external-mode command: it takes only `--repo`/`--coordinator`,
+`--target-branch`, and `--candidate-sha <full-sha>`.
 
 Executable same-repo entry (ordinary project with `.rope/`):
 
@@ -214,49 +162,37 @@ node "$GATE" merge --repo "$CHILD" --target-branch <branch> \
   --candidate-sha <full-sha>
 ```
 
-Binding and isolation: `prepare` writes
-`<root>/.rope/issues/<slug>/repo-binding.json` with `schema: 1`,
-`repoCommonDir` = canonical realpath of `git -C <target> rev-parse
---git-common-dir` (shared by all worktrees of the same clone).
-Every external command that reads or writes evidence verifies this binding.
-Swapping evidence between repos,
-moving or re-cloning the target, or reusing the same SHA/slug in another repo
-fails named (`FAIL BINDING` / `BINDING`) without side effects. Same-repo
-worktrees keep the same common-dir binding. This identity does not prove
-authorship cryptographically; the trust boundary is the local trusted
-Coordinator and host interface.
+Binding: `prepare` writes `repo-binding.json` under
+`<root>/.rope/issues/<slug>/` with
+`schema: 1` and `repoCommonDir` = canonical realpath of `git -C <target>
+rev-parse --git-common-dir` (shared by all worktrees of one clone). Every
+external evidence command verifies it; cross-repo evidence, moved/re-cloned
+targets, or reused SHA/slug in another repo fail named `FAIL BINDING` /
+`BINDING` without side effects. Trust boundary is the local Coordinator and
+host interface, not cryptographic authorship proof.
 
-Re-binding and re-preparing old evidence: old evidence bound to another
-common-dir is rejected, not auto-rebound. Preserve/archive the
-old `<root>/.rope/issues/<slug>/` directory outside the active evidence tree,
-create a fresh issue directory with the same or new manifest and canonical
-Verifier verdict, then run `prepare` to write the new `repo-binding.json`.
-Never copy old approvals, dispatch, verdict or binding between repos/configs.
+Re-binding: old evidence bound to another `repoCommonDir` is rejected, not
+auto-rebound. Archive `<root>/.rope/issues/<slug>/`, create a fresh issue
+directory with the same or new manifest and canonical Verifier verdict, then
+run `prepare`. Never copy old approvals, dispatch, verdict or binding between
+repos.
 
-For a real host configuration example (including the host-preset dispatch
-commands), see the package README. Project `check` remains project- and
-management-defined and non-destructive until explicit approval.
-
-- `preflight --coordinator <path> --issue <slug>`: validate config and the
-  coordinator-side issue manifest without running checks or authorizing
-  delivery, reject a protected manifest tracked in coordinator HEAD/index or
-  committed on the target main branch, print `PASS PROTECTED` paths
-  (`.rope/config.json`, the issue `manifest.json`, config `checkScripts`), and
-  verify the coordinator-side manifest (`PASS MANIFEST <slug>`) without
-  freezing a manifest hash. It reads no
-  unrelated branch refs, so old branches keep historical manifest copies while
-  the cleaned target continues.
+- `preflight --coordinator <path> [--issue <slug>]`: validate config and
+  protected paths (`.rope/config.json`, the issue `manifest.json`, config
+  `checkScripts`), print `PASS PROTECTED`, and with `--issue` validate the
+  coordinator-side manifest (`PASS MANIFEST <slug>`) without freezing a hash.
+  Reject a protected manifest tracked in coordinator HEAD/index or committed on
+  the target main branch; unrelated historical branches are ignored.
 - `prepare --coordinator <path> --issue <slug> --candidate-sha <sha>
   --evidence <json>`: validate config, issue manifest, candidate commit,
   criterion blobs at the candidate, required evidence fields, the canonical
-  Verifier handoff conclusion, and optional explicit authorization. After
-  those validations pass and before writing anything, `prepare` executes the
-  configured `config.check` in a temporary detached worktree at the exact
-  candidate SHA, removes that worktree, and records `projectCheck` (schema,
-  candidate SHA, command, verdict SHA-256, result, exitCode, signal) in
-  `dispatch.json`; empty `config.check` records
-  `result:"not-configured"` with null exitCode/signal. Non-zero exit, signal,
-  or launch failure fails `FAIL CHECK` and writes no evidence.
+  Verifier conclusion, and optional explicit authorization. Before writing,
+  run `config.check` in a temporary detached worktree at the exact candidate
+  SHA, remove it, and record `projectCheck` (schema, candidate SHA, command,
+  verdict SHA-256, result, exitCode, signal) in `dispatch.json`; empty
+  `config.check` records `result:"not-configured"` with null exitCode/signal.
+  Non-zero exit, signal, or launch failure fails `FAIL CHECK` and writes no
+  evidence.
 
   The Verifier writes the canonical verdict and settles with
   the host first; `prepare` runs after that settlement and never writes,
@@ -265,105 +201,73 @@ management-defined and non-destructive until explicit approval.
   `.rope/issues/<slug>/verdict-<candidateSha>.md`; the path itself is
   candidate-bound.
 
-  `prepare` rejects `evidence.verdictFile` whenever present
-  (with a hint that the Verifier must write the canonical handoff directly),
-  never creates, copies, wraps, or rewrites that file, and requires the
-  canonical file to already exist. It
-  reads the existing bytes and the report must carry one unambiguous explicit
-  conclusion line in controlled grammar: `VERDICT: PASS` or `VERDICT: FAIL`
-  (case, whitespace, full-width colon, markdown emphasis, or optional heading
-  variations allowed; optional `--` reason), standalone `PASS` or `FAIL`, or
-  standalone `验收通过`, `验收失败`, `验收不通过`, or `验收未通过`; extra
-  heading/title or blank lines before it are tolerated with a `FORMAT
-  (advisory)` notice. Empty reports, ambiguous body prose, missing or
-  non-formal conclusions, quotes/examples/transcriptions, fenced, quoted,
-  bulleted, or indented blocks, and duplicated or conflicting conclusions fail
-  before any write.
+  `prepare` rejects `evidence.verdictFile` whenever present and requires the
+  canonical file `.rope/issues/<slug>/verdict-<candidateSha>.md` to already
+  exist; it never creates, copies, wraps, or rewrites it. The report must carry
+  one unambiguous explicit conclusion line in controlled grammar: `VERDICT: PASS` or `VERDICT: FAIL` (case, whitespace, full-width colon, markdown
+  emphasis, or optional heading variations allowed; optional `--` reason),
+  standalone `PASS` or `FAIL`, or standalone `验收通过`, `验收失败`, `验收不通过`,
+  or `验收未通过`; extra heading/title or blank lines before it are tolerated
+  with a `FORMAT (advisory)` notice. Empty reports, ambiguous body prose,
+  quotes/examples/transcriptions, fenced, quoted, bulleted, or indented blocks,
+  and duplicated or conflicting conclusions fail before any write.
 
-  `prepare` preserves the canonical file's raw bytes verbatim, writes
-  `dispatch.json` with `verdictSha256` computed only from those existing bytes,
-  and writes `approval-merge.json` when authorized. Acceptance evidence rests
-  on the canonical verdict file and candidate SHA binding; `prepare` parses
-  the same conclusion grammar and requires canonical evidence whose bytes
-  match `dispatch.json verdictSha256`. A FAIL verdict cannot pass `prepare`.
+  `prepare` preserves the canonical file bytes verbatim, writes
+  `dispatch.json` with `verdictSha256` from those bytes, and writes
+  `approval-merge.json` when authorized. A FAIL verdict cannot pass `prepare`.
 
-  Provenance limitation: these files are coordinator-
-  side local files; the gate verifies canonical handoff location,
-  candidate/manifest facts, and digest integrity, but it cannot
-  cryptographically authenticate the file author or prevent a deliberate
-  Coordinator from writing coordinator-side files, and it claims no host
-  attestation.
-  Stronger machine proof requires a separately approved host-attestation or
-  signed-artifact contract.
+  Provenance limitation: these are coordinator-side local files; the gate
+  verifies canonical handoff location, candidate/manifest facts, and digest
+  integrity, not file authorship or host attestation.
 
-  It never runs delivery, changes the main branch,
-  or rewrites the manifest/criteria. Validation aggregates independently
-  evaluable failures across config, evidence, candidate, manifest, verdict,
-  authorization, and existing-output conflicts; any failure writes no file
-  and prints an actionable `HINT <label>:` line. Existing identical evidence
-  is left unchanged; differing existing `dispatch.json` or approval targets
-  are rejected without writing any file and never overwrite a changed
-  canonical verdict.
+  It never runs delivery, changes the main branch, or rewrites the manifest;
+  validation aggregates independently evaluable failures and any failure
+  writes no file with an actionable `HINT <label>:` line. Existing identical
+  evidence is left unchanged; differing existing `dispatch.json` or approval
+  targets are rejected without writing.
 - `merge --repo <target-worktree> --target-branch <branch> --candidate-sha
-  <full-40-or-64-hex-sha>` (or `--coordinator <target-worktree>`): local
-  landing consumes the exact full commit SHA passed by upstream independent
-  acceptance; it rejects branch names, tags, abbreviated SHAs, and full SHAs
-  that do not resolve to an exact commit object (annotated tags, trees, blobs,
-  missing objects) with `FAIL CANDIDATE`. It accepts no `--issue`, `--approval`,
-  `--candidate <path>`, `--waive`/`--reason`, `--check-only`, `--config`, or
-  `--evidence-root`; no config, manifest, verdict, approval, evidence, ledger,
-  or configured project check is read or written, and no merge
-  override file is created. Errors name
-  the actual target worktree path and never fall back to the caller cwd.
-  It performs one operator command with at most five underlying `git`
-  subcommands on success:
+  <full-40-or-64-hex-sha>` (or `--coordinator <target-worktree>`): local landing
+  consumes the exact full commit SHA from upstream independent acceptance;
+  branch names, tags, abbreviated SHAs, and non-commit objects fail
+  `FAIL CANDIDATE`. Accepts no `--issue`, `--approval`, `--candidate <path>`,
+  `--waive`/`--reason`, `--check-only`, `--config`, or `--evidence-root`; reads
+  no config, manifest, verdict, approval, evidence, or check. Errors name the
+  actual target worktree path, never cwd. One operator command with at most
+  five `git` subcommands on success:
   1. `git status --porcelain=v2 --branch --untracked-files=all --ignored=no -z`
-     snapshots the checked-out branch and cleanliness; wrong branch/detached HEAD
-     fails `FAIL BRANCH`, and staged, unstaged, or non-ignored untracked paths
-     fail `FAIL WORKTREE` with readable path names. Git-ignored files are
-     allowed and left intact; merge never clears, stashes, or overwrites user
-     files.
-  2. `git rev-parse --verify --end-of-options <sha>^{commit}` verifies the exact
-     commit object and rejects anything that peels to a different SHA.
-  3. `git merge-base --is-ancestor <current-HEAD> <candidate>` enforces
-     fast-forward only; divergent or already-ahead targets fail
-     `FAIL FAST-FORWARD` without moving refs.
-  4. `git merge --ff-only --no-overwrite-ignore <candidate>` fast-forwards the
-     checked-out target branch without creating a merge commit; a merge failure
-     (including an ignored-file collision) fails `FAIL MERGE` and preserves user
+     — wrong branch/detached HEAD fails `FAIL BRANCH`; staged, unstaged, or
+     non-ignored untracked paths fail `FAIL WORKTREE`. Git-ignored files are
+     allowed and left intact.
+  2. `git rev-parse --verify --end-of-options <sha>^{commit}` — exact commit
+     object only.
+  3. `git merge-base --is-ancestor <current-HEAD> <candidate>` — fast-forward
+     only; divergent or already-ahead targets fail `FAIL FAST-FORWARD`.
+  4. `git merge --ff-only --no-overwrite-ignore <candidate>` — failure
+     (including ignored-file collision) fails `FAIL MERGE`, preserving user
      files and refs.
   5. Final `git status --porcelain=v2 --branch --untracked-files=all
-     --ignored=no -z` rechecks branch, dirty paths, and exact HEAD; mismatch
-     fails `FAIL HEAD`/`FAIL BRANCH`/`FAIL WORKTREE` instead of success. Only
-     exact final HEAD equal to the candidate SHA on the requested branch prints
-     `MERGED <branch> <old-sha> -> <candidate-sha>` and exits 0; already at the
-     candidate SHA is idempotent success. Failures exit 1 with a named
-     `FAIL <label>` and `HINT <label>` where actionable.
-  Any `.rope/issues/*/manifest.json`
-  committed in coordinator HEAD/index or target branch still blocks
-  `preflight`/`prepare` (not local merge, which reads no manifest); unrelated
+     --ignored=no -z` — mismatch fails `FAIL HEAD`/`FAIL BRANCH`/`FAIL WORKTREE`.
+     Only exact final HEAD equal to the candidate on the requested branch
+     prints `MERGED <branch> <old-sha> -> <candidate-sha>` and exits 0; already
+     at that SHA is idempotent success. Failures exit 1 with named `FAIL <label>` and `HINT <label>` where actionable.
+  Any `.rope/issues/*/manifest.json` committed in coordinator HEAD/index or
+  target branch still blocks `preflight`/`prepare` (not local merge); unrelated
   historical branches do not participate.
 
 ## Approval Evidence
 
-Coordinator writes approval evidence only after explicit user consent:
-`approval-merge.json` generated by `prepare` from explicit `authorization`
-input. Local merge accepts no approval flag, does not read approval files, and
-consumes only the explicit accepted SHA; approval evidence is recorded for
-audit, not consumed by delivery.
+Coordinator writes `approval-merge.json` via `prepare` only after explicit user
+consent; local merge reads no approval file and consumes only the accepted SHA.
+Consent to a task or change does not authorize delivery, and old or
+out-of-scope approvals cannot be reused.
 
-Consent to a task or change does not by itself authorize delivery. Old
-approvals, and approvals for a different action or outside the consent's scope,
-cannot be reused.
-
-Required fields: `action` (`merge`), `sha` (full 40/64 hex commit SHA bound
-exactly to the candidate), `approvedBy` (non-empty user identifier), `quote`
-(non-empty user authorization words; wildcard `*` and boolean placeholders are
-rejected), `approvedAt` (strict ISO 8601 time, rejecting calendar/time
-overflow), and `targetBranch` (default `delivery.mainBranch`, `main` by default,
-and must match the configured main branch). Optional `expiresAt` must be a valid
-strict ISO time and not in the past. Missing, invalid, expired, or mismatched
-action/SHA/branch fails by name and writes nothing.
+Generated fields: `action` (`merge`), `sha` (full 40/64 hex candidate SHA),
+`approvedBy` (non-empty user identifier), `quote` (non-empty authorization
+words; wildcard `*` and boolean placeholders rejected), `approvedAt` (strict
+ISO 8601 time), `targetBranch` (default `delivery.mainBranch`, `main`; must
+match configured main branch), optional `expiresAt` (strict ISO, not in the
+past). Missing, invalid, expired, or mismatched fields fail by name and write
+nothing.
 
 ### Prepare Evidence Input
 
@@ -384,32 +288,21 @@ by name and require refilling the evidence JSON.
   claims never pass.
 - `verdictFile` is not accepted: when present, `prepare` fails with an
   explicit hint. The independent Verifier writes the canonical handoff report
-  directly to `.rope/issues/<slug>/verdict-<candidateSha>.md` (candidate-bound
-  path); Coordinator/prepare never supplies, copies, wraps, or rewrites
-  verifier evidence. `prepare` requires that file to already exist and never
-  creates it. It validates the report's conclusion with the same controlled
-  grammar as G1: one unambiguous explicit conclusion line `VERDICT:
-  PASS`/`VERDICT: FAIL` (with formatting variants and optional `--` reason),
-  standalone `PASS`/`FAIL`, or standalone `验收通过`/`验收失败`/`验收不通过`/
-  `验收未通过`; optionally preceded only by format-only heading/title or blank
-  lines. Quoted text, examples, transcriptions, inline body references,
-  fenced/quoted/bulleted/indented blocks, empty files, and multiple or
-  conflicting conclusions are rejected. `prepare` preserves the canonical
-  file's raw bytes verbatim and computes `verdictSha256` only from those
-  existing bytes. Read-only dispatch where the Verifier cannot write that
-  coordinator-side path cannot produce machine-bound acceptance evidence;
-  Coordinator reports `blocked` instead of saving on the Verifier's behalf or
-  supplying a report file.
+  directly to `.rope/issues/<slug>/verdict-<candidateSha>.md`; `prepare`
+  validates its conclusion with the same grammar as above and preserves its
+  raw bytes verbatim for `verdictSha256`. Read-only dispatch where the Verifier
+  cannot write that coordinator-side path cannot produce machine-bound
+  acceptance evidence; Coordinator reports `blocked` instead of saving on the
+  Verifier's behalf or supplying a report file.
 - `authorization` (optional): explicit user consent. When present it requires
   non-empty `actions` (only `merge`), `approvedBy`, `quote`, and strict ISO
   `approvedAt`; optional `expiresAt` must be strict ISO and not in the past.
   `merge` produces `approval-merge.json`; local merge reads no approval file.
   Without `authorization`, no approval file is written.
 
-All inputs and output bytes are validated before any write. Existing target
-files with identical bytes stay unchanged (idempotent rerun); a differing
-existing `dispatch.json` or approval target rejects the run before writing any
-file. `prepare` never overwrites a changed canonical verdict file.
+All inputs and output bytes are validated before any write; existing identical
+files stay unchanged, differing `dispatch.json` or approval targets reject the
+run, and `prepare` never overwrites a changed canonical verdict.
 
 ```json
 {
@@ -429,121 +322,89 @@ file. `prepare` never overwrites a changed canonical verdict file.
 
 ## Dispatch Seat Selection Tool
 
-`rope-init` installs `.rope/scripts/dispatch-seat.mjs` byte-for-byte from the
-sibling `skills/rope-go/scripts/dispatch-seat.mjs` and keeps it executable. The
-public commands are only `preview`, `dispatch`, and `--help`; `record`,
-`history`, `unfreeze`, shared state, locks, migrations, capability probes,
-receipt parsing, result classification, and automatic seat fallback are removed.
-`--repo <root>` defaults to the current directory and identifies the initiating
-worktree; `--json` emits machine-readable results.
+`rope-init` installs `.rope/scripts/dispatch-seat.mjs` byte-for-byte from
+`skills/rope-go/scripts/dispatch-seat.mjs` and keeps it executable. Public
+commands: `preview`, `dispatch`, `--help`. `--repo <root>` defaults to cwd and
+identifies the initiating worktree; `--json` emits machine-readable output.
 
-- `preview --repo <root> --role <executor|executorText|orchestrator|verifier> --terminal <new|handle> --keep-open <keep|close>`
-  is an on-demand lookup, not a mandatory pre-dispatch round: run it when the
-  coordinator needs the `idle-subagents:` list to choose a handle or wants to
-  inspect seat/argv before a risky dispatch; `dispatch` performs the same
-  selection and validation itself. preview prints the selected seat
-  (`host/model`), harness, complete harness argv, cwd, and skipped seats
-  without starting anything or mutating files; `family` and `thinking` are shown
-  in the `seat` object of `--json` output. `--worktree`, `--spec-file`, and
-  `--title` are accepted; preview without them shows `current`,
-  `<spec-file>`/`<spec>`, and the inferred title so the shape matches a real
-  dispatch. For templates with `{launchTarget}`, preview queries the host tables
-  and prints one `idle-subagents:` line listing each idle handle and its last
-  title (JSON: `idleSubagents`); `(none)` means no resumable subagent. preview
-  never checks `AGENTS.override.md`.
-- `--terminal` and `--keep-open` are required on both commands with no default.
-  `--terminal new` launches a fresh subagent; `--keep-open keep` adds the host
-  keep-open flag and `close` omits it. Coordinator decides continuation and
-  keep-open; the script never picks a handle or reuses automatically, and it
-  never releases terminals. Coordinator releases kept terminals when the task
-  line ends. For a handle, the script only checks two host tables: the terminal
-  must exist as live, connected, and writable, and its agent record must exist
-  with state `done`. Missing, exited, unlinked, working, blocked, or waiting
-  handles fail explicitly before launch.
-- Fixed roles use their configured `agents.<role>` seat. If that seat is marked
-  failed in the initiating worktree's local failure file, selection fails with
-  an explicit no-available-seat error.
-- `verifier` requires `--executor-model <model>`. The script looks up that model
-  in the configured `agents` seats and reads its `family` field; unknown models
-  and missing or conflicting families are input errors. It scans
-  `agents.verifier` in configured order and selects the first seat whose
-  `family` differs from the executing model's family and which is not marked
-  failed in the local failure file. Same-family seats and active local failures
-  are skipped; no candidate is an explicit nonzero error.
+- `preview --repo <root> --role <executor|executorText|orchestrator|verifier>
+  --terminal <new|handle> --keep-open <keep|close>` is an on-demand lookup
+  (not mandatory): prints selected seat (`host/model`), harness, argv, cwd,
+  skipped seats, and `family`/`thinking` in `--json` `seat`, without starting
+  anything or checking `AGENTS.override.md`. `--worktree`, `--spec-file`, and
+  `--title` are accepted; omitted ones show `current`, `<spec-file>`/`<spec>`,
+  and the inferred title. For `{launchTarget}` templates, preview queries host
+  tables and prints one `idle-subagents:` line (JSON: `idleSubagents`); `(none)`
+  means no resumable subagent.
+- `--terminal` and `--keep-open` are required with no default. `--keep-open keep` adds the host keep-open flag; `close` omits it. The script never picks
+  or releases handles: Coordinator decides continuation and releases kept
+  terminals when the task line ends. For a handle, the script checks two host
+  tables — terminal live/connected/writable and agent record state `done`;
+  missing, exited, unlinked, working, blocked, or waiting handles fail before
+  launch.
+- Fixed roles use `agents.<role>`; a seat marked failed in the initiating
+  worktree's local failure file yields an explicit no-available-seat error.
+  `verifier` requires `--executor-model <model>`: the script looks up that
+  model's `family` in configured `agents`, scans `agents.verifier` in order,
+  and selects the first seat with a different `family` and no active local
+  failure. Unknown models, missing/conflicting families, or no candidate are
+  input errors.
 - `dispatch --repo <root> --role <role> --terminal <new|handle> --keep-open
   <keep|close> [--executor-model <model>] --worktree <dir> --spec-file
-  <path> [--title <text>]` uses the same selection and
-  argv as `preview` and starts the harness directly with an argv array, no shell.
-  `--worktree` must be an existing directory path, not a `current`/`active`/
-  `path:` selector; the child runs with inherited stdout/stderr in that
-  directory. For `--terminal new`, dispatch requires a readable non-empty
-  `<dir>/AGENTS.override.md` and fails before starting the harness when it is
-  missing or empty; `--terminal <handle>` skips that check. `--spec-file` must be
-  a readable regular file; `{spec}` is its UTF-8 content as
-  one argument and `{specFile}` is its absolute path. `--title` defaults to the
-  spec-file basename or role. The script imposes no runtime limit on
-  the child, propagates its exit status, and reports start failures, signal
-  termination, or nonzero exits clearly. It never modifies the failure file,
-  never infers seat failure from output, and never starts another seat after a
-  failure. CLI output, exit status, and acceptance reports belong to the caller.
-- Local failure state is the initiating worktree's
-  `.rope/seat-failures.local.tsv`, independent of the target `--worktree` and of
-  the Git common directory. Each non-empty line is exactly three tab-separated
-  fields: seat `host/model`, reason, and optional timezone-bearing ISO 8601
-  recovery time. Comparison uses the current process clock: a future recovery
-  time applies until then and expires naturally; an empty recovery time stays
-  failed until the line is deleted. A missing file means no failures. Invalid
-  columns, seats, reasons, or times are explicit input errors. Humans add and
-  delete lines; the script only reads the file (no writes, locks, event store,
-  automatic recording, or output-based inference). Keep the file untracked, for
-  example in `.git/info/exclude` or `.gitignore`.
+  <path> [--title <text>]` uses the same selection and argv and starts the
+  harness directly with an argv array, no shell. `--worktree` must be an
+  existing directory path, not `current`/`active`/`path:`; the child inherits stdout/stderr
+  there. `--terminal new` requires a readable non-empty
+  `<dir>/AGENTS.override.md` before launch; `--terminal <handle>` skips this
+  check. `--spec-file` must be a readable regular file; `{spec}` is its UTF-8
+  content as one argument and `{specFile}` its absolute path. `--title`
+  defaults to spec-file basename or role. No runtime limit; exit status
+  propagates. The script never modifies the failure file, never infers seat
+  failure from output, and never starts another seat after a failure.
+- Local failure state: `.rope/seat-failures.local.tsv` in the initiating
+  worktree,
+  independent of `--worktree` and Git common dir. Each line is three
+  tab-separated fields: seat `host/model`, reason, optional timezone-bearing
+  ISO 8601 recovery time (future = active until then; empty = failed until
+  deleted). Missing file means no failures; invalid columns/seats/reasons/times
+  are input errors. Humans edit it; the script only reads it. Keep it
+  untracked (e.g. `.git/info/exclude` or `.gitignore`).
 
 ## Worktree Override
 
-`AGENTS.override.md` stays untracked at the worktree root. Generate it with:
+`AGENTS.override.md` stays untracked at the worktree root. Generate it from
+the project checkout root containing `.rope/scripts/`:
 
 ```bash
 node .rope/scripts/prepare-worktree-brief.mjs <worktree> <role> <issue-file>
 ```
 
-Run it from the project checkout root that contains the installed
-`.rope/scripts/`; pass the destination worktree and an absolute issue-file
-path. `<issue-file>` is kept for compatibility and must be a readable regular
-file, but its body is ignored: task content and Base/delivery metadata belong
-in the dispatch spec/brief passed to `dispatch-seat --spec-file` (or an absolute
-issue path in the dispatch message), with at least one of the two carrying the
-task. Copy this one-line metadata format into the spec/brief when needed:
+`<role>` is `executor`, `verifier`, or `orchestrator`. `<issue-file>` is kept
+for compatibility and must be readable, but its body is ignored: task content
+and Base/delivery metadata belong in the dispatch spec/brief passed to
+`dispatch-seat --spec-file` (or an absolute issue path), at least one carrying
+the task. Copy this one-line metadata format when needed:
 
 ```
 Base: <sha> | Delivery tool: `<delivery-gate.mjs>` | Target repo: `<repo>` | Delivery config: `<config>` | Evidence root: `<root>` | Issue slug: `<slug>` | Merge evidence: write the final independent verdict directly to `<root>/.rope/issues/<slug>/verdict-<sha>.md` for candidate `<sha>`.
 ```
 
-Use the `Merge evidence:` clause for Verifier delivery; omit it otherwise.
-Resolve the current shell's worktree selector with the host's selector query
-instead of parsing paths or listing all worktrees. The destination worktree may
-lack uncommitted `.rope/` files.
+Use `Merge evidence:` for Verifier delivery; omit otherwise. Resolve the
+worktree selector with the host's query, not path parsing. The destination
+worktree may lack uncommitted `.rope/` files. Generator rules:
 
-`<role>` is `executor`, `verifier`, or `orchestrator`. The generator:
+- starts from `<worktree>/AGENTS.md` (or `<worktree>/CLAUDE.md`) full text
+  and order;
+- deletes the complete `## 多代理流程` section and keeps every other section;
+- appends `## Role contract` with `.rope/roles/<role>.md` full text only; writes
+  no `## Task`, issue body, `Base:`, delivery metadata, or credentials;
+- refuses to overwrite a tracked `AGENTS.override.md`; otherwise writes
+  `<worktree>/AGENTS.override.md` and adds `/AGENTS.override.md` to
+  `.git/info/exclude` without changing existing entries or repeating on rerun.
 
-- starts from the worktree entry file full text and order, without summarizing
-  or rewriting: `<worktree>/AGENTS.md` when present, otherwise
-  `<worktree>/CLAUDE.md`;
-- deletes only sections the sub-role does not need — for Executor, Verifier,
-  and Orchestrator the complete `## 多代理流程` section, subsections included —
-  and keeps every other section;
-- appends `## Role contract` with `.rope/roles/<role>.md` full text only; it
-  writes no `## Task`, issue body, `Base:`, or delivery metadata and no
-  credentials;
-- refuses to overwrite a tracked `AGENTS.override.md`, otherwise writes
-  `<worktree>/AGENTS.override.md` and adds `/AGENTS.override.md` to the shared
-  local git exclude (`.git/info/exclude`) without changing existing entries,
-  tracked files, or repeating the entry on rerun.
-
-Coordinator and Orchestrator write the override; Executor and Verifier are
-read-only and must not modify it. Missing or empty override is reported as
-`blocked` (Executor) or `failed` (Verifier); writers do not dispatch a new
-subagent on it, and `dispatch-seat dispatch --terminal new` checks it before
-starting the harness.
+Coordinator and Orchestrator write it; Executor and Verifier read it and must
+not modify it. Missing or empty override is `blocked` (Executor) or `failed`
+(Verifier); `dispatch-seat dispatch --terminal new` checks it before launch.
 
 ### Shared Read-Only Dispatch
 
@@ -561,50 +422,33 @@ host cannot isolate it. Generic non-role-kit execution modes stay unchanged.
 
 ## Report Collection
 
-Reports land first at the agreed path the dispatch states (an issue record or
-dispatch-specified path); when a task forbids writing files, the recipient
-returns the complete report in its response and the superior records it in the
-issue record or saves the verdict verbatim. A `worker_done` completion notice
-is only a notification and normally carries that report path; when writing
-files is forbidden, return the complete report verbatim in the response.
-
-Configured host-native
-orchestration signals (completion, question, escalation, and stop) only trigger
-collection by the direct superior or a parent decision; they are neither
-acceptance nor authorization, and a native completion is not automatically a
-Rope `ready` or verdict.
-
-A manually launched Coordinator has no worker preamble; it reads its Coordinator
-role document (`.rope/roles/coordinator.md`) for host orchestration using the
-rendered `dispatch.command`, `dispatch.closeCommand`, and `dispatch.resumeCommand`.
-Host-dispatched roles use only the host-injected native orchestration protocol
-as the communication entry for dispatch follow-up, delivery confirmation,
-questions, escalation, completion, waiting, and recovery; it owns the exact
-commands, flags, identifiers, and wait semantics, so project role documents do
-not copy or hardcode host CLI commands or flags. `.rope/config.json` `harnesses`
-templates are the sole new-dispatch launch configuration; existing-window reply,
-follow-up, and recovery remain native host entries. When a host-dispatched role has no usable host-injected protocol, or a manually launched
-Coordinator lacks a host capability required by the rendered configuration commands,
-stop and report `blocked`; never invent task/dispatch identifiers or signals.
+Reports land first at the agreed dispatch path; when a task forbids writing
+files, the recipient returns the complete report in its response and the
+superior records it or saves the verdict verbatim. Host-native orchestration
+signals (completion, question, escalation, stop) only trigger collection or a
+parent decision, never acceptance or authorization; native completion is not
+automatically a Rope `ready` or verdict. New-dispatch launch configuration is
+`.rope/config.json` `harnesses`; existing-window reply, follow-up, and recovery
+stay native host entries. Never copy host CLI commands/flags into project role
+documents or invent task/dispatch identifiers; report `blocked` when the host
+protocol is unavailable.
 
 Action receipts use one three-tier vocabulary, defined here and referenced by
-role and rope-go documents (do not redefine elsewhere): `confirmed` means the
-result is positively verified from host records or execution evidence;
-`failed` means a decisive failure returned (normal nonzero exit or explicit
-error) with no interruption; `unknown` means interrupted, signaled, timed out,
-or host response lost, so the effect may or may not have occurred. For
-`unknown`, never rerun a side-effecting action before checking state: use the
-host's read-only status/request-status query or receipt file first, replay only
-with an idempotent request id when the host provides one, otherwise leave the
-result `unknown` for the coordinator to hand-fill the verified conclusion.
-Host records marked `unknown`, `failed`, or `stopped` never pass gates.
+role and rope-go documents (do not redefine elsewhere): `confirmed` means
+positively verified from host records or execution evidence; `failed` means a
+decisive failure (normal nonzero exit or explicit error) with no interruption;
+`unknown` means interrupted, signaled, timed out, or host response lost, so
+the effect may or may not have occurred. For `unknown`, never rerun a
+side-effecting action before checking state: verify residual processes and
+worktree state first, otherwise leave the result `unknown` for the coordinator
+to hand-fill the verified conclusion.
 
 After an initial or resumed dispatch, confirm delivery once for that round
-from receiver input or execution evidence before waiting; if uncertain, record
-`unknown` without blind resend.
-The superior records task/dispatch identifiers and the report path, then waits
-for native signals without a Monitor, observer process, or polling loop. Loss
-is not failure; verify residual processes and worktree state before recovery.
+from receiver input or execution evidence; if uncertain, record `unknown`
+without blind resend. Record task/dispatch identifiers and the report path,
+then wait for native signals without a Monitor, observer process, or polling
+loop. Loss is not failure; verify residual processes and worktree state before
+recovery.
 
 On a completion signal, do one 收稿对账 pass: read the report, record
 identifiers/path, and mechanically reconcile every Required-evidence item in
@@ -614,58 +458,35 @@ add a separate wait/read round for Return Gate.
 For non-main-branch internal tasks, dispatch an independent Verifier only on
 trigger: suspicion, high risk, repeated same-class failures, or disputed
 evidence. Main-branch delivery still follows `delivery-gate.mjs` and requires
-independent Verifier acceptance of the exact candidate commit; do not bypass it.
-Continue through `dispatch.resumeCommand`, or redispatch while preserving the
-prior record when the host provides no resume command.
+independent Verifier acceptance of the exact candidate commit; continue via
+`dispatch.resumeCommand`, or redispatch while preserving the prior record when
+the host provides no resume command.
 
 ## Rendering and Validation
 
-`rope-init` inspects the repo root directly for project static checks,
-verification commands, and entrypoints (not executed).
+`rope-init` inspects the repo root directly for static checks, verification
+commands, and entrypoints (not executed). The user confirms the host preset,
+seats (`{harness, host, model, thinking, family}` per fixed role and ordered
+verifier), and per-harness argv templates; no family or name inference, no
+baked-in defaults. Existing `.rope/config.json`, `.rope/routes.md`, roles, and
+custom fields are preserved; only missing fields are added.
 
-The user chooses only the
-dispatch host preset and the coding/reasoning executor, text/office executor,
-orchestrator, ordered verifier seats with harness and family, and per-harness
-argv templates; automatic family or name inference is not performed; built-in presets auto-fill `command`,
-`promptPrefix`, `closeCommand`, and `resumeCommand`, while `dispatch.agent`
-derives from selected coding/reasoning `executor.host` and each task uses its
-chosen executor seat's host/model/thinking; the agent writes them with `agents`
-to `.rope/config.json`.
-
-The user confirms auto-filled values;
-advanced overrides and the raw custom path apply only with no known preset or
-explicit custom choice. Existing config values are preserved and only missing
-fields added; existing custom fields, roles, and config bytes survive installer
-reruns. No model, host, thinking, seat order, family, harness template, or
-dispatch default is baked into role-kit templates.
-
-Templates use `{{path}}` placeholders, rendered
-by `install-roles.mjs` before writing new role files and merging the managed
-block into `AGENTS.md`, or into `CLAUDE.md` only when `AGENTS.md` is absent and
-`CLAUDE.md` exists.
-
-Native orchestration splits responsibility: the host owns transport, supervised
-worker lifecycle, native completion/question/stop signals, release, and
-follow-up delivery; Rope owns role contracts, task-document publication review,
-report-on-disk evidence, independent verification, and the delivery gate. Do
-not start or install a host-bundled orchestration skill to replace these roles.
+Templates use `{{path}}` placeholders rendered by `install-roles.mjs` before
+writing role files and merging the managed block into `AGENTS.md` (or
+`CLAUDE.md` when `AGENTS.md` is absent and `CLAUDE.md` exists).
 
 `install-roles.mjs` requires `agents` and `dispatch` and fails with a named
 upgrade hint when missing; `dispatch.resumeCommand: "none"` is valid.
 `delivery-gate.mjs` keeps legacy configs without `agents`/`dispatch`/`delivery`
-valid and validates each block only when present; malformed present fields fail
-with a named reason. `dispatch-seat.mjs` validates
-the selection config separately: it requires `harnesses`, non-empty seat
-`harness` references, and direct seat `family` values, and rejects removed
-`transports`/`heterogeneity` fields and `dispatch.timeoutMs` with named errors.
+valid and validates each block only when present. `dispatch-seat.mjs` requires
+`harnesses`, non-empty seat `harness` references, and direct seat `family`
+values, and rejects `transports`/`heterogeneity` and `dispatch.timeoutMs` with
+named errors.
 
-Missing/invalid agent/dispatch/delivery config writes
-nothing; post-write preflight failures leave already-written files in place; the
-installer never executes the configured project check during init and reports it
-as not executed. Existing `.rope/roles/*.md` files and custom content are
-preserved on rerun; installed `.rope/scripts/` copies are refreshed; existing
-config values stay while `/rope-init` asks only for missing fields.
-
-`check: ""`
-means the project has no runnable check: check fields stay empty and `prepare`
-records `projectCheck.result: "not-configured"` without a PASS.
+Missing/invalid agent/dispatch/delivery config writes nothing; post-write
+preflight failures leave already-written files in place; the installer never
+executes the configured project check during init and reports it as not
+executed. Existing `.rope/roles/*.md` and custom content are preserved on
+rerun; installed `.rope/scripts/` copies are refreshed. `check: ""` means no
+runnable check: check fields stay empty and `prepare` records
+`projectCheck.result: "not-configured"` without a PASS.

@@ -79,12 +79,12 @@ The installed role kit makes the roles explicit: Coordinator is the default
 user-facing seat, Orchestrator is added only when a campaign needs continuous
 dependency decisions, rework recovery, repeated checkpoints, or large-context
 isolation, and writing tasks run in independent worktrees with a generated
-`AGENTS.override.md` (read-only tasks may share a fixed checkout). Main-branch
-merge, push, and publish go through `.rope/scripts/delivery-gate.mjs` on the
-configured main branch; merge is fast-forward only. The
-Coordinator invokes the gate once
-per action and consumes only its named PASS/FAIL summary instead of duplicating
-checks by hand or polling long waits in its own session. Report collection uses configured
+`AGENTS.override.md` (read-only tasks may share a fixed checkout). Main-branch local merge goes through `.rope/scripts/delivery-gate.mjs` on the
+configured main branch; merge is fast-forward only and accepts only an
+explicitly accepted full candidate SHA. The Coordinator runs `preflight`,
+`prepare`, and `merge` in order and consumes only their named PASS/FAIL
+summaries instead of duplicating checks by hand or polling long waits in its
+own session. Report collection uses configured
 host-native orchestration signals (completion, question, escalation, and stop);
 they only trigger one 收稿对账 pass — record identifiers/path and reconcile
 Required-evidence with `errors: N | completed: M/T` — or a parent decision,
@@ -105,12 +105,11 @@ stays free of Rope files, and repository identity binds the evidence. The dispat
 Base/delivery metadata (including the canonical Verifier `Merge evidence:`
 path when applicable); `prepare-worktree-brief.mjs` generates rules and Role
 contract only. See the role-kit config reference for executable entries,
-binding rules, re-preparing old evidence, and manual recovery steps.
+repository-identity binding, and manual recovery steps.
 
 Real Orca external management config example (passed with `--config <file>`;
 `dispatch-seat.mjs` starts the selected seat through its configured `harnesses`
-argv template without a runtime timeout, while the receipt lookup remains
-read-only host evidence):
+argv template without a runtime timeout):
 
 ```json
 {
@@ -230,7 +229,7 @@ Use the `Merge evidence:` clause for Verifier delivery; omit it otherwise.
 - **2026-12-23 · Merge gate and license** — A coordinator-side merge-only gate lands for main-branch delivery (fast-forward merge after static checks); the fork adopts the MIT + NO CLAUDE license (MITNC-1.0).
 - **2026-12-25 · Delivery gate generalization** — The gate generalizes to merge, push, and publish with per-action approval evidence bound to commit, main branch, and publish version/tag; merge remains fast-forward only.
 - **2026-12-26 · Publication review and native orchestration** — Task documents gain an independent publication review recorded in `task-review.md`; sub-agent issues escalate parent-first; Orca worker dispatch uses native orchestration signals and Monitor is retired.
-- **2027-01-01 · Lean contract, unknown receipts, and optional assigned style** — New dispatch requires an existing `--worktree` directory and a non-empty `AGENTS.override.md`; `AGENTS.override.md` holds rules and Role contract only; package readiness merges into the single publication review, `preview` becomes on-demand, diagnostics run on triggers, collection and Return Gate become one 收稿对账 pass, and non-main-branch Verifier runs on trigger. Interrupted/lost-response outcomes get one `unknown` receipt definition, `map.md` records superseded recheck lines, reviews report `errors: N | completed: M/T`, and `rope-init` can enable `i-have-adhd` output style for Executor and Orchestrator dispatch with explicit consent.
+- **2027-01-01 · Lean contract, unknown receipts, and optional assigned style** — New dispatch requires an existing `--worktree` directory and a non-empty `AGENTS.override.md`; `AGENTS.override.md` holds rules and Role contract only; package readiness merges into the single publication review, `preview` becomes on-demand, collection and Return Gate become one 收稿对账 pass, and non-main-branch Verifier runs on trigger. Interrupted/lost-response outcomes get one `unknown` receipt definition, `map.md` records superseded recheck lines, reviews report `errors: N | completed: M/T`, and `rope-init` can enable `i-have-adhd` output style for Executor and Orchestrator dispatch with explicit consent.
 
 ## Install
 
@@ -303,7 +302,7 @@ executed during init. Full contract:
     prd.md          # contract, matrix source, constraint bundle
     tasks.md        # slices + statuses + review verdict
     e2e.md          # classified end-to-end plan
-    manifest.json   # frozen judgment basis (criteria blobs, acceptance, budget); rope-quick exempt
+    manifest.json   # judgment basis (criteria blobs, acceptance, budget); rope-quick exempt
     map.md          # investigation facts, one per line
     verify.md       # paperwork rounds
     task-review.md  # task-document publication review verdict + hashes

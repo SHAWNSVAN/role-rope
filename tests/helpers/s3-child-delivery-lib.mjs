@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
-import { spawnSync } from "node:child_process";
-import { spawnAsync } from "../lib/concurrency.mjs";
+import { spawn, spawnSync } from "node:child_process";
 import {
   cpSync,
   existsSync,
@@ -223,6 +222,21 @@ export function runGate(args, { cwd } = {}) {
     status: result.status,
     output: `${result.stdout ?? ""}${result.stderr ?? ""}`,
   };
+}
+
+function spawnAsync(command, args, options = {}) {
+  return new Promise((resolve) => {
+    const child = spawn(command, args, { ...options, stdio: ["ignore", "pipe", "pipe"] });
+    let stdout = "";
+    let stderr = "";
+    let error = null;
+    child.stdout.setEncoding("utf8");
+    child.stderr.setEncoding("utf8");
+    child.stdout.on("data", (chunk) => { stdout += chunk; });
+    child.stderr.on("data", (chunk) => { stderr += chunk; });
+    child.on("error", (spawnError) => { error = spawnError; });
+    child.on("close", (status, signal) => resolve({ status, signal: signal ?? null, stdout, stderr, error }));
+  });
 }
 
 export async function runGateAsync(args, { cwd } = {}) {

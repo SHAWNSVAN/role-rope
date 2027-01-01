@@ -27,7 +27,7 @@ import {
   writeFile,
   writeExternalEvidence,
   writeVerdict,
-} from "../experiments/s3-child-delivery/lib.mjs";
+} from "./helpers/s3-child-delivery-lib.mjs";
 
 
 function externalPreflight(fixture, label, repoOverride = null) {
