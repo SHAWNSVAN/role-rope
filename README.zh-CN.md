@@ -60,9 +60,9 @@ Orchestrator、Executor、Verifier）；它检测已安装的派发宿主预设�
 安装的角色套件把职责落到明处：Coordinator 是默认的面向用户席位；只有 campaign
 需要持续依赖决策、返工恢复、反复 checkpoint 或隔离大量上下文时才加 Orchestrator；
 写入任务在独立 worktree 里执行，并带有生成的 `AGENTS.override.md`（只读任务可
-共享固定检出）。主分支的 merge、push、publish 都走 `.rope/scripts/delivery-gate.mjs`
-——只针对配置的主分支；只有 merge 要求 fast-forward，合并、推送、发布主分支前
-取得用户同意。Coordinator 每个动作只调用一次门，只读具名 PASS/FAIL 摘要，不在
+共享固定检出）。主分支本地 merge 走 `.rope/scripts/delivery-gate.mjs`
+——只针对配置的主分支，要求 fast-forward，并只接受独立验收通过的显式完整候选 SHA。
+Coordinator 每个动作只调用一次门，只读具名 PASS/FAIL 摘要，不在
 正常流程手算复检，也不在自己的会话里轮询长时间等待。收稿使用配置宿主的原生编排信号（完成、提问、升级、停止）；信号只触发收稿
 或上级决定，从不授予验收或授权。Rope 不运行 Monitor 或轮询观察器。Orca 预设使用原生
 编排完成受管 worker 的启动、释放和续接，不启动宿主自带的编排技能来替代 Rope。
@@ -84,7 +84,7 @@ Orchestrator、Executor、Verifier）；它检测已安装的派发宿主预设�
 | **薄 verify** | 只查文书。它从不重审代码；它检查门真的关上了。 |
 | **配置驱动的角色套件** | `rope-init` 检测宿主预设，把选定的席位、派发和交付设置写进 `.rope/config.json`，并安装 `.rope/roles/` 与项目脚本；模板不固化模型或宿主默认值。 |
 | **任务文档发布前评审** | 一次独立只读评审同时核对包就绪字段（架构约束、约束束、Constraint ID 映射、Required-evidence、guard 覆盖）与任务文档、命令、路径和验收步骤；通过后的哈希可复用，变化后只做增量复审。 |
-| **主分支交付门** | merge、push、publish 统一走面向配置主分支的 coordinator 侧交付门；只有 merge 要求 fast-forward，合并、推送、发布主分支前取得用户同意。 |
+| **主分支交付门** | 本地 merge 走面向配置主分支的 coordinator 侧交付门；只要求 fast-forward，并只接受独立验收通过的显式完整候选 SHA。 |
 | **原生收稿** | 配置宿主启动受管 worker 并投递完成/提问/升级信号；信号只触发一次收稿对账（`errors: N | completed: M/T`）或上级决定，从不授予验收。中断或响应丢失记为 `unknown`，查清前不重跑有副作用的动作；非主分支内部任务仅在可疑/高风险/重复失败/证据争议时派独立 Verifier。 |
 
 ## 思路变迁

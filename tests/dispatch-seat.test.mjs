@@ -661,7 +661,6 @@ test("dispatch runs a slow harness without a timeout option and preview has no t
         promptPrefix: "Read AGENTS.override.md first.",
         closeCommand: "test-close --handle <id>",
         resumeCommand: "test-resume --stopped",
-        verifyReceiptCommand: "test-receipt --dispatch <dispatch_id>",
       };
       config.agents.executor = seat("slow", "slow-host", "slow-model", "high", "slow-family");
       config.harnesses.slow = ["node", fakePath, "sleep", "350", "{spec}"];
@@ -796,7 +795,6 @@ test("dispatch.timeoutMs and timeoutMs placeholder are rejected while other disp
       promptPrefix: "Read AGENTS.override.md first.",
       closeCommand: "test-close --handle <id>",
       resumeCommand: "test-resume --stopped",
-      verifyReceiptCommand: "test-receipt --dispatch <dispatch_id>",
     };
     writeConfig(fixture.root, allowed);
     const preview = previewJson([

@@ -15,7 +15,7 @@
   - `blocked_on_user`
   - `not_run_with_reason`
 - Terminal statuses are about **recorded outcomes** (with evidence); reuse them per [closeout and pruning](../../rope-clear/references/closeout-and-pruning.md#reuse-recorded-evidence) instead of re-running checks or E2E.
-- Run the read-only closeout summary (`inventory.mjs --repo <path> --issue <slug> --json`) and reuse its evidence pointers, diagnostics, and `nextStep`; keep manual judgment for same-class comparison, waiver applicability, prose replacement, and removal approval.
+- Reuse recorded evidence pointers from the issue records; keep manual judgment for same-class comparison, waiver applicability, prose replacement, and removal approval.
 - Evidence, waivers, and repeated-failure records follow [closeout and pruning](../../rope-clear/references/closeout-and-pruning.md#repeated-failures): first, second, and no-repeat dispositions are reviewable from recorded signatures/evidence, waivers stay applicable across prose/check changes, and no duplicate re-check instruction remains.
 - If `docs/HANDOFF.md` exists, it passes the handoff refresh check below.
 

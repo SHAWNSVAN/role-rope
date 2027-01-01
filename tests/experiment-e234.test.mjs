@@ -109,7 +109,7 @@ test("E4 external delivery report matches the isolated baseline contract", () =>
   for (const [name, script] of Object.entries(ENTRIES)) {
     const result = spawnSync(process.execPath, [script], { cwd: ROOT, encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
     assert.equal(result.status, 0, `${name} failed:\n${result.stderr}\n${result.stdout}`);
-    assert.match(normalizeReport(result.stdout), /\[E4\] SUMMARY 17 passed, 3 rejected/);
+    assert.match(normalizeReport(result.stdout), /\[E4\] SUMMARY 13 passed, 3 rejected/);
     assert.match(normalizeReport(result.stdout), /\[E4\] GATE <REPO>\/skills\/rope-go\/scripts\/delivery-gate\.mjs sha256=[0-9a-f]{12}/);
     assert.equal(normalizeReport(result.stderr), "");
   }

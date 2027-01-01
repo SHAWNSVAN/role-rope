@@ -163,7 +163,7 @@ test("installer copies project scripts from single sources and refreshes them", 
 
     const dryRun = spawnSync(
       process.execPath,
-      [join(target, ".rope", "scripts", "delivery-gate.mjs"), "dry-run", "--repo", target],
+      [join(target, ".rope", "scripts", "delivery-gate.mjs"), "preflight", "--repo", target],
       { encoding: "utf8" }
     );
     assert.equal(dryRun.status, 0, `${dryRun.stdout ?? ""}${dryRun.stderr ?? ""}`);
@@ -434,13 +434,13 @@ test("config with invalid delivery field reports a clear initialization failure"
   }
 });
 
-test("invalid config fails the delivery-gate dry-run and reports incomplete initialization", async () => {
+test("invalid config fails the delivery-gate preflight and reports incomplete initialization", async () => {
   const target = await mkdtemp(join(tmpdir(), "rope-init-dryrun-"));
   try {
     await writeConfig(target, { ...VALID_CONFIG, checkScripts: "../outside.sh" });
     const run = runInstaller(target);
     assert.equal(run.status, 1, run.output);
-    assert.match(run.output, /初始化未完成: dry-run failed/);
+    assert.match(run.output, /初始化未完成: preflight failed/);
     assert.match(run.output, /FAIL config/);
     await assertRolesAndAgents(target);
   } finally {
@@ -484,7 +484,7 @@ test("empty check fields initialize without executing any detected command", asy
     assert.deepEqual(config.checkScripts, []);
     const gate = spawnSync(
       process.execPath,
-      [join(ROOT, "skills", "rope-go", "scripts", "delivery-gate.mjs"), "dry-run", "--repo", target],
+      [join(ROOT, "skills", "rope-go", "scripts", "delivery-gate.mjs"), "preflight", "--repo", target],
       { encoding: "utf8" }
     );
     assert.equal(gate.status, 0, gate.stdout + gate.stderr);
@@ -538,7 +538,7 @@ test("installer and delivery gate share the same config validation contract", as
     assert.match(installer.output, /config\.agents\.executor\.host must be a non-empty string/);
     const gate = spawnSync(
       process.execPath,
-      [join(ROOT, "skills", "rope-go", "scripts", "delivery-gate.mjs"), "dry-run", "--repo", target],
+      [join(ROOT, "skills", "rope-go", "scripts", "delivery-gate.mjs"), "preflight", "--repo", target],
       { encoding: "utf8" }
     );
     assert.equal(gate.status, 1, gate.stdout + gate.stderr);

@@ -65,54 +65,6 @@ its `family` directly.
 - `dispatch.resumeCommand`: command to continue or resume a settled/stopped
   worker, or `"none"` when the host provides no supported resume command; rendered as
   `宿主未提供恢复命令，无需执行`, not as an executable command.
-- `dispatch.verifyReceiptCommand` (optional non-empty string): read-only host
-  lookup command accepting `<dispatch_id>`, `<task_id>`, and `<handle>`
-  placeholders. The gate runs it for `prepare`, `push`, and `publish`
-  whenever a verifier receipt is bound, and rejects a missing or failing
-  command with a named `VERIFIER_RECEIPT`/`H1` failure. Local merge does not
-  bind or verify a receipt.
-
-  Its JSON output
-  must have `ok: true` and authoritative dispatch/worker/projection records that
-  show `dispatch.status: "completed"`, `failureCount` 0 / no failure or
-  termination reason, `worker.state: "succeeded"`, projection stage/outcome
-  `succeeded`/`completed`/`succeeded`, matching dispatch id, task id, and handle,
-  and a launched effective agent/model/effort matching one configured
-  `agents.verifier` seat. Running, failed, stopped, unknown, and `ok: false`
-  records never pass.
-
-  Host presets prefill this field; existing configs must add
-  it before acceptance-bearing delivery verification.
-- `delivery` (optional): `mainBranch` default `main`, `remote` default `origin`,
-  `publishCommand`, `versionCommand`, and `tagPrefix` default `v`. Present values
-  must be non-empty strings; invalid values fail validation. Legacy configs without
-  `delivery` still work for `dry-run`, `push` defaults to `origin`, and
-  `publish` fails named when a required command is missing. Config is not read
-  by local merge.
-- `check`: required string containing the runnable project verification
-  command. Leave it as `""` only when the project has no runnable check.
-
-  `prepare` executes a non-empty configured check in a temporary detached
-  candidate worktree at the exact candidate SHA (never in the coordinator main
-  checkout) and records the result as `projectCheck` in `dispatch.json`; a
-  non-zero exit, signal termination, or launch failure fails `prepare` (named
-  `FAIL CHECK`) and writes no dispatch/approval evidence. Empty `check` records
-  `projectCheck.result: "not-configured"` with null exit/signal without
-  recording a check PASS.
-
-  `push`/`publish` acceptance relies on the canonical verdict and host-verified
-  acceptance evidence; they do not re-validate `projectCheck` or execute
-  `config.check` live. Missing or non-string `check` values still fail config
-  validation. Local merge never reads or runs config checks and keeps no check
-  cache.
-- `checkScripts`: array of repo-relative paths (default `[]`) whose content
-  participates in publish config validation and the protected-path check.
-- `seats`: object (default `{ executor: 1, verifier: 1 }`).
-- `worktreeSetup`: non-empty string (default `host-managed`), declaring how a
-  fresh worktree becomes testable (`repo contract in routes.md`).
-
-The worktree override filename is fixed to `AGENTS.override.md` at the worktree
-root, not a config field.
 
 ## Harness Templates
 
@@ -152,14 +104,13 @@ Orca entries and are not wrapped by `dispatch-seat.mjs`.
 
 ## Init Detection Preview
 
-`rope-init` runs `<skill-dir>/scripts/detect-harness.mjs` with `--repo <path>` once
-to preview both the host preset/seats and the project's existing static checks,
-project verification commands, recognizable entrypoints, and existing CI
-entrypoints with determinable provenance from manifests and conventional CI
+`rope-init` inspects the repo root directly for the project's existing static
+checks, project verification commands, recognizable entrypoints, and existing
+CI entrypoints with determinable provenance from manifests and conventional CI
 configs (for example `.github/workflows/*.yml`, `.gitlab-ci.yml`, `.circleci/`,
-Travis, Azure, Bitbucket, Buildkite, and Jenkinsfile). The preview comes from
-read-only inspection and never executes detected commands or CI workflows; both
-JSON and readable output report `"not executed"`.
+Travis, Azure, Bitbucket, Buildkite, and Jenkinsfile). Inspection is read-only
+and never executes detected commands or CI workflows; all findings are reported
+as `not executed`.
 
 CI entrypoints are registered as `{ path, provider, evidence }` with the source
 path as evidence. `routesPrefill.ciEntrypoints` lists source paths and
@@ -172,7 +123,7 @@ from workflow prose. When nothing is found, those check fields stay empty.
 Malformed, empty, or unreadable CI material is skipped conservatively with a
 warning.
 
-The preview prefills `.rope/routes.md` navigation fields and `.rope/config.json`
+The confirmed inventory prefills `.rope/routes.md` navigation fields and `.rope/config.json`
 `check`/`checkScripts` so the user confirms once; there is no extra sign-off
 point. Existing `.rope/config.json` values, `.rope/routes.md` content, project
 config, and manual customizations are preserved: fill only missing fields,
@@ -199,28 +150,25 @@ install, refreshing existing copies while preserving `.rope/roles/*.md` and
 
 The installed gate is generic: no repository-specific names, personal paths,
 or host-specific coupling; it uses only generic `.rope/config.json` keys,
-`.rope/issues/` evidence conventions, and git. Push/publish keep the existing
-untracked allowances for local `.rope/` content and worktree-root
-`AGENTS.override.md`; local merge rejects every staged, unstaged, and
-non-ignored untracked path (git-ignored files are allowed and never overwritten).
+`.rope/issues/` evidence conventions, and git. Local merge rejects every staged,
+unstaged, and non-ignored untracked path (git-ignored files are allowed and never
+overwritten).
 
 ## Delivery Gate
 
-Main-branch delivery uses `.rope/scripts/delivery-gate.mjs`; feature-branch
-operations do not use this gate. Pushes and publishes target the configured
-main branch (`delivery.mainBranch`, default `main`). Local merge takes an
-explicit target worktree, target branch, and independently accepted full commit
-SHA, and reads neither config nor evidence. Invoke the gate once per action and
+Main-branch local merge uses `.rope/scripts/delivery-gate.mjs`; feature-branch
+operations do not use this gate. Local merge takes an explicit target worktree,
+target branch, and independently accepted full commit SHA, and reads neither
+config nor evidence. Invoke the gate once per action and
 consume only its named PASS/FAIL summary, HINT guidance, and exit status; do not
 duplicate dirty-tree or diff checks by hand; see
 `rope-go/references/execution-rules.md` Delivery gate.
 
 **Migration from removed `merge --check-only`:** `merge --check-only` no longer
-exists. For config/manifest/binding previews use `preflight` (or `dry-run` for
-config and manifest shape without git); for acceptance and evidence binding
+exists. For config/manifest/binding previews use `preflight`; for acceptance and evidence binding
 use `prepare`; for local landing pass the accepted exact commit SHA to
 `merge --repo <target-worktree> --target-branch <branch> --candidate-sha
-<full-sha>`; push and publish keep their existing gates. Invoking
+<full-sha>`. Invoking
 `--check-only`, `--candidate <path>`, `--waive`/`--reason`, or legacy
 merge-only flags fails with `FAIL ARGS` and the migration hint.
 
@@ -230,14 +178,11 @@ Default same-repo calls keep using `<repo>/.rope/config.json` and evidence under
 `<repo>/.rope/issues/<slug>/`. External child mode is explicit: pass target
 repository `--repo <target-repo>` plus paired `--config <config-file>` and
 `--evidence-root <root>` on every command that reads or writes delivery
-evidence (`dry-run`, `preflight`, `prepare`, `push`, `publish`). Passing only one of `--config`/`--evidence-root` fails; a
+evidence (`preflight`, `prepare`). Passing only one of `--config`/`--evidence-root` fails; a
 child repo without `.rope` never inherits the parent/coordinator config and the
 gate never creates `<target>/.rope`. Evidence is written and read only under
-`<root>/.rope/issues/<slug>/`. Git refs/checks, push, version and publish
-commands always use the target repository; `dispatch.verifyReceiptCommand` runs
-from the evidence root `<root>` so management scripts can use
-evidence-root-relative paths or absolute paths. Config `check`/`checkScripts`
-remain target-repository-relative. Local `merge` is not an external-mode
+`<root>/.rope/issues/<slug>/`. Git refs/checks always use the target
+repository. Config `check`/`checkScripts` remain target-repository-relative. Local `merge` is not an external-mode
 command: it accepts only `--repo`/`--coordinator`, `--target-branch`, and
 `--candidate-sha <full-sha>`, uses no config or evidence, and works directly on
 a child repository that has no `.rope`.
@@ -250,10 +195,6 @@ node .rope/scripts/delivery-gate.mjs prepare --coordinator <repo> --issue <slug>
   --candidate-sha <sha> --evidence <evidence.json>
 node .rope/scripts/delivery-gate.mjs merge --repo <repo> --target-branch <branch> \
   --candidate-sha <full-sha>
-node .rope/scripts/delivery-gate.mjs push --coordinator <repo> --issue <slug> \
-  --approval .rope/issues/<slug>/approval-push.json
-node .rope/scripts/delivery-gate.mjs publish --coordinator <repo> --issue <slug> \
-  --approval .rope/issues/<slug>/approval-publish.json
 ```
 
 Executable external entry for a `.rope`-less child repository (management
@@ -271,20 +212,14 @@ node "$GATE" prepare --repo "$CHILD" --config "$MGMT/config.json" \
   --candidate-sha <sha> --evidence "$MGMT/evidence.json"
 node "$GATE" merge --repo "$CHILD" --target-branch <branch> \
   --candidate-sha <full-sha>
-node "$GATE" push --repo "$CHILD" --config "$MGMT/config.json" \
-  --evidence-root "$MGMT" --issue "$SLUG" \
-  --approval "$MGMT/.rope/issues/$SLUG/approval-push.json"
-node "$GATE" publish --repo "$CHILD" --config "$MGMT/config.json" \
-  --evidence-root "$MGMT" --issue "$SLUG" \
-  --approval "$MGMT/.rope/issues/$SLUG/approval-publish.json"
 ```
 
 Binding and isolation: `prepare` writes
 `<root>/.rope/issues/<slug>/repo-binding.json` with `schema: 1`,
 `repoCommonDir` = canonical realpath of `git -C <target> rev-parse
 --git-common-dir` (shared by all worktrees of the same clone).
-Every external command that reads or writes evidence verifies this binding;
-push/publish verify the same identity. Swapping evidence between repos,
+Every external command that reads or writes evidence verifies this binding.
+Swapping evidence between repos,
 moving or re-cloning the target, or reusing the same SHA/slug in another repo
 fails named (`FAIL BINDING` / `BINDING`) without side effects. Same-repo
 worktrees keep the same common-dir binding. This identity does not prove
@@ -292,40 +227,28 @@ authorship cryptographically; the trust boundary is the local trusted
 Coordinator and host interface.
 
 Re-binding and re-preparing old evidence: old evidence bound to another
-common-dir/config digest is rejected, not auto-rebound. Preserve/archive the
+common-dir is rejected, not auto-rebound. Preserve/archive the
 old `<root>/.rope/issues/<slug>/` directory outside the active evidence tree,
 create a fresh issue directory with the same or new manifest and canonical
-Verifier verdict, obtain fresh host-verified acceptance evidence, then run
-`prepare` to write the new `repo-binding.json`. Historical same-repo evidence
-without `repo-binding.json` may continue only when the same report bytes can be
-rebound by re-running `prepare` in external mode against the authoritative
-host receipt and existing output bytes agree; a legacy dispatch lacking
-`verifierReceipt` still fails by name. Never copy old approvals, dispatch,
-verdict or binding between repos/configs.
+Verifier verdict, then run `prepare` to write the new `repo-binding.json`.
+Never copy old approvals, dispatch, verdict or binding between repos/configs.
 
 For a real host configuration example (including the host-preset dispatch
-commands and read-only receipt lookup), see the package README. Keep
-`dispatch.verifyReceiptCommand` as the host's read-only authoritative lookup
-configured by `detect-harness.mjs`; it must require `ok:true` plus a completed/
-succeeded dispatch, worker, and projection record matching the task/dispatch/
-handle and configured verifier seat. Project `check`, `versionCommand`, and
-`publishCommand` remain project- and management-defined and non-destructive
-until explicit approval.
+commands), see the package README. Project `check` remains project- and
+management-defined and non-destructive until explicit approval.
 
-- `dry-run --repo <path>`: validate config and issue manifests without git or
-  checks, aggregating independent config and manifest failures.
 - `preflight --coordinator <path> --issue <slug>`: validate config and the
   coordinator-side issue manifest without running checks or authorizing
   delivery, reject a protected manifest tracked in coordinator HEAD/index or
   committed on the target main branch, print `PASS PROTECTED` paths
   (`.rope/config.json`, the issue `manifest.json`, config `checkScripts`), and
-  freeze `PASS MANIFEST <slug>: coordinator-side sha256=<hex>`. It reads no
+  verify the coordinator-side manifest (`PASS MANIFEST <slug>`) without
+  freezing a manifest hash. It reads no
   unrelated branch refs, so old branches keep historical manifest copies while
   the cleaned target continues.
 - `prepare --coordinator <path> --issue <slug> --candidate-sha <sha>
   --evidence <json>`: validate config, issue manifest, candidate commit,
-  frozen criterion blobs, evidence including `verifierReceipt`, host-verified
-  completed/succeeded verifier dispatch and seat identity, the canonical
+  criterion blobs at the candidate, required evidence fields, the canonical
   Verifier handoff conclusion, and optional explicit authorization. After
   those validations pass and before writing anything, `prepare` executes the
   configured `config.check` in a temporary detached worktree at the exact
@@ -358,21 +281,15 @@ until explicit approval.
   before any write.
 
   `prepare` preserves the canonical file's raw bytes verbatim, writes
-  existing-format `dispatch.json` with `verdictSha256` computed only from those
-  existing bytes, and writes per-action `approval-<action>.json` when
-  authorized. A FAIL verdict cannot pass G1, and digest binding plus
-  independent seat identity remain required. G1/H1 (used by
-  prepare/push/publish acceptance) parse the same conclusion grammar and
-  require canonical evidence whose bytes match `dispatch.json verdictSha256`
-  alongside valid dispatch candidate, manifest, and handle facts. Historical
-  evidence may continue only when the same existing report bytes can be
-  rebound through `prepare` to the authoritative host receipt; an old verdict
-  conclusion or legacy dispatch without `verifierReceipt` is never promoted to
-  new acceptance and fails `H1`/`prepare` by name.
+  `dispatch.json` with `verdictSha256` computed only from those existing bytes,
+  and writes `approval-merge.json` when authorized. Acceptance evidence rests
+  on the canonical verdict file and candidate SHA binding; `prepare` parses
+  the same conclusion grammar and requires canonical evidence whose bytes
+  match `dispatch.json verdictSha256`. A FAIL verdict cannot pass `prepare`.
 
   Provenance limitation: these files are coordinator-
   side local files; the gate verifies canonical handoff location,
-  candidate/manifest/handle facts, and digest integrity, but it cannot
+  candidate/manifest facts, and digest integrity, but it cannot
   cryptographically authenticate the file author or prevent a deliberate
   Coordinator from writing coordinator-side files, and it claims no host
   attestation.
@@ -424,84 +341,42 @@ until explicit approval.
      `FAIL <label>` and `HINT <label>` where actionable.
   Any `.rope/issues/*/manifest.json`
   committed in coordinator HEAD/index or target branch still blocks
-  `preflight`/`prepare`/`push`/`publish` (not local merge, which reads no
-  manifest); unrelated historical branches do not participate. `push`/`publish`
-  retain all their existing approval, acceptance, manifest, protected-path,
-  config, and binding gates.
-- `push --coordinator <path> --approval <file>`: requires current branch =
-  configured main branch, clean worktree (no tracked changes or untracked files
-  besides local `.rope/` content and untracked `AGENTS.override.md`), HEAD equal
-  to approval `sha`, approval `action:"push"` and matching `targetBranch`, and
-  fresh independent acceptance for the current HEAD SHA through the same
-  G1/G2/G3/G4/H1/BINDING evaluation used by prepare/push/publish (including canonical
-  `verdict-<HEAD>.md` PASS with matching `verdictSha256`, dispatch/evidence
-  binding, host receipt and verifier seat/handle, frozen manifest, repository
-  binding, and candidate identity); then runs `git push
-  <delivery.remote|origin> <mainBranch>`. Push does not execute `config.check`. Missing, boolean, or wildcard approval evidence refuses before any
-  external action.
-  Independently evaluable branch, clean-tree, HEAD, approval, and acceptance
-  failures aggregate as `FAIL <id>` plus `HINT <id>` before any push.
-- `publish --coordinator <path> --approval <file>`: requires current branch =
-  main branch, clean worktree, HEAD equal to approval `sha`, approval
-  `action:"publish"` and matching `targetBranch`, and the same fresh
-  independent acceptance for the current HEAD SHA before any publish side
-  effect. Requires non-empty `delivery.versionCommand` and
-  `delivery.publishCommand`; approval `version` must equal `versionCommand`
-  output, approval `tag` must equal `${delivery.tagPrefix}${version}` and point
-  to HEAD. Then runs `delivery.publishCommand` in the main checkout. Commands
-  are configured, never hard-coded to npm or a repository. Static branch,
-  clean-tree, HEAD, approval, acceptance, and configured-command failures
-  aggregate before any configured command runs; version and tag failures
-  aggregate before `delivery.publishCommand` runs.
+  `preflight`/`prepare` (not local merge, which reads no manifest); unrelated
+  historical branches do not participate.
 
 ## Approval Evidence
 
 Coordinator writes approval evidence only after explicit user consent:
-handwritten `.rope/issues/<slug>/approval.json`, or per-action
-`approval-<action>.json` generated by `prepare`. Push and publish read the
-chosen file with `--approval <path>`; local merge accepts no approval flag,
-does not read approval files, and consumes only the explicit accepted SHA.
-`prepare` may still record scoped authorizations for historical/audit evidence,
-but those files do not gate local merge.
+`approval-merge.json` generated by `prepare` from explicit `authorization`
+input. Local merge accepts no approval flag, does not read approval files, and
+consumes only the explicit accepted SHA; approval evidence is recorded for
+audit, not consumed by delivery.
 
-One explicit user consent may cover multiple actions when its scope names
-them. Each action records its own approval evidence with the matching `action`
-and may cite the same authorization; within that authorized scope, do not ask
-again. Consent to a task or change does not by itself authorize delivery. Old
+Consent to a task or change does not by itself authorize delivery. Old
 approvals, and approvals for a different action or outside the consent's scope,
 cannot be reused.
 
-Required fields: `action` (`push` or `publish` for gate-consumed approvals;
-`prepare` can still record historical `merge` approvals for audit, but local
-merge never reads them), `sha` (full 40/64 hex commit SHA bound exactly to
-candidate or current HEAD), `approvedBy` (non-empty
-user identifier), `quote` (non-empty user authorization words; wildcard `*` and
-boolean placeholders are rejected), `approvedAt`
-(strict ISO 8601 time, rejecting calendar/time overflow), and `targetBranch`
-(default `delivery.mainBranch`, `main` by default, and must match the
-configured main branch). `publish` additionally requires non-empty `version`
-and `tag`. Optional `expiresAt` must be a valid strict ISO time and not in the
-past. Missing, invalid, expired, or mismatched action/SHA/branch/version/tag
-fails by name and performs no action.
+Required fields: `action` (`merge`), `sha` (full 40/64 hex commit SHA bound
+exactly to the candidate), `approvedBy` (non-empty user identifier), `quote`
+(non-empty user authorization words; wildcard `*` and boolean placeholders are
+rejected), `approvedAt` (strict ISO 8601 time, rejecting calendar/time
+overflow), and `targetBranch` (default `delivery.mainBranch`, `main` by default,
+and must match the configured main branch). Optional `expiresAt` must be a valid
+strict ISO time and not in the past. Missing, invalid, expired, or mismatched
+action/SHA/branch fails by name and writes nothing.
 
 ### Prepare Evidence Input
 
 `prepare --evidence <json>` reads an object explicitly supplied by the
 Coordinator:
 
-- `handles`: `{ executor, verifier, orchestrator? }` non-empty role handles;
-  `verifier` must differ from `executor` and from any `orchestrator` handle
-  (`orchestrator` may be `null` when absent).
-- `verifierReceipt`: `{ dispatchId, taskId, handle, host?, agent?, model?,
-  effort? }` copied from the authoritative host verifier dispatch receipt;
-  `handle` must equal `handles.verifier` and the host lookup must prove a
-  completed, succeeded dispatch and a configured verifier seat. Missing fields
-  fail by their full path (`evidence.verifierReceipt.<field>`); caller-filled
-  receipt data without host lookup or `dispatch.verifyReceiptCommand` fails
-  closed.
-- `seats`: object recorded in `dispatch.json` (for example
-  `{ "executor": 1, "verifier": 1 }`).
-- `model`, `segment`: non-empty strings recorded in `dispatch.json`.
+- `handles`: object with `executor` and `verifier`; optional `orchestrator` is
+  recorded when present.
+- `seats`, `model`, `segment`: required fields recorded in `dispatch.json`.
+
+Only required-field presence is checked; detailed field-shape checks and host
+dispatch lookup are removed. Missing required fields or forbidden fields fail
+by name and require refilling the evidence JSON.
 - `projectCheck`, `check`, `checkResult`, `checkPassed`, and `configCheck` are
   not accepted in the evidence object: when present, `prepare` fails with an
   explicit hint. Only `prepare` records project check results after executing
@@ -526,13 +401,10 @@ Coordinator:
   Coordinator reports `blocked` instead of saving on the Verifier's behalf or
   supplying a report file.
 - `authorization` (optional): explicit user consent. When present it requires
-  non-empty `actions` (unique subset of `merge`, `push`, `publish`),
-  `approvedBy`, `quote`, and strict ISO `approvedAt`; optional `expiresAt`
-  must be strict ISO and not in the past. Any action list including `publish`
-  also requires non-empty `version` and `tag`. Only listed actions produce
-  `approval-<action>.json`; `merge` never expands to `push`. Push/publish
-  consume their own approvals; local merge reads no approval file. Without
-  `authorization`, no approval file is written.
+  non-empty `actions` (only `merge`), `approvedBy`, `quote`, and strict ISO
+  `approvedAt`; optional `expiresAt` must be strict ISO and not in the past.
+  `merge` produces `approval-merge.json`; local merge reads no approval file.
+  Without `authorization`, no approval file is written.
 
 All inputs and output bytes are validated before any write. Existing target
 files with identical bytes stay unchanged (idempotent rerun); a differing
@@ -542,11 +414,6 @@ file. `prepare` never overwrites a changed canonical verdict file.
 ```json
 {
   "handles": { "executor": "exec-1", "orchestrator": "orch-1", "verifier": "ver-1" },
-  "verifierReceipt": {
-    "dispatchId": "ctx-host-dispatch",
-    "taskId": "task-host-verifier",
-    "handle": "ver-1"
-  },
   "seats": { "executor": 1, "verifier": 1 },
   "model": "provider/model",
   "segment": "slice-1",
@@ -753,9 +620,8 @@ prior record when the host provides no resume command.
 
 ## Rendering and Validation
 
-`rope-init` runs `<skill-dir>/scripts/detect-harness.mjs` first to list installed
-host presets and agent/model/effort candidates, and preview project static
-checks, verification commands, and entrypoints (not executed).
+`rope-init` inspects the repo root directly for project static checks,
+verification commands, and entrypoints (not executed).
 
 The user chooses only the
 dispatch host preset and the coding/reasoning executor, text/office executor,
@@ -794,7 +660,7 @@ the selection config separately: it requires `harnesses`, non-empty seat
 `transports`/`heterogeneity` fields and `dispatch.timeoutMs` with named errors.
 
 Missing/invalid agent/dispatch/delivery config writes
-nothing; post-write dry-run failures leave already-written files in place; the
+nothing; post-write preflight failures leave already-written files in place; the
 installer never executes the configured project check during init and reports it
 as not executed. Existing `.rope/roles/*.md` files and custom content are
 preserved on rerun; installed `.rope/scripts/` copies are refreshed; existing

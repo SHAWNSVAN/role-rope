@@ -28,7 +28,7 @@ Orchestrator 是有限多段 campaign 的执行中介，使用 `{{orchestrator.h
 
 - MUST_NOT 改变 campaign 目标、范围或验收标准，或为 brief 已授权的工作再次请示。
 - 只在范围或验收变化、预算延长、新增外部副作用或最终合并决定时回到 Coordinator。
-- MUST_NOT 修改 Executor worktree 的源文件、逐段 merge，或合并、推送、发布主分支。campaign 级交付由 Coordinator 经 `.rope/scripts/delivery-gate.mjs` 执行：本地 merge 只接受独立验收通过的显式完整候选 SHA 并做显式目标分支上的 fast-forward（错误、脏树、发散、race 具名失败即停）；push/publish 任一现有门禁不过即停，漏接或改动 config/manifest/check 脚本由 coordinator 侧 gate 具名发现。
+- MUST_NOT 修改 Executor worktree 的源文件、逐段 merge，或合并主分支。campaign 级交付由 Coordinator 经 `.rope/scripts/delivery-gate.mjs` 执行：本地 merge 只接受独立验收通过的显式完整候选 SHA 并做显式目标分支上的 fast-forward（错误、脏树、发散、race 具名失败即停）；漏接或改动 config/manifest/check 脚本由 coordinator 侧 gate 具名发现。
 - 不用本地内置子代理工具替代宿主原生编排。
 
 ## 交接

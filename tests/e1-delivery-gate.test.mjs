@@ -10,53 +10,7 @@ import { fileURLToPath } from "node:url";
 const GATE = fileURLToPath(new URL("../skills/rope-go/scripts/delivery-gate.mjs", import.meta.url));
 const SLUG = "e1-demo";
 const VERIFIER_HANDLE = "structworker_a4b22fb6-023a-4faf-bef0-b4b770d1dd49";
-const DISPATCH_ID = "ctx_3473ff410cfd";
-const TASK_ID = "task_29634acdd585";
 const VERIFIER_SEAT = { host: "codebuddy", model: "hy4.1-flash-paid", thinking: "high" };
-
-// Trimmed from a real `orca orchestration worker-show --json --full` success record.
-function realSuccessRecord() {
-  return {
-    ok: true,
-    result: {
-      dispatch: {
-        id: DISPATCH_ID,
-        taskId: TASK_ID,
-        assigneeHandle: VERIFIER_HANDLE,
-        status: "completed",
-        failureCount: 0,
-        lastFailure: null,
-        terminationReason: null,
-        completedAt: "2026-12-27T10:59:00.000Z",
-      },
-      worker: {
-        dispatchId: DISPATCH_ID,
-        state: "succeeded",
-        stage: "settled",
-        agentTerminalHandle: VERIFIER_HANDLE,
-        lastError: null,
-        startOptions: {
-          agent: "codebuddy",
-          launch: {
-            requested: { agent: "codebuddy", model: "hy4.1-flash-paid", effort: "high" },
-            effective: { agent: "codebuddy", model: "hy4.1-flash-paid", effort: "high" },
-          },
-        },
-      },
-      projection: {
-        stage: { worker: "succeeded", dispatch: "completed", detail: "settled", activity: "unknown" },
-        outcome: "succeeded",
-      },
-      observation: { isRunning: false, isTerminal: true },
-    },
-  };
-}
-
-function mutateRecord(mutator) {
-  const record = realSuccessRecord();
-  mutator(record);
-  return record;
-}
 
 function sha256(data) {
   return createHash("sha256").update(data).digest("hex");
@@ -115,15 +69,8 @@ function baseConfig(check = 'node -e "process.exit(0)"') {
       promptPrefix: "Read AGENTS.override.md first.",
       closeCommand: "test-close --handle <id>",
       resumeCommand: "test-resume --stopped",
-      verifyReceiptCommand: "node .rope/host-lookup.mjs <dispatch_id> <task_id> <handle>",
     },
-    delivery: {
-      mainBranch: "main",
-      remote: "origin",
-      versionCommand: "node -e \"console.log('1.2.3')\"",
-      publishCommand: "node -e \"require('fs').writeFileSync('published.txt', 'ok')\"",
-      tagPrefix: "v",
-    },
+    delivery: { mainBranch: "main" },
   };
 }
 
@@ -139,7 +86,7 @@ function makeFixture({ check = 'node -e "process.exit(0)"', trackManifest = fals
   const config = baseConfig(check);
   write(join(coordinator, ".rope", "config.json"), JSON.stringify(config, null, 2));
   const criteriaText = "# criteria\nacceptance\n";
-  write(join(coordinator, ".gitignore"), ".rope/issues/\n.rope/host-record.json\n.rope/host-lookup.mjs\n");
+  write(join(coordinator, ".gitignore"), ".rope/issues/\n");
   write(join(coordinator, "docs", "criteria.md"), criteriaText);
   write(join(coordinator, "scripts", "check.mjs"), "process.exit(0);\n");
   write(join(coordinator, "src", "impl.js"), "export const value = 1;\n");
@@ -156,22 +103,11 @@ function makeFixture({ check = 'node -e "process.exit(0)"', trackManifest = fals
   if (trackManifest) git(coordinator, ["add", "-f", `.rope/issues/${SLUG}/manifest.json`]);
   git(coordinator, ["commit", "-m", "base"]);
   if (!trackManifest) write(manifestPath, manifestText);
-  write(join(coordinator, ".rope", "host-record.json"), JSON.stringify(realSuccessRecord(), null, 2));
-  write(
-    join(coordinator, ".rope", "host-lookup.mjs"),
-    [
-      'import { readFileSync } from "node:fs";',
-      'const record = JSON.parse(readFileSync(new URL("./host-record.json", import.meta.url), "utf8"));',
-      "process.stdout.write(JSON.stringify(record));",
-      "",
-    ].join("\n"),
-  );
   git(coordinator, ["worktree", "add", "-b", "feature", candidate, "main"]);
   write(join(candidate, "src", "impl.js"), "export const value = 2;\n");
   git(candidate, ["add", "src/impl.js"]);
   git(candidate, ["commit", "-m", "candidate change"]);
   const candidateSha = git(candidate, ["rev-parse", "HEAD"]).toLowerCase();
-  const manifestSha = sha256(readFileSync(manifestPath));
   const fixture = {
     root,
     coordinator,
@@ -180,9 +116,7 @@ function makeFixture({ check = 'node -e "process.exit(0)"', trackManifest = fals
     manifestPath,
     dispatchPath,
     candidateSha,
-    manifestSha,
     beforeSha: git(coordinator, ["rev-parse", "main"]).toLowerCase(),
-    hostRecordPath: join(coordinator, ".rope", "host-record.json"),
     cleanup: () => rmSync(root, { recursive: true, force: true }),
   };
   fixture.trackedDispatch = () => {
@@ -192,17 +126,7 @@ function makeFixture({ check = 'node -e "process.exit(0)"', trackManifest = fals
         {
           issue: SLUG,
           candidateSha: fixture.candidateSha,
-          manifestSha256: fixture.manifestSha,
           handles: { executor: "exec-1", orchestrator: "orch-1", verifier: VERIFIER_HANDLE },
-          verifierReceipt: {
-            dispatchId: DISPATCH_ID,
-            taskId: TASK_ID,
-            handle: VERIFIER_HANDLE,
-            host: "codebuddy",
-            agent: "codebuddy",
-            model: "hy4.1-flash-paid",
-            effort: "high",
-          },
           model: "test-model",
           seats: { executor: 1, verifier: 1 },
           segment: "slice-1",
@@ -217,7 +141,6 @@ function makeFixture({ check = 'node -e "process.exit(0)"', trackManifest = fals
     dispatch.projectCheck = manualProjectCheckRecord(fixture.coordinator, fixture.candidateSha, verdictText);
     write(dispatchPath, JSON.stringify(dispatch, null, 2));
   };
-  fixture.setHostRecord = (record) => write(fixture.hostRecordPath, JSON.stringify(record, null, 2));
   fixture.verdictPath = join(issueDir, `verdict-${candidateSha}.md`);
   fixture.trackedDispatch();
   return fixture;
@@ -243,15 +166,6 @@ function evidenceFile(fixture, overrides = {}) {
   const file = join(fixture.root, "evidence.json");
   const evidence = {
     handles: { executor: "exec-1", orchestrator: "orch-1", verifier: VERIFIER_HANDLE },
-    verifierReceipt: {
-      dispatchId: DISPATCH_ID,
-      taskId: TASK_ID,
-      handle: VERIFIER_HANDLE,
-      host: "codebuddy",
-      agent: "codebuddy",
-      model: "hy4.1-flash-paid",
-      effort: "high",
-    },
     seats: { executor: 1, verifier: 1 },
     model: "test-model",
     segment: "slice-1",
@@ -275,201 +189,7 @@ function prepareArgs(fixture, evidencePath) {
   ];
 }
 
-function approval(fixture, overrides = {}) {
-  const file = join(fixture.issueDir, "approval.json");
-  write(
-    file,
-    JSON.stringify(
-      {
-        action: "merge",
-        sha: fixture.candidateSha,
-        approvedBy: "user:gate-test",
-        quote: "I approve this delivery action.",
-        approvedAt: new Date().toISOString(),
-        targetBranch: "main",
-        ...overrides,
-      },
-      null,
-      2,
-    ),
-  );
-  return file;
-}
-
-test("E1 host samples: running, failed, stopped, unknown, and ok:false never pass prepare", () => {
-  const badSamples = [
-    ["running", mutateRecord((r) => {
-      r.result.dispatch.status = "running";
-      r.result.worker.state = "running";
-      r.result.projection = { stage: { worker: "running", dispatch: "running" }, outcome: "running" };
-    })],
-    ["failed", mutateRecord((r) => {
-      r.result.dispatch.status = "failed";
-      r.result.dispatch.lastFailure = "process exited 1";
-      r.result.worker.state = "failed";
-      r.result.projection = { stage: { worker: "failed", dispatch: "failed" }, outcome: "failed" };
-    })],
-    ["stopped", mutateRecord((r) => {
-      r.result.dispatch.status = "failed";
-      r.result.dispatch.lastFailure = "stopped";
-      r.result.worker.state = "stopped";
-      r.result.worker.stage = "process_stopped";
-      r.result.projection = { stage: { worker: "stopped", dispatch: "failed" }, outcome: "stopped" };
-    })],
-    ["unknown", mutateRecord((r) => {
-      r.result.projection = { stage: {}, outcome: "indeterminate" };
-    })],
-    ["ok-false", { ok: false, error: { message: "dispatch record unavailable" } }],
-  ];
-  for (const [name, record] of badSamples) {
-    const fixture = makeFixture();
-    try {
-      fixture.setHostRecord(record);
-      fixture.trackedDispatch();
-      unlinkSync(fixture.dispatchPath);
-      unlinkSync(fixture.verdictPath);
-      write(fixture.verdictPath, "VERDICT: PASS\nAll acceptance checks passed.\n");
-      const prepare = runGate(prepareArgs(fixture, evidenceFile(fixture)));
-      assert.equal(prepare.status, 1, `${name}: ${prepare.output}`);
-      assert.match(prepare.output, /FAIL VERIFIER_RECEIPT/, name);
-      assert.equal(existsSync(fixture.dispatchPath), false);
-    } finally {
-      fixture.cleanup();
-    }
-  }
-});
-
-test("E1 host success sample: Verifier writes verdict first and prepare binds receipt", () => {
-  const fixture = makeFixture();
-  try {
-    unlinkSync(fixture.dispatchPath);
-    unlinkSync(fixture.verdictPath);
-    write(fixture.verdictPath, "VERDICT: PASS\nAll acceptance checks passed.\n");
-    const beforeVerdict = readFileSync(fixture.verdictPath);
-    const prepared = runGate(prepareArgs(fixture, evidenceFile(fixture)));
-    assert.equal(prepared.status, 0, prepared.output);
-    const dispatch = JSON.parse(readFileSync(fixture.dispatchPath, "utf8"));
-    assert.equal(dispatch.verifierReceipt.dispatchId, DISPATCH_ID);
-    assert.equal(dispatch.verifierReceipt.handle, VERIFIER_HANDLE);
-    assert.deepEqual(readFileSync(fixture.verdictPath), beforeVerdict);
-  } finally {
-    fixture.cleanup();
-  }
-});
-
-test("E1 host diagnostics: missing receipt fields, forged dispatch/task/handle, and seat mismatch fail by name", () => {
-  {
-    const fixture = makeFixture();
-    try {
-      unlinkSync(fixture.dispatchPath);
-      unlinkSync(fixture.verdictPath);
-      write(fixture.verdictPath, "VERDICT: PASS\nAll checks passed.\n");
-      const missingReceipt = evidenceFile(fixture);
-      const parsed = JSON.parse(readFileSync(missingReceipt, "utf8"));
-      delete parsed.verifierReceipt;
-      write(missingReceipt, JSON.stringify(parsed));
-      const result = runGate(prepareArgs(fixture, missingReceipt));
-      assert.equal(result.status, 1, result.output);
-      assert.match(result.output, /FAIL EVIDENCE: evidence\.verifierReceipt must be an object/);
-      assert.equal(existsSync(fixture.dispatchPath), false);
-
-      for (const field of ["dispatchId", "taskId", "handle"]) {
-        const evidence = evidenceFile(fixture);
-        const data = JSON.parse(readFileSync(evidence, "utf8"));
-        delete data.verifierReceipt[field];
-        write(evidence, JSON.stringify(data));
-        const perField = runGate(prepareArgs(fixture, evidence));
-        assert.equal(perField.status, 1, `${field}: ${perField.output}`);
-        assert.match(perField.output, new RegExp(`evidence\\.verifierReceipt\\.${field} must be a non-empty string`));
-      }
-    } finally {
-      fixture.cleanup();
-    }
-  }
-  {
-    const fixture = makeFixture();
-    try {
-      unlinkSync(fixture.dispatchPath);
-      unlinkSync(fixture.verdictPath);
-      write(fixture.verdictPath, "VERDICT: PASS\nAll checks passed.\n");
-      const result = runGate(
-        prepareArgs(
-          fixture,
-          evidenceFile(fixture, {
-            verifierReceipt: {
-              dispatchId: "ctx_forged",
-              taskId: TASK_ID,
-              handle: VERIFIER_HANDLE,
-              host: "codebuddy",
-              agent: "codebuddy",
-              model: "hy4.1-flash-paid",
-              effort: "high",
-            },
-          }),
-        ),
-      );
-      assert.equal(result.status, 1, result.output);
-      assert.match(result.output, /FAIL VERIFIER_RECEIPT/);
-      assert.match(result.output, /does not match verifierReceipt\.dispatchId/);
-      assert.equal(existsSync(fixture.dispatchPath), false);
-
-      const wrongSeat = evidenceFile(fixture);
-      fixture.setHostRecord(
-        mutateRecord((r) => {
-          r.result.worker.startOptions.launch.effective.model = "provider/other-model";
-        }),
-      );
-      const seatResult = runGate(prepareArgs(fixture, wrongSeat));
-      assert.equal(seatResult.status, 1, seatResult.output);
-      assert.match(seatResult.output, /FAIL VERIFIER_RECEIPT: authoritative verifier seat .* is not a configured verifier seat/);
-      assert.equal(existsSync(fixture.dispatchPath), false);
-    } finally {
-      fixture.cleanup();
-    }
-  }
-  {
-    const fixture = makeFixture();
-    try {
-      const configPath = join(fixture.coordinator, ".rope", "config.json");
-      const config = JSON.parse(readFileSync(configPath, "utf8"));
-      delete config.dispatch.verifyReceiptCommand;
-      write(configPath, JSON.stringify(config, null, 2));
-      fixture.trackedDispatch();
-
-      unlinkSync(fixture.dispatchPath);
-      unlinkSync(fixture.verdictPath);
-      write(fixture.verdictPath, "VERDICT: PASS\nAll checks passed.\n");
-      const prepared = runGate(prepareArgs(fixture, evidenceFile(fixture)));
-      assert.equal(prepared.status, 1, prepared.output);
-      assert.match(prepared.output, /FAIL VERIFIER_RECEIPT: .*verifyReceiptCommand is not configured/);
-      assert.equal(existsSync(fixture.dispatchPath), false);
-    } finally {
-      fixture.cleanup();
-    }
-  }
-});
-
-test("E1 missing verifierReceipt on legacy dispatch is diagnosed by push instead of promoted to new acceptance", () => {
-  const fixture = makeFixture();
-  try {
-    fixture.trackedDispatch();
-    const dispatch = JSON.parse(readFileSync(fixture.dispatchPath, "utf8"));
-    delete dispatch.verifierReceipt;
-    write(fixture.dispatchPath, JSON.stringify(dispatch, null, 2));
-    const pushed = runGate([
-      "push",
-      "--coordinator", fixture.coordinator,
-      "--approval", approval(fixture, { action: "push", sha: fixture.beforeSha, fileName: "approval-push.json" }),
-    ]);
-    assert.equal(pushed.status, 1, pushed.output);
-    assert.match(pushed.output, /FAIL H1: dispatch\.json verifierReceipt must be an object/);
-    assert.match(pushed.output, /HINT H1: .*verifierReceipt/);
-  } finally {
-    fixture.cleanup();
-  }
-});
-
-test("E1 historical evidence: same verdict bytes can be rebound only with real host receipt", () => {
+test("E1 historical evidence: same verdict bytes can be bound without host receipt", () => {
   const fixture = makeFixture();
   try {
     unlinkSync(fixture.dispatchPath);
@@ -484,7 +204,7 @@ test("E1 historical evidence: same verdict bytes can be rebound only with real h
   }
 });
 
-test("E1 preflight freezes manifest and rejects tracked target manifests; historical branches do not block migration", () => {
+test("E1 preflight checks manifest and rejects tracked target manifests; historical branches do not block migration", () => {
   const fixture = makeFixture({ trackManifest: true });
   try {
     const preflight = runGate(["preflight", "--coordinator", fixture.coordinator, "--issue", SLUG]);
@@ -510,8 +230,7 @@ test("E1 preflight freezes manifest and rejects tracked target manifests; histor
     const cleaned = runGate(["preflight", "--coordinator", fixture.coordinator, "--issue", SLUG]);
     assert.equal(cleaned.status, 0, cleaned.output);
     assert.match(cleaned.output, /PASS MANIFEST/);
-    assert.match(cleaned.output, new RegExp(`sha256=${fixture.manifestSha}`));
-    assert.match(cleaned.output, /PASS PROTECTED: .*\.rope\/config\.json, \.rope\/issues\/e1-demo\/manifest\.json, scripts\/check\.mjs/);
+    assert.match(cleaned.output, /PASS PROTECTED: .*\.rope\/config\.json, scripts\/check\.mjs, \.rope\/issues\/e1-demo\/manifest\.json/);
 
     unlinkSync(fixture.dispatchPath);
     write(fixture.verdictPath, "VERDICT: PASS\nAll acceptance checks passed.\n");
@@ -527,7 +246,7 @@ test("E1 preflight freezes manifest and rejects tracked target manifests; histor
   }
 });
 
-test("E1 any other issue manifest in HEAD/index or candidate blocks prepare, push, and publish", () => {
+test("E1 any other issue manifest in HEAD/index or candidate blocks preflight and prepare", () => {
   const otherPath = ".rope/issues/other-issue/manifest.json";
   {
     const fixture = makeFixture();
@@ -551,20 +270,6 @@ test("E1 any other issue manifest in HEAD/index or candidate blocks prepare, pus
       assert.match(preflight.output, /FAIL MANIFEST/);
       assert.match(preflight.output, /other-issue\/manifest\.json/);
 
-      const push = runGate(["push", "--coordinator", fixture.coordinator, "--approval", approval(fixture, { action: "push", sha: fixture.beforeSha })]);
-      assert.equal(push.status, 1, push.output);
-      assert.match(push.output, /FAIL MANIFEST: .*other-issue\/manifest\.json/);
-
-      const head = git(fixture.coordinator, ["rev-parse", "HEAD"]).toLowerCase();
-      git(fixture.coordinator, ["tag", "v1.2.3", head]);
-      const publish = runGate([
-        "publish",
-        "--coordinator", fixture.coordinator,
-        "--approval", approval(fixture, { action: "publish", sha: head, version: "1.2.3", tag: "v1.2.3" }),
-      ]);
-      assert.equal(publish.status, 1, publish.output);
-      assert.match(publish.output, /FAIL MANIFEST: .*other-issue\/manifest\.json/);
-      assert.equal(existsSync(join(fixture.coordinator, "published.txt")), false);
     } finally {
       fixture.cleanup();
     }

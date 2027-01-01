@@ -12,7 +12,7 @@ import {
   issueHasNoRope,
   makeE4Fixture,
   prepareExternalAsync,
-  publishAuthorization,
+  authorization,
   runBriefAsync,
   runGateAsync,
   sha256,
@@ -74,7 +74,6 @@ async function checkSameRepoRegression() {
         promptPrefix: "Read AGENTS.override.md first.",
         closeCommand: "close",
         resumeCommand: "resume",
-        verifyReceiptCommand: "verify",
       },
       delivery: {
         mainBranch: "main",
@@ -135,7 +134,7 @@ async function runPrepare(fixture) {
     async (label) => {
       const entry = fixture.repos[label];
       writeVerdict(fixture, label);
-      const prepared = await prepareExternalAsync(fixture, label, { authorization: publishAuthorization() });
+      const prepared = await prepareExternalAsync(fixture, label, { authorization: authorization() });
       const records = [expectPass(`prepare ${label}`, prepared, /PASS PREPARE/)];
       const binding = JSON.parse(readFileSync(entry.bindingPath, "utf8"));
       assert.equal(binding.repoCommonDir, realpathSync(join(entry.repo, ".git")));
@@ -156,20 +155,6 @@ async function deliver(fixture, label) {
   records.push(expectPass(`merge ${label}`, merge, /MERGED main/));
   assert.equal(git(entry.repo, ["rev-parse", "main"]).stdout.trim().toLowerCase(), fixture.candidateSha);
 
-  git(entry.repo, ["tag", "v1.2.3"]);
-  const push = await runGateAsync(
-    ["push", ...externalArgs(fixture, label, ["--issue", SLUG, "--approval", join(entry.issueDir, "approval-push.json")])],
-    { cwd: fixture.parent },
-  );
-  records.push(expectPass(`push ${label} (local bare remote)`, push, /PUSHED main to origin/));
-  assert.equal(git(entry.remote, ["rev-parse", "refs/heads/main"]).stdout.trim().toLowerCase(), fixture.candidateSha);
-
-  const publish = await runGateAsync(
-    ["publish", ...externalArgs(fixture, label, ["--issue", SLUG, "--approval", join(entry.issueDir, "approval-publish.json")])],
-    { cwd: fixture.parent },
-  );
-  records.push(expectPass(`publish ${label} (fake publisher)`, publish, /PUBLISHED 1\.2\.3/));
-  assert.equal(realpathSync(readFileSync(join(entry.mgmt, "publish-log.txt"), "utf8").trim()), realpathSync(entry.repo));
   assert.ok(issueHasNoRope(entry));
   assert.equal(existsSync(join(entry.repo, ".rope")), false);
   return records;

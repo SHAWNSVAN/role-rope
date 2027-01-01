@@ -406,10 +406,10 @@ test("merge rejects removed legacy merge flags and missing required arguments wi
   const fixture = makeFixture();
   try {
     const cases = [
-      [["merge", "--check-only", "--coordinator", fixture.repo, "--candidate", fixture.repo], /FAIL ARGS/, /preflight|dry-run|prepare|--candidate-sha/],
+      [["merge", "--check-only", "--coordinator", fixture.repo, "--candidate", fixture.repo], /FAIL ARGS/, /preflight|prepare|--candidate-sha/],
       [["merge", "--repo", fixture.repo, "--candidate", fixture.repo, "--target-branch", "main"], /FAIL ARGS/, /--candidate-sha/],
       [["merge", "--repo", fixture.repo, "--target-branch", "main", "--candidate-sha", fixture.candidateSha, "--issue", "demo"], /FAIL ARGS/, /unsupported flags: --issue/],
-      [["merge", "--repo", fixture.repo, "--target-branch", "main", "--candidate-sha", fixture.candidateSha, "--approval", join(fixture.root, "approval.json")], /FAIL ARGS/, /unsupported flags: --approval/],
+      [["merge", "--repo", fixture.repo, "--target-branch", "main", "--candidate-sha", fixture.candidateSha, "--approval", join(fixture.root, "approval.json")], /FAIL ARGS/, /unknown argument: --approval/],
       [["merge", "--repo", fixture.repo, "--target-branch", "main", "--candidate-sha", fixture.candidateSha, "--config", "x.json", "--evidence-root", fixture.root], /FAIL ARGS/, /unsupported flags: --config, --evidence-root/],
       [["merge", "--repo", fixture.repo, "--candidate-sha", fixture.candidateSha], /FAIL ARGS/, /--target-branch/],
       [["merge", "--repo", fixture.repo, "--target-branch", "main"], /FAIL ARGS/, /--candidate-sha/],

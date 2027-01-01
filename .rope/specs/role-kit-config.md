@@ -10,15 +10,14 @@ exact-SHA local merge via explicit target worktree, target branch, and accepted
 full commit SHA with bounded five-git-subcommand fast-forward verification and no
 local checks/cache/waivers/ledger; prepare-run configured project check in an
 isolated exact-candidate worktree with `projectCheck` recorded in
-`dispatch.json`; push/publish aggregated failures, repair
-hints, canonical Verifier handoff binding with digest integrity (not author
-authentication), preflight manifest freeze, host-verified completed/succeeded
-verifier receipts with dispatch/task/handle/seat matching, protected-manifest
-blocking for preflight/prepare/push/publish, push/publish fresh independent
-acceptance, and advisory-only report formatting), shared
-read-only dispatch, and external child-repository delivery with explicit target
-repo/config/evidence root, Git common-dir binding for
-evidence and push/publish, cross-repo isolation, and the release
+`dispatch.json`; repair hints, canonical Verifier handoff binding with
+digest integrity (not author authentication), required-field-only
+evidence validation, no host receipt lookup or manifest freeze,
+protected-manifest blocking for
+preflight/prepare, and advisory-only report formatting), shared read-only
+dispatch, and external child-repository delivery with explicit target
+repo/config/evidence root, Git common-dir binding for evidence, cross-repo
+isolation, and the release
 brief external flags/canonical Verifier verdict path, and the worktree
 `AGENTS.override.md` generation contract. It also defines per-seat `family`,
 `harnesses` argv templates, the selector's no-runtime-limit boundary, and the
@@ -39,6 +38,3 @@ Closeout evidence reuse, prose-to-check replacement proof, waiver applicability,
 repeated-failure disposition, and the read-only cleanup preview are owned by the
 shipped
 [closeout and pruning contract](../../skills/rope-clear/references/closeout-and-pruning.md).
-The inventory entrypoint remains `skills/rope-go/scripts/inventory.mjs`; its
-structured record keeps `cleanupPreview`, `diagnostics`, and `nextStep` without
-deleting or mutating refs or worktrees.

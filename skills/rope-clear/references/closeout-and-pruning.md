@@ -11,8 +11,7 @@ Look up existing records before running or requesting a check again:
 - Issue and review records: `prd.md`, `tasks.md`, `map.md`, `e2e.md`,
   `verify.md`, `task-review.md`, fix/review reports, Architecture landing rows.
 - Coordinator-side evidence: `manifest.json`, `dispatch.json`,
-  `approval-<action>.json` or `approval.json`, `verdict-<candidateSha>.md`,
-  `waivers.json`, `check-cache.json`.
+  `approval-merge.json`, `verdict-<candidateSha>.md`, `waivers.json`.
 - Prose/check changes: current file content plus Git history
   (`git log -p -- <path>`, `git show <commit> -- <path>`) for removed prose
   and replacement checks or pointers.
@@ -23,26 +22,6 @@ Look up existing records before running or requesting a check again:
   waiver still applies or needs new user authorization; never inherit a stale
   waiver silently. Waiver audit is read-only: summarize recorded waivers and
   evidence pointers, never rewrite `waivers.json` or approvals.
-
-Use the read-only inventory `closeout` summary instead of retyping artifact
-facts in prose:
-
-```text
-node skills/rope-go/scripts/inventory.mjs --repo <path> --issue <slug> [--candidate-sha <sha>] --json
-```
-
-It lists existing issue artifact pointers (`manifest.json`, `prd.md`,
-`tasks.md`, `e2e.md`, reports, dispatch/approval records, `waivers.json`,
-`check-cache.json`, `verdict-<sha>.md`) with applicability facts for the given
-candidate SHA, plus `repeated-failures.json` records when present. Verdict facts
-report the parsed conclusion (`VERDICT: PASS`/`FAIL` or a controlled standalone
-pass/fail conclusion such as `验收通过`, ignoring quoted, code, example, or
-conflicting lines), header metadata, candidate matching, and whether a headerless
-report is bound by `dispatch.json` `verdictSha256`. Missing, conflicting, or
-digest-mismatched binding facts stay in `diagnostics` and `nextStep`;
-delivery-gate remains the delivery authority. Missing or invalid inputs never
-block delivery authorization or closeout, and the summary never mutates files,
-waivers, approvals, refs, or worktrees.
 
 Reuse recorded commands, results, and pointers; do not re-run project checks,
 E2E items, or verify stages already recorded as passed or terminal. If a
@@ -89,13 +68,9 @@ Record entries in the existing work record or final report with these fields:
 `validation` (how the check ticket/check proves recurrence or why unchanged).
 For mechanical summaries, keep the same entries in
 `.rope/issues/<slug>/repeated-failures.json` (an array or `{ failures: [] }`).
-The inventory summary lists fields and flags a second occurrence that has no
-same-class basis, validation, or runnable check/unchanged reason; it does not
-compare signatures, decide sameness, run checks, or create tickets.
-
 ## Manual judgment scope
 
-Scripts report facts, fields, evidence pointers, and diagnostics only. Manual
+Read-only checks report facts, fields, evidence pointers, and diagnostics only. Manual
 judgment owns:
 
 - deciding whether a recorded second failure is the same class as an earlier
@@ -108,24 +83,10 @@ judgment owns:
 
 ## Cleanup preview (read-only)
 
-Before cleanup or archiving decisions, run from the repository root:
-
-```text
-node skills/rope-go/scripts/inventory.mjs --repo <path> --json
-node skills/rope-go/scripts/inventory.mjs --repo <path> --issue <slug> [--candidate-sha <sha>] --json
-```
-
-The first command previews branches and worktrees; the second adds the
-read-only `closeout` summary for reusable evidence, waiver applicability, and
-repeated-failure fields. Resolve the same script from the loaded `rope-go`
-skill directory when the repository does not contain `skills/`. It lists
-branches and worktrees with clean/dirty, merged/unique/diverged,
-candidate/keep/unknown status and a cleanup preview. It never deletes,
-prunes, or mutates refs or worktrees, so finish and clear only record the
-preview; actual removal needs separate explicit user approval.
-Missing or unresolvable upstream is never a cleanup candidate, and unknown
-entries need
-resolution first. If the command reports an invalid path, non-git repository,
-indeterminate state, or Git failure, preserve its raw diagnostics and
-`nextStep` in the report, continue the normal flow, and state the next action.
-Do not add deletion automation, background observers, or polling loops.
+Before cleanup or archiving decisions, use read-only Git commands such as
+`git worktree list --porcelain` and `git branch -vv` to list branches and
+worktrees with clean/dirty and upstream state. Missing or unresolvable upstream
+is never a cleanup candidate, and unknown entries need resolution first. Never
+delete, prune, or mutate refs or worktrees during closeout or finish; actual
+removal needs separate explicit user approval. Do not add deletion automation,
+background observers, or polling loops.

@@ -211,13 +211,13 @@ function verifyInit(target) {
   }
 
   const gateScript = path.join(target, ".rope", "scripts", "delivery-gate.mjs");
-  const dryRun = spawnSync(process.execPath, [gateScript, "dry-run", "--repo", target], {
+  const preflight = spawnSync(process.execPath, [gateScript, "preflight", "--repo", target], {
     cwd: target,
     encoding: "utf8",
   });
-  if (dryRun.status !== 0) {
-    const output = `${dryRun.stdout ?? ""}${dryRun.stderr ?? ""}`.trim();
-    return `dry-run failed ${failureDetail(dryRun, output)}`;
+  if (preflight.status !== 0) {
+    const output = `${preflight.stdout ?? ""}${preflight.stderr ?? ""}`.trim();
+    return `preflight failed ${failureDetail(preflight, output)}`;
   }
 
   let config;

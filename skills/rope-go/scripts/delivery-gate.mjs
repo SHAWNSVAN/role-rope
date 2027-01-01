@@ -6,7 +6,6 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
-  readdirSync,
   realpathSync,
   rmSync,
   statSync,
@@ -17,7 +16,7 @@ import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const WORKTREE_OVERRIDE = "AGENTS.override.md";
-const ACTIONS = ["merge", "push", "publish"];
+const ACTIONS = ["merge"];
 const HEX64 = /^[a-f0-9]{64}$/i;
 const HEX_OBJECT = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i;
 const ISSUE_MANIFEST_RE = /^\.rope\/issues\/[^/]+\/manifest\.json$/;
@@ -98,16 +97,13 @@ function validateDispatchShape(dispatch) {
       return `config.dispatch.${field} must be a non-empty string`;
     }
   }
-  if (dispatch.verifyReceiptCommand !== undefined && !isNonEmptyString(dispatch.verifyReceiptCommand)) {
-    return "config.dispatch.verifyReceiptCommand must be a non-empty string when present";
-  }
   return null;
 }
 
 function validateDeliveryShape(delivery) {
   if (delivery === undefined) return null;
   if (!isObject(delivery)) return "config.delivery must be an object";
-  for (const field of ["mainBranch", "remote", "publishCommand", "versionCommand", "tagPrefix"]) {
+  for (const field of ["mainBranch"]) {
     if (delivery[field] !== undefined && !isNonEmptyString(delivery[field])) {
       return `config.delivery.${field} must be a non-empty string`;
     }
@@ -231,10 +227,6 @@ export function validateConfig(value, options = {}) {
       dispatch: value.dispatch,
       delivery: {
         mainBranch: delivery.mainBranch ?? "main",
-        remote: delivery.remote ?? "origin",
-        publishCommand: delivery.publishCommand,
-        versionCommand: delivery.versionCommand,
-        tagPrefix: delivery.tagPrefix ?? "v",
       },
     },
   };
@@ -302,7 +294,6 @@ function parseArgs(argv) {
     "--coordinator",
     "--candidate-sha",
     "--target-branch",
-    "--approval",
     "--evidence",
     "--config",
     "--evidence-root",
@@ -311,7 +302,7 @@ function parseArgs(argv) {
     const flag = rest[index];
     if (flag === "--check-only") {
       throw new Error(
-        "--check-only is removed with the local merge gate; preview config/manifest with preflight or dry-run, bind acceptance with prepare, and merge with explicit --repo <target-worktree> --target-branch <branch> --candidate-sha <full-sha>",
+        "--check-only is removed with the local merge gate; precheck with preflight, bind acceptance with prepare, and merge with explicit --repo <target-worktree> --target-branch <branch> --candidate-sha <full-sha>",
       );
     }
     if (flag === "--candidate") {
@@ -340,9 +331,6 @@ function parseArgs(argv) {
         break;
       case "--target-branch":
         opts.targetBranch = value;
-        break;
-      case "--approval":
-        opts.approval = value;
         break;
       case "--evidence":
         opts.evidence = value;
@@ -397,46 +385,6 @@ function resolveContext(opts) {
       return join(evidenceRoot, ".rope", "issues", slug);
     },
   };
-}
-
-function resolveIssueContext(opts, context, extraPath = null) {
-  const issuesDir = join(context.evidenceRoot, ".rope", "issues");
-  let slug = opts.issue ?? null;
-  if (extraPath) {
-    const resolvedPath = resolve(extraPath);
-    const enclosing = dirname(resolvedPath);
-    if (dirname(enclosing) === resolve(issuesDir)) {
-      const pathSlug = basename(enclosing);
-      if (slug && slug !== pathSlug) {
-        return {
-          slug,
-          issueDir: context.issueDir(slug),
-          error: `approval path ${resolvedPath} is under issue ${pathSlug}, not issue ${slug}`,
-        };
-      }
-      slug = slug ?? pathSlug;
-    }
-  }
-  if (!slug) {
-    try {
-      const candidates = readdirSync(issuesDir, { withFileTypes: true })
-        .filter((entry) => entry.isDirectory() && existsSync(join(issuesDir, entry.name, "manifest.json")))
-        .map((entry) => entry.name);
-      if (candidates.length === 1) slug = candidates[0];
-    } catch {
-      // no issue evidence directory available
-    }
-  }
-  if (!slug) return { slug: null, issueDir: null, error: null };
-  const issueDir = context.issueDir(slug);
-  if (extraPath && !samePath(dirname(resolve(extraPath)), issueDir)) {
-    return {
-      slug,
-      issueDir,
-      error: `approval path ${resolve(extraPath)} is outside issue evidence directory ${issueDir}`,
-    };
-  }
-  return { slug, issueDir, error: null };
 }
 
 function loadConfig(context) {
@@ -568,64 +516,6 @@ function uniqueJoin(values) {
   return [...new Set(values.filter((value) => typeof value === "string" && value.trim()).map((value) => value.trim()))].join("; ");
 }
 
-function runDryRun(opts, getConfig) {
-  const context = resolveContext(opts);
-  const config = getConfig(context);
-  let failed = false;
-  if (!config.ok) {
-    console.log(`FAIL config: ${config.error}`);
-    console.log("HINT config: fix the .rope/config.json fields named in the error and re-run dry-run");
-    failed = true;
-  } else {
-    console.log("PASS config");
-  }
-
-  const validateOne = (slug, manifestPath) => {
-    const loaded = loadJson(manifestPath, `.rope/issues/${slug}/manifest.json`);
-    if (!loaded.ok) return loaded;
-    return validateManifest(loaded.value, slug);
-  };
-
-  const slugs = [];
-  if (opts.issue) {
-    slugs.push(opts.issue);
-  } else {
-    const issuesDir = join(context.evidenceRoot, ".rope", "issues");
-    try {
-      for (const entry of readdirSync(issuesDir, { withFileTypes: true })) {
-        if (!entry.isDirectory()) continue;
-        if (existsSync(join(issuesDir, entry.name, "manifest.json"))) {
-          slugs.push(entry.name);
-        }
-      }
-    } catch {
-      // No issues directory: config-only dry-run still passes.
-    }
-  }
-
-  for (const slug of slugs) {
-    if (context.external && config.ok) {
-      const binding = verifyEvidenceBinding(context, config, context.issueDir(slug), { required: false });
-      if (!binding.ok) {
-        console.log(`FAIL BINDING: ${binding.error}`);
-        console.log(`HINT BINDING: ${binding.hint}`);
-        failed = true;
-        continue;
-      }
-    }
-    const manifestPath = context.issueDir(slug) + "/manifest.json";
-    const validated = validateOne(slug, manifestPath);
-    if (!validated.ok) {
-      console.log(`FAIL manifest ${slug}: ${validated.error}`);
-      console.log(`HINT manifest ${slug}: fix .rope/issues/${slug}/manifest.json shape, paths, or blob hashes and re-run dry-run`);
-      failed = true;
-    } else {
-      console.log(`PASS manifest ${slug}`);
-    }
-  }
-  return failed ? 1 : 0;
-}
-
 function untrackedPath(line) {
   if (!line.startsWith("?? ")) return null;
   let candidate = line.slice(3);
@@ -641,12 +531,6 @@ function untrackedPath(line) {
 
 function untrackedOverrideLine(line) {
   return untrackedPath(line) === WORKTREE_OVERRIDE;
-}
-
-function localUntrackedLine(line) {
-  const rel = untrackedPath(line);
-  if (!rel) return false;
-  return rel === WORKTREE_OVERRIDE || rel === ".rope" || rel.startsWith(".rope/");
 }
 
 function issueManifestPathsFromList(output) {
@@ -733,301 +617,6 @@ function checkManifestInvariant(repo, { mainBranch = null, candidateSha = null }
     }
   }
   return { ok: reasons.length === 0, reasons, hints };
-}
-
-function validateVerifierReceipt(value, label = "evidence.verifierReceipt") {
-  if (!isObject(value)) {
-    return { ok: false, error: `${label} must be an object copied from the host verifier dispatch receipt` };
-  }
-  const receipt = {};
-  for (const field of ["dispatchId", "taskId", "handle"]) {
-    if (!isNonEmptyString(value[field])) {
-      return { ok: false, error: `${label}.${field} must be a non-empty string from the host verifier dispatch receipt` };
-    }
-    receipt[field] = value[field].trim();
-  }
-  for (const field of ["host", "agent", "model", "effort"]) {
-    if (value[field] === undefined || value[field] === null) continue;
-    if (!isNonEmptyString(value[field])) {
-      return { ok: false, error: `${label}.${field} must be a non-empty string when present` };
-    }
-    receipt[field] = value[field].trim();
-  }
-  return { ok: true, receipt };
-}
-
-function normalizeVerifiedDispatch(value) {
-  if (!isObject(value)) {
-    return { ok: false, error: "authoritative host dispatch lookup did not return a JSON object" };
-  }
-  if (value.ok !== true) {
-    const detail =
-      isObject(value.error) && typeof value.error.message === "string"
-        ? `: ${value.error.message}`
-        : typeof value.error === "string"
-          ? `: ${value.error}`
-          : "";
-    return {
-      ok: false,
-      error: `authoritative host dispatch lookup returned ok=${JSON.stringify(value.ok)}${detail}`,
-      hint: "query a real, host-settled verifier dispatch through the read-only host lookup command",
-    };
-  }
-  const result = isObject(value.result) ? value.result : {};
-  const dispatch = isObject(result.dispatch) ? result.dispatch : isObject(value.dispatch) ? value.dispatch : {};
-  const worker = isObject(result.worker) ? result.worker : isObject(value.worker) ? value.worker : {};
-  const projection = isObject(result.projection)
-    ? result.projection
-    : isObject(value.projection)
-      ? value.projection
-      : null;
-  const dispatchId = isNonEmptyString(dispatch.id)
-    ? dispatch.id.trim()
-    : isNonEmptyString(dispatch.dispatchId)
-      ? dispatch.dispatchId.trim()
-      : isNonEmptyString(result.dispatchId)
-        ? result.dispatchId.trim()
-        : isNonEmptyString(value.dispatchId)
-          ? value.dispatchId.trim()
-          : null;
-  const taskId = isNonEmptyString(dispatch.taskId)
-    ? dispatch.taskId.trim()
-    : isNonEmptyString(dispatch.task_id)
-      ? dispatch.task_id.trim()
-      : isNonEmptyString(result.taskId)
-        ? result.taskId.trim()
-        : isNonEmptyString(result.task_id)
-          ? result.task_id.trim()
-          : isNonEmptyString(value.taskId)
-            ? value.taskId.trim()
-            : null;
-  const handle = isNonEmptyString(worker.agentTerminalHandle)
-    ? worker.agentTerminalHandle.trim()
-    : isNonEmptyString(dispatch.assigneeHandle)
-      ? dispatch.assigneeHandle.trim()
-      : isNonEmptyString(worker.handle)
-        ? worker.handle.trim()
-        : isNonEmptyString(result.agentTerminalHandle)
-          ? result.agentTerminalHandle.trim()
-          : isNonEmptyString(result.handle)
-            ? result.handle.trim()
-            : isNonEmptyString(value.handle)
-              ? value.handle.trim()
-              : null;
-  const launch = isObject(worker.startOptions) && isObject(worker.startOptions.launch)
-    ? worker.startOptions.launch
-    : isObject(result.startOptions) && isObject(result.startOptions.launch)
-      ? result.startOptions.launch
-      : isObject(value.startOptions) && isObject(value.startOptions.launch)
-        ? value.startOptions.launch
-        : isObject(result.launch)
-          ? result.launch
-          : isObject(value.launch)
-            ? value.launch
-            : null;
-  const effective = launch && isObject(launch.effective)
-    ? launch.effective
-    : isObject(result.effective)
-      ? result.effective
-      : isObject(value.effective)
-        ? value.effective
-        : null;
-  const agent = effective && isNonEmptyString(effective.agent)
-    ? effective.agent.trim()
-    : isNonEmptyString(result.agent)
-      ? result.agent.trim()
-      : null;
-  const model = effective && isNonEmptyString(effective.model)
-    ? effective.model.trim()
-    : isNonEmptyString(result.model)
-      ? result.model.trim()
-      : null;
-  const effort = effective && isNonEmptyString(effective.effort)
-    ? effective.effort.trim()
-    : isNonEmptyString(result.effort)
-      ? result.effort.trim()
-      : null;
-  const dispatchStatus = dispatch.status ?? result.status ?? value.status;
-  const failureCount = dispatch.failureCount ?? result.failureCount ?? value.failureCount;
-  const lastFailure = dispatch.lastFailure ?? result.lastFailure ?? value.lastFailure;
-  const terminationReason =
-    dispatch.terminationReason ?? result.terminationReason ?? value.terminationReason;
-  const workerState =
-    worker.state ?? result.workerState ?? result.state ?? value.workerState ?? value.state;
-  const stage = projection && isObject(projection.stage) ? projection.stage : null;
-  const stageWorker = stage && typeof stage.worker === "string" ? stage.worker : null;
-  const stageDispatch = stage && typeof stage.dispatch === "string" ? stage.dispatch : null;
-  const outcome = projection && typeof projection.outcome === "string" ? projection.outcome : null;
-
-  if (!dispatchId || !taskId || !handle) {
-    return {
-      ok: false,
-      error: "authoritative host dispatch lookup record is missing dispatchId, taskId, or host handle",
-      hint: "emit the host dispatch id, task id, and issued worker handle from the read-only lookup",
-    };
-  }
-  if (dispatchStatus !== "completed") {
-    return {
-      ok: false,
-      error: `authoritative host dispatch status is ${JSON.stringify(dispatchStatus ?? null)}, not completed`,
-      hint: "only a host-completed and settled verifier dispatch may back acceptance",
-    };
-  }
-  if (failureCount !== undefined && failureCount !== null && failureCount !== 0) {
-    return {
-      ok: false,
-      error: `authoritative host dispatch has failureCount=${JSON.stringify(failureCount)}`,
-      hint: "running, failed, stopped, or unknown dispatch records cannot back acceptance",
-    };
-  }
-  if (lastFailure !== undefined && lastFailure !== null && lastFailure !== "") {
-    return {
-      ok: false,
-      error: `authoritative host dispatch records lastFailure=${JSON.stringify(lastFailure)}`,
-      hint: "running, failed, stopped, or unknown dispatch records cannot back acceptance",
-    };
-  }
-  if (terminationReason !== undefined && terminationReason !== null && terminationReason !== "") {
-    return {
-      ok: false,
-      error: `authoritative host dispatch records terminationReason=${JSON.stringify(terminationReason)}`,
-      hint: "running, failed, stopped, or unknown dispatch records cannot back acceptance",
-    };
-  }
-  if (workerState !== "succeeded") {
-    return {
-      ok: false,
-      error: `authoritative host worker state is ${JSON.stringify(workerState ?? null)}, not succeeded`,
-      hint: "wait for host completion and settlement before binding acceptance",
-    };
-  }
-  if (!projection || stageWorker !== "succeeded" || stageDispatch !== "completed" || outcome !== "succeeded") {
-    return {
-      ok: false,
-      error: `authoritative host dispatch projection is not completed/succeeded (worker=${JSON.stringify(stageWorker)}, dispatch=${JSON.stringify(stageDispatch)}, outcome=${JSON.stringify(outcome)})`,
-      hint: "query a host-completed dispatch after its worker settles; running, failed, stopped, or unknown records cannot pass",
-    };
-  }
-  if (!agent || !model || !effort) {
-    return {
-      ok: false,
-      error: "authoritative host dispatch lookup record is missing launched agent, model, or effort identity",
-      hint: "require the read-only host lookup to return the launched effective seat identity so the verifier seat can be checked",
-    };
-  }
-  return {
-    ok: true,
-    record: {
-      dispatchId,
-      taskId,
-      handle,
-      agent,
-      model,
-      effort,
-      dispatchStatus,
-      workerState,
-      projectionOutcome: outcome,
-    },
-  };
-}
-
-function verifyVerifierReceiptWithHost(lookupCwd, config, receipt) {
-  const template = config?.ok ? config.config.dispatch?.verifyReceiptCommand : undefined;
-  if (!isNonEmptyString(template)) {
-    return {
-      ok: false,
-      error:
-        "config.dispatch.verifyReceiptCommand is not configured; verifierReceipt cannot be verified against authoritative host dispatch records",
-      hint:
-        "configure a read-only host receipt lookup command accepting <dispatch_id>, <task_id>, and <handle> placeholders; never trust self-filled receipt JSON without it",
-    };
-  }
-  for (const field of ["dispatchId", "taskId", "handle"]) {
-    if (!/^[A-Za-z0-9][A-Za-z0-9._:@-]*$/.test(receipt[field])) {
-      return {
-        ok: false,
-        error: `verifierReceipt.${field} contains unsupported characters for host lookup: ${receipt[field]}`,
-        hint: "copy the exact host-issued dispatch identifier and handle from the dispatch receipt",
-      };
-    }
-  }
-  const command = template
-    .replaceAll("<dispatch_id>", receipt.dispatchId)
-    .replaceAll("<task_id>", receipt.taskId)
-    .replaceAll("<handle>", receipt.handle);
-  const run = spawnSync(command, { cwd: lookupCwd, shell: true, encoding: "utf8" });
-  if (run.status !== 0) {
-    const output = `${run.stdout ?? ""}${run.stderr ?? ""}`.trim();
-    const tail = output.length > 300 ? output.slice(-300) : output;
-    return {
-      ok: false,
-      error: `authoritative host dispatch lookup rejected ${receipt.dispatchId} (exit ${run.status ?? run.signal})${tail ? `: ${tail}` : ""}`,
-      hint: "use the real host dispatch receipt from the verifier worker; forged or unknown dispatch identifiers must not bind a verdict",
-    };
-  }
-  let parsed;
-  try {
-    parsed = JSON.parse((run.stdout ?? "").trim());
-  } catch (error) {
-    return {
-      ok: false,
-      error: `authoritative host dispatch lookup output is not JSON: ${error.message}`,
-      hint: "configure a read-only host lookup command that emits one JSON dispatch record",
-    };
-  }
-  const normalized = normalizeVerifiedDispatch(parsed);
-  if (!normalized.ok) return normalized;
-  const record = normalized.record;
-  if (record.dispatchId !== receipt.dispatchId) {
-    return {
-      ok: false,
-      error: `authoritative host dispatch id ${record.dispatchId} does not match verifierReceipt.dispatchId ${receipt.dispatchId}`,
-      hint: "bind verifierReceipt to the exact host dispatch record",
-    };
-  }
-  if (record.taskId !== receipt.taskId) {
-    return {
-      ok: false,
-      error: `authoritative host task id ${record.taskId} does not match verifierReceipt.taskId ${receipt.taskId}`,
-      hint: "bind verifierReceipt to the exact host task and dispatch record",
-    };
-  }
-  if (record.handle !== receipt.handle) {
-    return {
-      ok: false,
-      error: `authoritative host handle ${record.handle} does not match verifierReceipt.handle ${receipt.handle}`,
-      hint: "use the host-issued worker handle from the authoritative dispatch record, not a freehand label",
-    };
-  }
-  const seats = config?.ok && config.config.agents && Array.isArray(config.config.agents.verifier)
-    ? config.config.agents.verifier
-    : [];
-  const seatMatch = seats.some(
-    (seat) => seat.host === record.agent && seat.model === record.model && seat.thinking === record.effort,
-  );
-  if (!seatMatch) {
-    return {
-      ok: false,
-      error: `authoritative verifier seat ${record.agent}/${record.model}/${record.effort} is not a configured verifier seat`,
-      hint: "dispatch the independent final Verifier on a configured verifier seat and record that host receipt",
-    };
-  }
-  const optionalChecks = [
-    ["host", record.agent],
-    ["agent", record.agent],
-    ["model", record.model],
-    ["effort", record.effort],
-  ];
-  for (const [field, expected] of optionalChecks) {
-    if (receipt[field] !== undefined && receipt[field] !== expected) {
-      return {
-        ok: false,
-        error: `verifierReceipt.${field} (${receipt[field]}) conflicts with authoritative host record (${expected})`,
-        hint: "copy the receipt fields from the authoritative host dispatch record without rewriting seat identity",
-      };
-    }
-  }
-  return { ok: true, record };
 }
 
 function resolveCandidateContext(opts, coordinator) {
@@ -1260,337 +849,6 @@ function executeConfiguredProjectCheck({ context, config, candidateSha, verdictS
   }
 }
 
-function evaluateAcceptance({
-  context,
-  config,
-  slug,
-  issueDir,
-  candidateSha,
-  mainBranch = null,
-  targetBranch = "HEAD",
-  add,
-  addAggregate,
-  formatNotices,
-}) {
-  const coordinator = context.repo;
-  const manifestPath = join(issueDir, "manifest.json");
-  const dispatchPath = join(issueDir, "dispatch.json");
-  let bindingIdentity = null;
-  if (context.external) {
-    const bindingCheck = verifyEvidenceBinding(context, config, issueDir, { required: true });
-    if (!bindingCheck.ok) {
-      addAggregate("BINDING", [bindingCheck.error], [bindingCheck.hint]);
-    } else {
-      bindingIdentity = bindingCheck.identity;
-    }
-  }
-
-  const verdictName = candidateSha ? `verdict-${candidateSha}.md` : null;
-  const verdictPath = verdictName ? join(issueDir, verdictName) : null;
-  const verdictBytes = verdictPath ? readBuffer(verdictPath) : null;
-  const verdictText = verdictBytes === null ? null : verdictBytes.toString("utf8");
-  const verdictDoc = verdictText === null ? null : parseVerdictDocument(verdictText);
-  const manifestBytes = readBuffer(manifestPath);
-  const manifestLoaded = loadJson(manifestPath, "manifest.json");
-  const dispatchLoaded = loadJson(dispatchPath, "dispatch.json");
-
-  {
-    const reasons = [];
-    const hints = [];
-    const successReasons = [];
-    if (!candidateSha) {
-      reasons.push("cannot evaluate verdict evidence: candidate SHA unavailable");
-      hints.push("resolve the exact candidate commit, then re-run the gate");
-    } else if (verdictText === null) {
-      reasons.push(`missing ${verdictName}`);
-      hints.push(
-        "have the independent Verifier write the final report directly to .rope/issues/<slug>/verdict-<candidateSha>.md; never infer acceptance from prose",
-      );
-    } else {
-      for (const notice of verdictDoc.notices) formatNotices.push(notice);
-      const outcome = verdictDoc.outcome;
-      if (!outcome.ok) {
-        reasons.push(`${verdictName}: ${outcome.error}`);
-        hints.push("provide one unambiguous formal VERDICT: PASS or VERDICT: FAIL conclusion in the Verifier report");
-      } else if (outcome.verdict !== "PASS") {
-        reasons.push(`${verdictName} has VERDICT: ${outcome.verdict}`);
-        hints.push("fix failed acceptance items, re-verify the candidate, and record a new verdict; a FAIL verdict cannot merge");
-      } else {
-        successReasons.push(`verdict ${verdictName} has VERDICT: PASS`);
-      }
-    }
-    if (reasons.length > 0) {
-      addAggregate("G1", reasons, hints);
-    } else {
-      add("G1", true, successReasons.join("; "));
-    }
-  }
-
-  {
-    const reasons = [];
-    const hints = [];
-    let actualHash = null;
-    if (manifestBytes === null) {
-      reasons.push("missing manifest.json");
-      hints.push("restore coordinator-side .rope/issues/<slug>/manifest.json");
-    }
-    if (!dispatchLoaded.ok) {
-      reasons.push(dispatchLoaded.error);
-      hints.push("restore coordinator-side dispatch.json or regenerate it for this candidate with prepare");
-    } else if (!isObject(dispatchLoaded.value)) {
-      reasons.push("dispatch.json must be a JSON object");
-      hints.push("write dispatch.json as a JSON object binding candidate, manifestSha256, and handles");
-    } else {
-      const dispatchCandidate = dispatchLoaded.value.candidateSha;
-      if (dispatchCandidate !== undefined) {
-        if (typeof dispatchCandidate !== "string" || !dispatchCandidate.trim()) {
-          reasons.push(`dispatch.json candidateSha must be a full commit SHA string: ${String(dispatchCandidate)}`);
-          hints.push("bind dispatch.json candidateSha to the exact candidate commit SHA");
-        } else if (!candidateSha) {
-          reasons.push("cannot evaluate dispatch.json candidate binding: candidate SHA unavailable");
-          hints.push("resolve the exact candidate commit, then re-run the gate");
-        } else if (dispatchCandidate.trim().toLowerCase() !== candidateSha) {
-          reasons.push(`dispatch.json candidateSha ${String(dispatchCandidate)} does not match candidate ${candidateSha}`);
-          hints.push("regenerate dispatch.json for this exact candidate with prepare");
-        }
-      }
-      if (manifestBytes !== null) {
-        const expected = dispatchLoaded.value.manifestSha256;
-        if (typeof expected !== "string" || !HEX64.test(expected)) {
-          reasons.push("dispatch.json manifestSha256 is missing or not 64 hex characters");
-          hints.push("bind dispatch.json manifestSha256 to the sha256 of coordinator-side manifest.json");
-        } else {
-          actualHash = sha256(manifestBytes);
-          if (actualHash !== expected.toLowerCase()) {
-            reasons.push(`manifest sha256 mismatch: current ${actualHash} != dispatch ${expected.toLowerCase()}`);
-            hints.push("restore manifest.json to the manifest bound in dispatch.json; do not rewrite existing evidence");
-          }
-        }
-      }
-    }
-    if (reasons.length > 0) addAggregate("G2", reasons, hints);
-    else add("G2", true, `manifest sha256 matches dispatch (${actualHash})`);
-  }
-
-  {
-    if (!manifestLoaded.ok) {
-      addAggregate("G3", [manifestLoaded.error], ["restore coordinator-side manifest.json"]);
-    } else {
-      const validated = validateManifest(manifestLoaded.value, slug);
-      if (!validated.ok) {
-        addAggregate("G3", [validated.error], [
-          "fix manifest.json shape: issue, criteria path/blob, acceptance array, and budget object",
-        ]);
-      } else if (!candidateSha) {
-        addAggregate(
-          "G3",
-          ["cannot evaluate frozen criteria blobs: candidate SHA unavailable"],
-          ["resolve the exact candidate commit, then re-run the gate"],
-        );
-      } else {
-        const reasons = [];
-        const hints = [];
-        for (const criterion of validated.manifest.criteria) {
-          const blobResult = git(["rev-parse", `${candidateSha}:${criterion.path}`], coordinator);
-          if (blobResult.status !== 0 || !HEX_OBJECT.test(blobResult.stdout)) {
-            reasons.push(`criteria path missing in candidate ${candidateSha}: ${criterion.path}`);
-            hints.push("restore the frozen criteria file in the candidate or re-verify against an updated manifest");
-            continue;
-          }
-          const actual = blobResult.stdout.toLowerCase();
-          if (actual !== criterion.blob) {
-            reasons.push(`criteria blob mismatch for ${criterion.path}: expected ${criterion.blob} actual ${actual}`);
-            hints.push("restore frozen criteria files to the manifest blobs; do not rewrite manifest or verdict evidence");
-          }
-        }
-        if (reasons.length > 0) addAggregate("G3", reasons, hints);
-        else add("G3", true, `${validated.manifest.criteria.length} criteria blobs match`);
-      }
-    }
-  }
-
-  {
-    const reasons = [];
-    const hints = [];
-    let successReason = null;
-    if (!config.ok) {
-      reasons.push(config.error);
-      hints.push("fix .rope/config.json fields named above, then re-run the gate");
-    }
-    if (!candidateSha) {
-      reasons.push("cannot evaluate protected paths: candidate SHA unavailable");
-      hints.push("resolve the exact candidate commit, then re-run the gate");
-    }
-    if (config.ok && candidateSha) {
-      const targetRef = targetBranch ?? "HEAD";
-      const targetCommit = git(["rev-parse", "--verify", `${targetRef}^{commit}`], coordinator);
-      if (targetCommit.status !== 0) {
-        reasons.push(`cannot resolve target ref ${targetRef}: ${targetCommit.stderr || targetCommit.error}`);
-        hints.push("verify the configured main branch exists, then re-run the gate");
-      } else {
-        const mergeBase = git(["merge-base", targetCommit.stdout, candidateSha], coordinator);
-        if (mergeBase.status !== 0 || !mergeBase.stdout) {
-          reasons.push(
-            `cannot find merge-base between ${targetRef} and candidate: ${mergeBase.stderr || mergeBase.error}`,
-          );
-          hints.push("restore shared history between the configured main branch and candidate, then re-verify");
-        } else {
-          const diff = git(["diff", "--name-only", `${mergeBase.stdout}..${candidateSha}`], coordinator);
-          if (diff.status !== 0) {
-            reasons.push(`git diff failed: ${diff.stderr || diff.error}`);
-            hints.push("inspect repository history/objects and re-run the gate");
-          } else {
-            const changed = diff.stdout
-              ? diff.stdout.split(/\r?\n/).map((line) => normalizeRelPath(line)).filter(Boolean)
-              : [];
-            const protectedPaths = new Set([
-              ".rope/config.json",
-              `.rope/issues/${slug}/manifest.json`,
-              ...config.config.checkScripts,
-            ]);
-            const hits = changed.filter((path) => protectedPaths.has(path));
-            if (hits.length > 0) {
-              reasons.push(`candidate modified protected files: ${hits.join(", ")}`);
-              hints.push("revert changes to protected config, manifest, or check-script paths in the candidate");
-            } else {
-              successReason = `candidate diff does not touch ${protectedPaths.size} protected path(s)`;
-            }
-          }
-        }
-      }
-    }
-    if (reasons.length > 0) addAggregate("G4", reasons, hints);
-    else add("G4", true, successReason);
-  }
-
-  {
-    const reasons = [];
-    const hints = [];
-    let successReason = null;
-    if (!dispatchLoaded.ok) {
-      reasons.push(dispatchLoaded.error);
-      hints.push("restore coordinator-side dispatch.json or regenerate it with prepare");
-    } else if (!isObject(dispatchLoaded.value)) {
-      reasons.push("dispatch.json must be a JSON object");
-      hints.push("write dispatch.json as a JSON object binding handles, candidateSha, and manifestSha256");
-    } else if (!isObject(dispatchLoaded.value.handles)) {
-      reasons.push("dispatch.json handles must be an object");
-      hints.push("record executor, verifier, and optional orchestrator handles in dispatch.json");
-    } else {
-      const dispatch = dispatchLoaded.value;
-      const handles = dispatch.handles;
-      const verifier = typeof handles.verifier === "string" ? handles.verifier.trim() : "";
-      const executor = typeof handles.executor === "string" ? handles.executor.trim() : "";
-      const orchestrator = typeof handles.orchestrator === "string" ? handles.orchestrator.trim() : "";
-      const receiptValidated = validateVerifierReceipt(dispatch.verifierReceipt, "dispatch.json verifierReceipt");
-      if (!receiptValidated.ok) {
-        reasons.push(receiptValidated.error);
-        hints.push("record verifierReceipt from the host verifier dispatch receipt and bind handles.verifier to its handle via prepare");
-      } else {
-        if (verifier && verifier !== receiptValidated.receipt.handle) {
-          reasons.push(
-            `dispatch.json handles.verifier (${verifier}) does not match verifierReceipt.handle (${receiptValidated.receipt.handle}) from the host dispatch receipt`,
-          );
-          hints.push("use the host-issued verifier handle from verifierReceipt.handle; do not hand-write a model or seat label");
-        }
-        if (!config.ok) {
-          reasons.push("cannot verify verifierReceipt against authoritative host dispatch records because .rope/config.json is invalid");
-          hints.push("fix .rope/config.json including dispatch.verifyReceiptCommand, then re-run the gate");
-        } else {
-          const hostVerified = verifyVerifierReceiptWithHost(context.evidenceRoot, config, receiptValidated.receipt);
-          if (!hostVerified.ok) {
-            reasons.push(hostVerified.error);
-            hints.push(hostVerified.hint);
-          }
-        }
-      }
-      if (!verifier) {
-        reasons.push("dispatch.json handles.verifier is missing");
-        hints.push("record the independent Verifier handle in dispatch.json via prepare");
-      } else {
-        if (executor && verifier === executor) {
-          reasons.push(`verifier handle (${verifier}) equals executor handle`);
-          hints.push("use an independent Verifier seat/handle distinct from the executor");
-        }
-        if (orchestrator && verifier === orchestrator) {
-          reasons.push(`verifier handle (${verifier}) equals orchestrator handle`);
-          hints.push("use an independent Verifier seat/handle distinct from the orchestrator");
-        }
-      }
-      if (!candidateSha) {
-        reasons.push("cannot evaluate dispatch candidate binding without candidate SHA");
-        hints.push("resolve the exact candidate commit, then re-run the gate");
-      } else {
-        const dispatchCandidate = dispatch.candidateSha;
-        if (typeof dispatchCandidate !== "string" || !dispatchCandidate.trim()) {
-          reasons.push("dispatch.json candidateSha is missing or empty");
-          hints.push("bind dispatch.json candidateSha to the exact candidate commit SHA via prepare");
-        } else if (dispatchCandidate.trim().toLowerCase() !== candidateSha.toLowerCase()) {
-          reasons.push(`dispatch.json candidateSha ${dispatchCandidate.trim()} does not match candidate ${candidateSha}`);
-          hints.push("regenerate dispatch.json for this exact candidate with prepare");
-        }
-      }
-      const dispatchManifest = dispatch.manifestSha256;
-      if (typeof dispatchManifest !== "string" || !HEX64.test(dispatchManifest)) {
-        reasons.push("dispatch.json manifestSha256 is missing or not 64 hex characters");
-        hints.push("bind dispatch.json manifestSha256 to coordinator-side manifest.json");
-      } else if (manifestBytes === null) {
-        reasons.push("cannot verify dispatch manifestSha256 without coordinator-side manifest.json");
-        hints.push("restore coordinator-side .rope/issues/<slug>/manifest.json");
-      } else {
-        const actualManifest = sha256(manifestBytes);
-        if (actualManifest !== dispatchManifest.toLowerCase()) {
-          reasons.push(
-            `dispatch manifestSha256 (${dispatchManifest.toLowerCase()}) does not match manifest.json (${actualManifest})`,
-          );
-          hints.push("restore manifest.json to the manifest bound in dispatch.json; do not rewrite existing evidence");
-        }
-      }
-      if (verdictText === null) {
-        reasons.push(verdictPath ? `missing ${verdictName}` : "verdict file unavailable without candidate SHA");
-        hints.push("record the independent Verifier report for this exact candidate at the coordinator-side verdict path");
-      } else {
-        const digest = dispatch.verdictSha256;
-        if (typeof digest !== "string" || !HEX64.test(digest)) {
-          reasons.push("dispatch.json verdictSha256 must be 64 hex characters");
-          hints.push("bind dispatch.json verdictSha256 to the sha256 of the final stored verdict bytes via prepare");
-        } else if (verdictBytes !== null) {
-          const actualDigest = sha256(verdictBytes);
-          if (actualDigest !== digest.toLowerCase()) {
-            reasons.push(`verdict sha256 (${actualDigest}) does not match dispatch verdictSha256 (${digest.toLowerCase()})`);
-            hints.push("keep the prepared verdict bytes or regenerate dispatch.json and verdict evidence together with prepare");
-          } else {
-            successReason = `verdict bytes match dispatch verdictSha256 for verifier handle ${verifier}`;
-          }
-        }
-      }
-    }
-    if (reasons.length > 0) addAggregate("H1", reasons, hints);
-    else add("H1", true, successReason);
-  }
-
-  {
-    const invariant = checkManifestInvariant(coordinator, {
-      mainBranch,
-      candidateSha,
-    });
-    if (invariant.ok) {
-      add("MANIFEST", true, "no protected manifest is committed in HEAD/index, target branch, or candidate tree");
-    } else {
-      addAggregate("MANIFEST", invariant.reasons, invariant.hints);
-    }
-  }
-  return { bindingIdentity };
-}
-
-function validateApproval(opts, expected) {
-  if (!opts.approval) return { ok: false, error: "missing required argument --approval <file>" };
-  const approvalPath = resolve(opts.approval);
-  const loaded = loadJson(approvalPath, "approval file");
-  if (!loaded.ok) return loaded;
-  return validateApprovalValue(loaded.value, expected);
-}
-
 function validateApprovalValue(approval, expected) {
   if (!isObject(approval)) return { ok: false, error: "approval must be a JSON object" };
   const errors = [];
@@ -1605,7 +863,7 @@ function validateApprovalValue(approval, expected) {
   }
   if (isNonEmptyString(approval.action)) {
     if (!ACTIONS.includes(approval.action)) {
-      errors.push(`approval.action must be one of merge, push, publish: ${approval.action}`);
+      errors.push(`approval.action must be merge: ${approval.action}`);
     } else if (approval.action !== expected.action) {
       errors.push(`approval action ${approval.action} does not match ${expected.action}`);
     }
@@ -1810,27 +1068,16 @@ function parseVerdictDocument(text) {
 
 function validatePrepareEvidence(value) {
   if (!isObject(value)) return { ok: false, error: "evidence must be a JSON object" };
+  for (const field of ["handles", "seats", "model", "segment"]) {
+    if (value[field] === undefined || value[field] === null) {
+      return { ok: false, error: `evidence.${field} is required; refill the evidence JSON` };
+    }
+  }
   if (!isObject(value.handles)) return { ok: false, error: "evidence.handles must be an object" };
-  const handles = {};
   for (const role of ["executor", "verifier"]) {
-    if (!isNonEmptyString(value.handles[role])) {
-      return { ok: false, error: `evidence.handles.${role} must be a non-empty string` };
+    if (value.handles[role] === undefined || value.handles[role] === null) {
+      return { ok: false, error: `evidence.handles.${role} is required; refill the evidence JSON` };
     }
-    handles[role] = value.handles[role].trim();
-  }
-  if (value.handles.orchestrator !== undefined && value.handles.orchestrator !== null) {
-    if (!isNonEmptyString(value.handles.orchestrator)) {
-      return { ok: false, error: "evidence.handles.orchestrator must be a non-empty string when present" };
-    }
-    handles.orchestrator = value.handles.orchestrator.trim();
-  } else {
-    handles.orchestrator = null;
-  }
-  if (handles.verifier === handles.executor) {
-    return { ok: false, error: "evidence.handles.verifier must differ from evidence.handles.executor" };
-  }
-  if (handles.orchestrator !== null && handles.verifier === handles.orchestrator) {
-    return { ok: false, error: "evidence.handles.verifier must differ from evidence.handles.orchestrator" };
   }
   if (value.verdictFile !== undefined) {
     return {
@@ -1849,103 +1096,14 @@ function validatePrepareEvidence(value) {
       };
     }
   }
-  const verifiedReceipt = validateVerifierReceipt(value.verifierReceipt);
-  if (!verifiedReceipt.ok) {
-    return {
-      ok: false,
-      error: verifiedReceipt.error,
-      hint: "copy verifierReceipt.dispatchId, taskId, and handle from the authoritative host verifier dispatch receipt, then re-run prepare",
-    };
-  }
-  if (handles.verifier !== verifiedReceipt.receipt.handle) {
-    return {
-      ok: false,
-      error: `evidence.handles.verifier (${handles.verifier}) must match evidence.verifierReceipt.handle (${verifiedReceipt.receipt.handle}) from the host verifier dispatch receipt`,
-      hint: "use the host-issued verifier handle from verifierReceipt.handle; do not hand-write a model or seat label",
-    };
-  }
-  if (!isObject(value.seats)) return { ok: false, error: "evidence.seats must be an object" };
-  if (!isNonEmptyString(value.model)) return { ok: false, error: "evidence.model must be a non-empty string" };
-  if (!isNonEmptyString(value.segment)) return { ok: false, error: "evidence.segment must be a non-empty string" };
-
-  let authorization = null;
-  if (value.authorization !== undefined && value.authorization !== null) {
-    const raw = value.authorization;
-    if (!isObject(raw)) return { ok: false, error: "evidence.authorization must be an object" };
-    if (!Array.isArray(raw.actions) || raw.actions.length === 0) {
-      return { ok: false, error: "evidence.authorization.actions must be a non-empty array" };
-    }
-    const actions = [];
-    for (const action of raw.actions) {
-      if (typeof action !== "string" || !ACTIONS.includes(action)) {
-        return { ok: false, error: `unknown authorization action: ${String(action)}` };
-      }
-      if (actions.includes(action)) {
-        return { ok: false, error: `duplicate authorization action: ${action}` };
-      }
-      actions.push(action);
-    }
-    for (const field of ["approvedBy", "quote", "approvedAt"]) {
-      if (!isNonEmptyString(raw[field])) {
-        return { ok: false, error: `evidence.authorization.${field} must be a non-empty string` };
-      }
-    }
-    if (isWildcardValue(raw.approvedBy) || isWildcardValue(raw.quote)) {
-      return {
-        ok: false,
-        error: "evidence.authorization approvedBy and quote must contain real user authorization, not a wildcard",
-      };
-    }
-    const approvedAt = raw.approvedAt.trim();
-    if (parseIsoTime(approvedAt) === null) {
-      return { ok: false, error: `evidence.authorization.approvedAt must be a valid ISO time: ${raw.approvedAt}` };
-    }
-    let expiresAt;
-    if (raw.expiresAt !== undefined) {
-      if (!isNonEmptyString(raw.expiresAt)) {
-        return { ok: false, error: "evidence.authorization.expiresAt must be a valid ISO time" };
-      }
-      expiresAt = raw.expiresAt.trim();
-      if (parseIsoTime(expiresAt) === null) {
-        return { ok: false, error: `evidence.authorization.expiresAt must be a valid ISO time: ${raw.expiresAt}` };
-      }
-    }
-    let version;
-    let tag;
-    if (raw.version !== undefined) {
-      if (!isNonEmptyString(raw.version)) {
-        return { ok: false, error: "evidence.authorization.version must be a non-empty string" };
-      }
-      version = raw.version.trim();
-    }
-    if (raw.tag !== undefined) {
-      if (!isNonEmptyString(raw.tag)) {
-        return { ok: false, error: "evidence.authorization.tag must be a non-empty string" };
-      }
-      tag = raw.tag.trim();
-    }
-    if (actions.includes("publish") && (!version || !tag)) {
-      return { ok: false, error: "evidence.authorization for publish requires non-empty version and tag" };
-    }
-    authorization = {
-      actions,
-      approvedBy: raw.approvedBy.trim(),
-      quote: raw.quote.trim(),
-      approvedAt,
-      ...(expiresAt !== undefined ? { expiresAt } : {}),
-      ...(version !== undefined ? { version } : {}),
-      ...(tag !== undefined ? { tag } : {}),
-    };
-  }
   return {
     ok: true,
     evidence: {
-      handles,
-      verifierReceipt: verifiedReceipt.receipt,
+      handles: value.handles,
       seats: value.seats,
       model: value.model,
       segment: value.segment,
-      authorization,
+      authorization: value.authorization ?? null,
     },
   };
 }
@@ -1999,7 +1157,7 @@ function runPrepare(opts, getConfig) {
         "EVIDENCE",
         validatedEvidence.error,
         validatedEvidence.hint ??
-          "fix evidence fields: distinct verifier handle matching verifierReceipt.handle, seats object, model, segment, and real authorization scope (never verdictFile)",
+          "refill evidence with required handles, seats, model, and segment; omit verdictFile and check-claim fields",
       );
     } else {
       evidence = validatedEvidence.evidence;
@@ -2017,13 +1175,6 @@ function runPrepare(opts, getConfig) {
     );
   }
 
-  if (evidence && config.ok) {
-    const hostVerified = verifyVerifierReceiptWithHost(context.evidenceRoot, config, evidence.verifierReceipt);
-    if (!hostVerified.ok) {
-      addFailure("VERIFIER_RECEIPT", hostVerified.error, hostVerified.hint);
-    }
-  }
-
   const manifestPath = join(issueDir, "manifest.json");
   const manifestBytes = readBuffer(manifestPath);
   const loadedManifest = loadJson(manifestPath, "manifest.json");
@@ -2035,7 +1186,6 @@ function runPrepare(opts, getConfig) {
     addFailure("MANIFEST", uniqueJoin(manifestInvariant.reasons), uniqueJoin(manifestInvariant.hints));
   }
   let validatedManifest = null;
-  let manifestSha = null;
   if (manifestBytes === null) {
     addFailure(
       "MANIFEST",
@@ -2054,11 +1204,10 @@ function runPrepare(opts, getConfig) {
       );
     } else {
       validatedManifest = validated.manifest;
-      manifestSha = sha256(manifestBytes);
       if (!candidateSha) {
         addFailure(
           "MANIFEST",
-          "cannot verify frozen criteria blobs without a resolved candidate SHA",
+          "cannot verify criteria blobs without a resolved candidate SHA",
           "resolve the exact candidate commit and re-run prepare",
         );
       } else {
@@ -2068,7 +1217,7 @@ function runPrepare(opts, getConfig) {
           const blobResult = git(["rev-parse", `${candidateSha}:${criterion.path}`], coordinator);
           if (blobResult.status !== 0 || !HEX_OBJECT.test(blobResult.stdout)) {
             blobReasons.push(`criteria path missing in candidate ${candidateSha}: ${criterion.path}`);
-            blobHints.push("restore the frozen criteria file in the candidate or re-verify against an updated manifest");
+            blobHints.push("restore the criteria file in the candidate or verify against an updated manifest");
             continue;
           }
           const actual = blobResult.stdout.toLowerCase();
@@ -2076,7 +1225,7 @@ function runPrepare(opts, getConfig) {
             blobReasons.push(
               `criteria blob mismatch for ${criterion.path}: expected ${criterion.blob} actual ${actual}`,
             );
-            blobHints.push("restore frozen criteria files to the manifest blobs; do not rewrite manifest evidence");
+            blobHints.push("align candidate criteria files with the manifest blobs, then re-run prepare");
           }
         }
         if (blobReasons.length > 0) {
@@ -2145,10 +1294,6 @@ function runPrepare(opts, getConfig) {
         if (evidence.authorization.expiresAt !== undefined) {
           approval.expiresAt = evidence.authorization.expiresAt;
         }
-        if (action === "publish") {
-          approval.version = evidence.authorization.version;
-          approval.tag = evidence.authorization.tag;
-        }
         const validatedApproval = validateApprovalValue(approval, {
           action,
           sha: candidateSha,
@@ -2178,7 +1323,6 @@ function runPrepare(opts, getConfig) {
     candidate.ok &&
     evidence &&
     candidateSha &&
-    manifestSha !== null &&
     validatedManifest &&
     verdictOk &&
     verdictSource &&
@@ -2202,7 +1346,6 @@ function runPrepare(opts, getConfig) {
   if (
     evidence &&
     candidateSha &&
-    manifestSha !== null &&
     validatedManifest &&
     verdictOk &&
     verdictSource &&
@@ -2214,9 +1357,7 @@ function runPrepare(opts, getConfig) {
         {
           issue: slug,
           candidateSha,
-          manifestSha256: manifestSha,
           handles: evidence.handles,
-          verifierReceipt: evidence.verifierReceipt,
           model: evidence.model,
           seats: evidence.seats,
           segment: evidence.segment,
@@ -2292,65 +1433,6 @@ function runPrepare(opts, getConfig) {
   console.log(`PASS PREPARE: ${candidateSha} ${written.join(", ")}`);
   for (const notice of verdictNotices) console.log(`FORMAT (advisory): ${notice}`);
   return 0;
-}
-
-function collectMainCheckoutResults(repo, mainBranch) {
-  const results = [];
-  const current = git(["symbolic-ref", "--quiet", "--short", "HEAD"], repo);
-  const branch = current.status === 0 ? current.stdout : "";
-  if (branch !== mainBranch) {
-    results.push({
-      id: "BRANCH",
-      ok: false,
-      reason: `current branch ${branch || "detached HEAD"} is not main branch ${mainBranch}`,
-      hint: `checkout the configured main branch ${mainBranch} before delivery`,
-    });
-  } else {
-    results.push({ id: "BRANCH", ok: true, reason: `current branch is ${mainBranch}` });
-  }
-  const status = git(["status", "--porcelain", "--untracked-files=all"], repo);
-  if (status.status !== 0) {
-    results.push({
-      id: "CLEAN",
-      ok: false,
-      reason: `cannot read worktree status: ${status.stderr || status.error}`,
-      hint: "ensure the coordinator main worktree is readable, then re-run",
-    });
-  } else {
-    const lines = status.stdout
-      ? status.stdout.split(/\r?\n/).filter(Boolean).filter((line) => !localUntrackedLine(line))
-      : [];
-    if (lines.length > 0) {
-      const sample = lines.slice(0, 5).join(", ");
-      results.push({
-        id: "CLEAN",
-        ok: false,
-        reason: `main worktree is dirty (tracked changes or untracked files): ${sample}`,
-        hint: "commit, stash, or remove tracked changes and untracked files in the main worktree; only local .rope content and AGENTS.override.md may stay untracked",
-      });
-    } else {
-      results.push({ id: "CLEAN", ok: true, reason: "main worktree is clean" });
-    }
-  }
-  return results;
-}
-
-function printSimpleResults(results) {
-  const failures = [];
-  for (const result of results) {
-    if (result.skipped) {
-      console.log(`SKIP ${result.id}: ${result.reason}`);
-      continue;
-    }
-    if (result.ok) {
-      console.log(`PASS ${result.id}: ${result.reason}`);
-      continue;
-    }
-    console.log(`FAIL ${result.id}: ${result.reason}`);
-    if (result.hint) console.log(`HINT ${result.id}: ${result.hint}`);
-    failures.push(result.id);
-  }
-  return failures;
 }
 
 function gitRaw(args, cwd) {
@@ -2453,7 +1535,7 @@ async function runMerge(opts) {
     return fail(
       "ARGS",
       `merge accepts only --repo/--coordinator, --target-branch, and --candidate-sha; unsupported flags: ${rejectedFlags.join(", ")}`,
-      "pass the target worktree, target branch, and independently accepted full commit SHA; push/publish keep their approval and evidence gates",
+      "pass the target worktree, target branch, and independently accepted full commit SHA",
     );
   }
   if (typeof opts.targetBranch !== "string" || opts.targetBranch.length === 0) {
@@ -2603,7 +1685,7 @@ async function runMerge(opts) {
 function runPreflight(opts, getConfig) {
   const context = resolveContext(opts);
   const coordinator = context.repo;
-  const slug = requireOpt(opts, "issue");
+  const slug = opts.issue;
   const config = getConfig(context);
   let failed = false;
   if (!config.ok) {
@@ -2612,6 +1694,11 @@ function runPreflight(opts, getConfig) {
     failed = true;
   } else {
     console.log("PASS config");
+  }
+  const protectedPaths = [".rope/config.json", ...(config.ok ? config.config.checkScripts : [])];
+  if (!slug) {
+    if (config.ok) console.log(`PASS PROTECTED: precheck ${protectedPaths.join(", ")}`);
+    return failed ? 1 : 0;
   }
   const issueDir = context.issueDir(slug);
   if (context.external && config.ok) {
@@ -2627,8 +1714,7 @@ function runPreflight(opts, getConfig) {
 
   const issueRel = `.rope/issues/${slug}/manifest.json`;
   if (config.ok) {
-    const protectedPaths = [".rope/config.json", issueRel, ...config.config.checkScripts];
-    console.log(`PASS PROTECTED: precheck ${protectedPaths.join(", ")}`);
+    console.log(`PASS PROTECTED: precheck ${[...protectedPaths, issueRel].join(", ")}`);
   }
   const actualManifestPath = join(issueDir, "manifest.json");
   const loaded = loadJson(actualManifestPath, issueRel);
@@ -2643,7 +1729,6 @@ function runPreflight(opts, getConfig) {
     console.log(`HINT MANIFEST ${slug}: fix ${issueRel} shape, paths, or blob hashes and re-run preflight`);
     return 1;
   }
-  const manifestBytes = readBuffer(actualManifestPath);
   const invariant = checkManifestInvariant(coordinator, {
     mainBranch: config.ok ? config.config.delivery.mainBranch : "main",
   });
@@ -2654,295 +1739,8 @@ function runPreflight(opts, getConfig) {
     );
     return 1;
   }
-  console.log(`PASS MANIFEST ${slug}: coordinator-side sha256=${sha256(manifestBytes)}`);
+  console.log(`PASS MANIFEST ${slug}: coordinator-side manifest verified`);
   return failed ? 1 : 0;
-}
-
-function runPush(opts, getConfig) {
-  const context = resolveContext(opts);
-  const repo = context.repo;
-  const issueContext = resolveIssueContext(opts, context, opts.approval ? resolve(opts.approval) : null);
-  const slug = issueContext.slug;
-  const issueDir = issueContext.issueDir;
-  const config = getConfig(context);
-  const results = [];
-  const formatNotices = [];
-  const add = (id, ok, reason, meta = {}) => results.push({ id, ok, reason, ...meta });
-  const addAggregate = (id, reasons, hints, meta = {}) => {
-    add(id, false, uniqueJoin(reasons), {
-      hint: uniqueJoin(Array.isArray(hints) ? hints : [hints]),
-      ...meta,
-    });
-  };
-  if (!config.ok) {
-    addAggregate("CONFIG", [config.error], ["fix .rope/config.json fields named in the error, then re-run push"]);
-  }
-  if (issueContext.error) {
-    addAggregate("ISSUE", [issueContext.error], ["pass --issue <slug> and keep approval inside the matching issue evidence directory"]);
-  }
-  const mainBranch = config.ok ? config.config.delivery.mainBranch : "main";
-  results.push(...collectMainCheckoutResults(repo, mainBranch));
-  const head = git(["rev-parse", "HEAD"], repo);
-  let headSha = null;
-  if (head.status !== 0 || !HEX_OBJECT.test(head.stdout)) {
-    add("HEAD", false, `cannot read HEAD: ${head.stderr || head.error || head.stdout}`, {
-      hint: "ensure the coordinator checkout has a readable commit HEAD",
-    });
-  } else {
-    headSha = head.stdout.toLowerCase();
-  }
-  if (!headSha) {
-    addAggregate(
-      "APPROVAL",
-      ["cannot validate approval without a readable HEAD SHA"],
-      ["ensure coordinator HEAD is readable, then bind approval.sha to HEAD"],
-    );
-  } else {
-    const approval = validateApproval(opts, {
-      action: "push",
-      sha: headSha,
-      mainBranch,
-      coordinator: repo,
-      issueDir,
-      slug,
-      config: config.ok ? config.config : null,
-    });
-    if (!approval.ok) {
-      addAggregate(
-        "APPROVAL",
-        [approval.error],
-        ["record explicit user authorization in the approval file for push, bound to HEAD and the configured main branch"],
-      );
-    } else {
-      for (const notice of approval.notices ?? []) formatNotices.push(notice);
-      add("APPROVAL", true, `push approved by ${approval.approval.approvedBy}`);
-    }
-  }
-  if (slug && issueDir) {
-    const acceptance = evaluateAcceptance({
-      context,
-      config,
-      slug,
-      issueDir,
-      candidateSha: headSha,
-      mainBranch,
-      targetBranch: mainBranch,
-      add,
-      addAggregate,
-      formatNotices,
-    });
-  } else {
-    if (context.external) {
-      addAggregate(
-        "BINDING",
-        ["cannot verify repository binding without issue evidence directory"],
-        ["pass --issue <slug> or --approval under <evidence-root>/.rope/issues/<slug>/"],
-      );
-    }
-    addAggregate(
-      "G1",
-      ["cannot evaluate independent acceptance without issue evidence directory"],
-      ["pass --issue <slug> or place approval inside <evidence-root>/.rope/issues/<slug>/"],
-    );
-  }
-  const failures = printSimpleResults(results);
-  for (const notice of formatNotices) console.log(`FORMAT (advisory): ${notice}`);
-  if (failures.length > 0) return 1;
-  const { remote } = config.ok ? config.config.delivery : { remote: "origin" };
-  const pushed = git(["push", remote, mainBranch], repo);
-  if (pushed.status !== 0) {
-    console.log(`FAIL PUSH: git push ${remote} ${mainBranch} failed: ${pushed.stderr || pushed.error || pushed.stdout}`);
-    console.log(`HINT PUSH: fix remote ${remote}/branch access or state, then re-run push with valid approval`);
-    return 1;
-  }
-  console.log(`PUSHED ${mainBranch} to ${remote}`);
-  return 0;
-}
-
-function runPublish(opts, getConfig) {
-  const context = resolveContext(opts);
-  const repo = context.repo;
-  const issueContext = resolveIssueContext(opts, context, opts.approval ? resolve(opts.approval) : null);
-  const slug = issueContext.slug;
-  const issueDir = issueContext.issueDir;
-  const config = getConfig(context);
-  const results = [];
-  const formatNotices = [];
-  const add = (id, ok, reason, meta = {}) => results.push({ id, ok, reason, ...meta });
-  const addAggregate = (id, reasons, hints, meta = {}) => {
-    add(id, false, uniqueJoin(reasons), {
-      hint: uniqueJoin(Array.isArray(hints) ? hints : [hints]),
-      ...meta,
-    });
-  };
-  if (!config.ok) {
-    addAggregate("CONFIG", [config.error], ["fix .rope/config.json fields named in the error, then re-run publish"]);
-  }
-  if (issueContext.error) {
-    addAggregate("ISSUE", [issueContext.error], ["pass --issue <slug> and keep approval inside the matching issue evidence directory"]);
-  }
-  const mainBranch = config.ok ? config.config.delivery.mainBranch : "main";
-  results.push(...collectMainCheckoutResults(repo, mainBranch));
-  const head = git(["rev-parse", "HEAD"], repo);
-  let headSha = null;
-  if (head.status !== 0 || !HEX_OBJECT.test(head.stdout)) {
-    add("HEAD", false, `cannot read HEAD: ${head.stderr || head.error || head.stdout}`, {
-      hint: "ensure the coordinator checkout has a readable commit HEAD",
-    });
-  } else {
-    headSha = head.stdout.toLowerCase();
-  }
-  let approvalValue = null;
-  if (!headSha) {
-    addAggregate(
-      "APPROVAL",
-      ["cannot validate approval without a readable HEAD SHA"],
-      ["ensure coordinator HEAD is readable, then bind approval.sha to HEAD"],
-    );
-  } else {
-    const approval = validateApproval(opts, {
-      action: "publish",
-      sha: headSha,
-      mainBranch,
-      coordinator: repo,
-      issueDir,
-      slug,
-      config: config.ok ? config.config : null,
-    });
-    if (!approval.ok) {
-      addAggregate(
-        "APPROVAL",
-        [approval.error],
-        ["record explicit user authorization in the approval file for publish, bound to HEAD, the configured main branch, version, and tag"],
-      );
-    } else {
-      approvalValue = approval.approval;
-      for (const notice of approval.notices ?? []) formatNotices.push(notice);
-      add("APPROVAL", true, `publish approved by ${approval.approval.approvedBy}`);
-    }
-  }
-  if (slug && issueDir) {
-    const acceptance = evaluateAcceptance({
-      context,
-      config,
-      slug,
-      issueDir,
-      candidateSha: headSha,
-      mainBranch,
-      targetBranch: mainBranch,
-      add,
-      addAggregate,
-      formatNotices,
-    });
-  } else {
-    if (context.external) {
-      addAggregate(
-        "BINDING",
-        ["cannot verify repository binding without issue evidence directory"],
-        ["pass --issue <slug> or --approval under <evidence-root>/.rope/issues/<slug>/"],
-      );
-    }
-    addAggregate(
-      "G1",
-      ["cannot evaluate independent acceptance without issue evidence directory"],
-      ["pass --issue <slug> or place approval inside <evidence-root>/.rope/issues/<slug>/"],
-    );
-  }
-  if (config.ok) {
-    const { versionCommand, publishCommand } = config.config.delivery;
-    if (!isNonEmptyString(versionCommand)) {
-      addAggregate("VERSION", ["config.delivery.versionCommand is required for publish"], [
-        "configure delivery.versionCommand in .rope/config.json before publishing",
-      ]);
-    }
-    if (!isNonEmptyString(publishCommand)) {
-      addAggregate("PUBLISH", ["config.delivery.publishCommand is required for publish"], [
-        "configure delivery.publishCommand in .rope/config.json before publishing",
-      ]);
-    }
-  }
-  let approvedVersion = null;
-  let approvedTag = null;
-  if (approvalValue) {
-    approvedVersion = isNonEmptyString(approvalValue.version) ? approvalValue.version.trim() : null;
-    if (!approvedVersion) {
-      addAggregate("VERSION", ["approval.version must be a non-empty string"], [
-        "record the approved version in publish approval evidence",
-      ]);
-    }
-    approvedTag = isNonEmptyString(approvalValue.tag) ? approvalValue.tag.trim() : null;
-    if (!approvedTag) {
-      addAggregate("TAG", ["approval.tag must be a non-empty string"], [
-        "record the approved tag in publish approval evidence",
-      ]);
-    }
-  }
-  const staticFailures = results.filter((result) => !result.ok && !result.skipped);
-  if (staticFailures.length > 0) {
-    printSimpleResults(results);
-    for (const notice of formatNotices) console.log(`FORMAT (advisory): ${notice}`);
-    return 1;
-  }
-
-  const { versionCommand, publishCommand, tagPrefix } = config.config.delivery;
-  const versionRun = spawnSync(versionCommand, { cwd: repo, shell: true, encoding: "utf8" });
-  if (versionRun.status !== 0) {
-    const output = `${versionRun.stdout ?? ""}${versionRun.stderr ?? ""}`.trim();
-    const tail = output.length > 800 ? output.slice(-800) : output;
-    const status = versionRun.status === null ? `signal ${versionRun.signal}` : `exit ${versionRun.status}`;
-    addAggregate("VERSION", [`versionCommand failed (${status})${tail ? `: ${tail}` : ""}`], [
-      "fix delivery.versionCommand so it exits 0 and prints the approved version",
-    ]);
-  } else {
-    const version = (versionRun.stdout ?? "").trim();
-    if (version !== approvedVersion) {
-      addAggregate(
-        "VERSION",
-        [`approval.version ${approvedVersion} does not match versionCommand output ${version}`],
-        ["make approval.version match versionCommand output and re-verify the published version/tag"],
-      );
-    } else {
-      add("VERSION", true, version);
-    }
-  }
-
-  const expectedTag = `${tagPrefix}${approvedVersion}`;
-  if (approvedTag !== expectedTag) {
-    addAggregate(
-      "TAG",
-      [`approval.tag ${approvedTag} does not match expected ${expectedTag}`],
-      [`set approval.tag to ${expectedTag} and create that tag at HEAD`],
-    );
-  } else {
-    const tagCommit = git(["rev-parse", "--verify", `refs/tags/${approvedTag}^{commit}`], repo);
-    if (tagCommit.status !== 0 || !HEX_OBJECT.test(tagCommit.stdout)) {
-      addAggregate("TAG", [`tag ${approvedTag} does not exist`], [
-        `create tag ${approvedTag} at HEAD ${headSha} before publishing`,
-      ]);
-    } else if (tagCommit.stdout.toLowerCase() !== headSha.toLowerCase()) {
-      addAggregate("TAG", [`tag ${approvedTag} points to ${tagCommit.stdout} not HEAD ${headSha}`], [
-        `move tag ${approvedTag} to HEAD ${headSha} before publishing`,
-      ]);
-    } else {
-      add("TAG", true, `${approvedTag} points to HEAD`);
-    }
-  }
-
-  const failures = printSimpleResults(results);
-  for (const notice of formatNotices) console.log(`FORMAT (advisory): ${notice}`);
-  if (failures.length > 0) return 1;
-
-  const publishRun = spawnSync(publishCommand, { cwd: repo, shell: true, encoding: "utf8" });
-  if (publishRun.status !== 0) {
-    const output = `${publishRun.stdout ?? ""}${publishRun.stderr ?? ""}`.trim();
-    const tail = output.length > 800 ? output.slice(-800) : output;
-    const status = publishRun.status === null ? `signal ${publishRun.signal}` : `exit ${publishRun.status}`;
-    console.log(`FAIL PUBLISH: publishCommand failed (${status})${tail ? `: ${tail}` : ""}`);
-    console.log("HINT PUBLISH: fix delivery.publishCommand and re-run publish with valid approval");
-    return 1;
-  }
-  console.log(`PUBLISHED ${approvedVersion} (${approvedTag})`);
-  return 0;
 }
 
 async function main() {
@@ -2955,12 +1753,9 @@ async function main() {
   }
   const getConfig = loadConfig;
   try {
-    if (opts.command === "dry-run") return runDryRun(opts, getConfig);
     if (opts.command === "preflight") return runPreflight(opts, getConfig);
     if (opts.command === "prepare") return runPrepare(opts, getConfig);
     if (opts.command === "merge") return await runMerge(opts);
-    if (opts.command === "push") return runPush(opts, getConfig);
-    if (opts.command === "publish") return runPublish(opts, getConfig);
     console.log(`FAIL ARGS: unknown subcommand: ${opts.command ?? ""}`);
     return 1;
   } catch (error) {

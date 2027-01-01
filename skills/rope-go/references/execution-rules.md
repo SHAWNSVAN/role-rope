@@ -60,13 +60,12 @@ read-only worker with explicit instructions — no new role or script.
   Shape passes that gate on handoff; rope-go does not run a second full gate
   before dispatch, and per-slice brief completeness still applies.
 
-- **Main-delivery manifest freeze:** for tasks planned to deliver through
-  main, the dispatching party writes and freezes `manifest.json` (criteria
-  paths plus Git blobs, acceptance, budget) before the first dispatch. The
-  frozen manifest must exist when the review runs; record its sha256 in the
-  review. A missing manifest is must-fix and blocks publication. `dry-run` may
-  check config and manifest shape, but it does not run tests or judge actual
-  changes.
+- **Main-delivery manifest:** for tasks planned to deliver through main,
+  the dispatching party writes `manifest.json` (criteria paths plus Git blobs,
+  acceptance, budget) before the first dispatch. The manifest must exist when
+  the review runs. A missing manifest is must-fix and blocks publication.
+  `preflight` checks config, protected paths, and manifest shape without
+  freezing a hash, running tests, or judging actual changes.
 - **Reviewed set:** `prd.md`, `tasks.md`, `e2e.md`, `map.md` if present, plus
   the commands/paths in the dispatch brief. Focus on what will actually be
   sent: every shell/test/validation command, referenced script/file/function/
@@ -148,37 +147,14 @@ never merges while a leaf is running that could touch the same paths.
    parallel load → rerun only the failing tests to classify the flake; a
    full clean rerun needs a recorded reason.
 
-## Read-only inventory
-
-Use `rope-go/scripts/inventory.mjs --repo <path> [--json]` for a read-only
-branch/worktree inventory and cleanup preview; Git structured facts suffice,
-so Orca is not queried. Add `--issue <slug>` (optionally with
-`--candidate-sha <sha>`) for the same read-only `closeout` summary of existing
-issue evidence pointers, historical `waivers.json`/`check-cache.json` cleanup
-facts, verdict digest binding, and `repeated-failures.json` records; it lists fields and
-flags missing runnable-check/unchanged reasons without inferring semantic
-sameness. Output separates clean/dirty, merged/unique/diverged
-commits, cleanup candidates, kept entries, and unknown state; a missing or
-unresolvable upstream is never a cleanup candidate. It prints a preview only
-and never deletes or mutates refs, worktrees, historical waiver/cache files, or approvals. `--json` emits one deterministic
-record (`schemaVersion`, `worktrees`, `branches`, `cleanupPreview`, `closeout`,
-`diagnostics`, `nextStep`) for scripts to store; exit code 2 means an argument
-error. Invalid paths, non-git repositories, indeterminate state, or Git failures
-preserve raw diagnostics and `nextStep`, continue the normal flow, and state the
-next action; invalid closeout inputs stay in diagnostics and never block
-delivery authorization or closeout. Unknown entries need resolution before any separate, explicitly
-approved cleanup; finish and clear use the same preview per
-[closeout and pruning](../../rope-clear/references/closeout-and-pruning.md#cleanup-preview-read-only).
-
 ## Delivery gate (coordinator side)
 
 Coordinator runs `rope-go/scripts/delivery-gate.mjs` once per action before
 main-branch delivery, not per segment; feature-branch operations do not use this gate.
-Config and approval evidence contract: [role-kit config reference](../../rope-init/references/role-kit-config.md). `push` and
-`publish` require explicit user consent approval evidence with `action`, `sha`,
-`approvedBy`, `quote`, `approvedAt`, `targetBranch` (publish adds
-`version`/`tag`); missing/invalid/expired/mismatched evidence fails named
-without action. Local `merge` accepts no approval/issue/config/evidence flags
+Config and approval evidence contract: [role-kit config reference](../../rope-init/references/role-kit-config.md). `prepare`
+accepts optional `approval-merge.json` evidence with `action`, `sha`,
+`approvedBy`, `quote`, `approvedAt`, `targetBranch`; missing/invalid/expired/
+mismatched evidence fails named without writing. Local `merge` accepts no approval/issue/config/evidence flags
 and consumes only the exact full commit SHA passed from upstream independent
 acceptance for the explicit target worktree and target branch.
 
@@ -195,8 +171,8 @@ external-mode command and needs no config or evidence.
 **Summary-only consumption and migration from removed `merge --check-only`:**
 invoke each delivery command once per action and read only its printed
 PASS/FAIL/FAIL summary, HINT repair guidance, and exit status. `merge
---check-only` was removed with the local merge gate: use `preflight` (or
-`dry-run` for config/manifest shape without git) for previews, `prepare` for
+--check-only` was removed with the local merge gate: use `preflight` for
+the sole precheck, `prepare` for
 acceptance/evidence binding, and `merge --repo <target-worktree>
 --target-branch <branch> --candidate-sha <full-sha>` for local landing. Do not
 read the gate source, recompute manifest/approval hashes, or duplicate
@@ -230,32 +206,25 @@ and its subsections for exact flags, gates, `FAIL`/`HINT` labels, and evidence
 fields before running any command; do not skip a step or substitute an earlier
 SHA.
 
-1. `dry-run --repo <path>` — config/manifest shape only (no git or checks).
-2. `preflight --coordinator <path> --issue <slug>` — protected paths and manifest freeze (`PASS PROTECTED`, `PASS MANIFEST <slug>: coordinator-side sha256=<hex>`).
-3. `prepare --coordinator <path> --issue <slug> --candidate-sha <sha> --evidence <json>` — candidate/manifest/verifier receipt/host lookup/authorization validation, `config.check` in an isolated exact-candidate worktree, `projectCheck` in `dispatch.json`, and canonical verdict binding; runs after the independent Verifier writes and settles `.rope/issues/<slug>/verdict-<candidateSha>.md`.
-4. `merge --repo <target-worktree> --target-branch <branch> --candidate-sha <full-sha>` (or `--coordinator`) — local landing only, exact full 40/64-hex SHA from upstream independent acceptance; or `push` / `publish` on the configured main branch after fresh acceptance.
-- `manifest.json`, `dispatch.json`, `approval.json`, and
+1. `preflight --coordinator <path> [--issue <slug>]` — sole precheck: config, protected paths, and with `--issue` the coordinator-side manifest (`PASS PROTECTED`, `PASS MANIFEST <slug>`), no manifest hash frozen.
+2. `prepare --coordinator <path> --issue <slug> --candidate-sha <sha> --evidence <json>` — candidate/manifest/criteria blobs/required evidence fields/authorization validation, `config.check` in an isolated exact-candidate worktree, `projectCheck` in `dispatch.json`, and canonical verdict binding; runs after the independent Verifier writes and settles `.rope/issues/<slug>/verdict-<candidateSha>.md`.
+3. `merge --repo <target-worktree> --target-branch <branch> --candidate-sha <full-sha>` (or `--coordinator`) — local landing only, exact full 40/64-hex SHA from upstream independent acceptance.
+- `manifest.json`, `dispatch.json`, `approval-merge.json`, and
   `verdict-<candidateSha>.md` live on the coordinator side under
   `.rope/issues/<slug>/`, never in the candidate branch. Coordinator writes
   dispatch and approval; the independent Verifier directly writes the
   canonical handoff verdict file, and `prepare` only reads and binds its
   existing bytes, never writing or wrapping it. Coordinator/prepare never
-  supplies, copies, or rewrites verifier evidence. The script checks handle
-  consistency and distinct seats, never captures session handles or claims
-  authorship authentication or prevention of deliberate bypass.
-- `dispatch.json` records `issue`, `candidateSha` (the accepted candidate SHA for prepare/push/publish),
-  `manifestSha256` (sha256 of the coordinator-side `manifest.json`),
-  `handles.{executor,orchestrator,verifier}`, `verifierReceipt`
-  (`dispatchId`, `taskId`, `handle`, optional host/agent/model/effort), plus
-  `model`, `seats`, `segment`, `verdictSha256` (sha256 of the existing
-  canonical verdict bytes), and `projectCheck` (`schema:1`, `candidateSha`,
-  `command`, `verdictSha256`, `result`, `exitCode`, `signal`).
-  `projectCheck` is written only by prepare after actually running configured
-  `config.check`; push/publish do not re-validate it. Empty `config.check`
-  records `result:"not-configured"` with null exit/signal. The gate reads
-  `manifestSha256` as its manifest-hash anchor, requires
-  `handles.verifier` to differ from the executor and orchestrator handles, and
-  requires `handles.verifier === verifierReceipt.handle`.
+  supplies, copies, or rewrites verifier evidence. Evidence field validation
+  checks only required-field presence; wrong fields fail by name and require
+  refill.
+- `dispatch.json` records `issue`, `candidateSha` (the accepted candidate SHA
+  for prepare), `handles.{executor,orchestrator,verifier}`, `model`, `seats`,
+  `segment`, `verdictSha256` (sha256 of the existing canonical verdict bytes),
+  and `projectCheck` (`schema:1`, `candidateSha`, `configSha256`, `command`,
+  `verdictSha256`, `result`, `exitCode`, `signal`). `projectCheck` is written
+  only by prepare after actually running configured `config.check`. Empty
+  `config.check` records `result:"not-configured"` with null exit/signal.
 - `verdict-<candidateSha>.md` is named after the candidate SHA. When acceptance
   evidence is required, the independent Verifier writes this canonical
   handoff report directly with its raw report bytes; `prepare` never creates
@@ -271,16 +240,13 @@ SHA.
   duplicated or conflicting conclusions fail G1. G1 parses the same conclusion
   grammar so body references are not conclusions, and a recorded FAIL verdict
   never passes. A verdict passes H1 only when `dispatch.json` records a
-  `verdictSha256` digest matching its bytes and dispatch candidate, manifest,
-  and handle facts are valid; replaced reports and old-candidate evidence fail
-  H1. H1 and prepare also require a host-verified `verifierReceipt` whose
-  dispatch lookup shows `ok:true`, completed dispatch, succeeded
-  worker/projection, matching dispatch/task/handle, and a configured verifier
-  seat; otherwise they fail named instead of promoting an old conclusion.
+  `verdictSha256` digest matching its bytes and dispatch candidate and
+  manifest facts are valid; replaced reports and old-candidate evidence fail
+  H1. Acceptance evidence rests on the canonical verdict file and candidate
+  SHA binding, with no host dispatch record lookup.
   Provenance limitation: these files are coordinator-side local
-  files; the gate verifies canonical handoff location, candidate/manifest/
-  handle facts, host dispatch completion/seat lookup, and digest integrity;
-  it cannot
+  files; the gate verifies canonical handoff location, candidate/manifest
+  facts, and digest integrity; it cannot
   cryptographically authenticate file authors or prevent a deliberate
   Coordinator from writing coordinator-side files, and it claims no host
   attestation. Stronger machine proof
@@ -483,47 +449,13 @@ its denominator T rather than redefining it.
   at shape, not invented in fixes. Mid-execution gaps return to shape as re-cuts or become
   non-blocking notes in tasks.md. Drift across rounds is a Defense Budget violation — re-cut instead.
 
-## Dispatch diagnostics
+## Brief reconciliation
 
-Run the advisory mechanical check only on trigger — before a retry after a
-dispatch failure, when collection/Return Gate evidence does not reconcile, or
-when a brief is suspected empty, incomplete, or write-scope conflicting. Do
-not run it on routine dispatch or routine collection:
-
-```text
-node rope-go/scripts/dispatch-diagnostics.mjs \
-  --repo <project-root> --issue <slug-or-package-path> \
-  [--brief <path>]... [--map <path>]... [--slice <slice-id>]... \
-  [--return <path>]... [--json]
-```
-
-- `--repo` is the project root; `--issue` accepts an issue slug under
-  `.rope/issues/` or a package path inside the repository.
-- `--brief` accepts one or more dispatch brief files. Brief/return paths are
-  command paths relative to the current directory or absolute; package/map
-  paths resolve against the repository root (bare `map.md` may resolve inside
-  the issue directory).
-- `--map` adds an expected map path; the issue package requires `prd.md`,
-  `tasks.md`, and `e2e.md`, and any brief-declared issue or map path is checked.
-- `--slice` limits required-evidence reconciliation to matching slice IDs;
-  scope overlap and missing slice fields are still checked across the package.
-- `--return` accepts leaf return files with a markdown Return Gate table
-  (`id`, returned output/path columns) or `id: output/path` lines. The script
-  compares required-evidence IDs mechanically to returned non-empty outputs or
-  existing artifact paths; it never decides semantic verdicts or reads intent
-  from a verdict column.
-- `--json` emits the structured result; text output lists findings and next
-  steps.
-
-Findings are mechanical observations only: empty brief, missing required
-brief/slice fields, overlapping write scopes or owned files, missing/invalid
-package/map/brief/return paths, missing returned evidence IDs, and missing
-returned artifact paths. The command prints a concise next-step summary, exits
-0 for advisory results (findings never block normal flow), schedules or
-dispatches no workers, emits no pass/fail verdict or acceptance claim, and
-never mutates git refs, package files, briefs, returns, or fixtures. The
-parent still owns dispatch, serialization, and judgment; the script is not a
-scheduler or workflow state.
+WHEN dispatch fails, collection/Return Gate evidence does not reconcile, or a
+brief is suspected empty, incomplete, or write-scope conflicting THEN
+Coordinator reads the brief, issue package, and return files directly and
+resolves the mismatch. MUST NOT run a mechanical diagnostics script; the
+parent owns dispatch, serialization, and judgment.
 
 ## Human Gate Panel
 

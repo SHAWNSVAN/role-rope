@@ -23,7 +23,6 @@ const AGENT_CONFIG = {
     promptPrefix: "Read AGENTS.override.md first.",
     closeCommand: "test-close --handle <id>",
     resumeCommand: "test-resume --stopped",
-    verifyReceiptCommand: "node .rope/host-verify.mjs <dispatch_id> <task_id> <handle>",
   },
 };
 
@@ -94,68 +93,15 @@ function makeFixture({ check = 'node -e "process.exit(0)"', delivery = null } = 
   git(coordinator, ["add", "."]);
   git(coordinator, ["commit", "-m", "base"]);
   write(manifestPath, JSON.stringify(manifest, null, 2));
-  write(
-    join(coordinator, ".rope", "host-record.json"),
-    JSON.stringify(
-      {
-        ok: true,
-        result: {
-          dispatch: {
-            id: "ctx-ver-1",
-            taskId: "task-ver-1",
-            assigneeHandle: "ver-1",
-            status: "completed",
-            failureCount: 0,
-            lastFailure: null,
-            terminationReason: null,
-          },
-          worker: {
-            dispatchId: "ctx-ver-1",
-            state: "succeeded",
-            stage: "settled",
-            agentTerminalHandle: "ver-1",
-            startOptions: {
-              launch: {
-                effective: { agent: "verify-a", model: "provider/verifier-a", effort: "medium" },
-              },
-            },
-          },
-          projection: { stage: { worker: "succeeded", dispatch: "completed" }, outcome: "succeeded" },
-        },
-      },
-      null,
-      2,
-    ),
-  );
-  write(
-    join(coordinator, ".rope", "host-verify.mjs"),
-    [
-      'import { readFileSync } from "node:fs";',
-      'const record = JSON.parse(readFileSync(new URL("./host-record.json", import.meta.url), "utf8"));',
-      "process.stdout.write(JSON.stringify(record));",
-      "",
-    ].join("\n"),
-  );
   git(coordinator, ["worktree", "add", "-b", "feature", candidate, "main"]);
   write(join(candidate, "src", "impl.js"), "export const value = 2;\n");
   git(candidate, ["add", "src/impl.js"]);
   git(candidate, ["commit", "-m", "candidate change"]);
   const candidateSha = git(candidate, ["rev-parse", "HEAD"]).toLowerCase();
-  const manifestSha = sha256(readFileSync(manifestPath));
   write(dispatchPath, JSON.stringify({
     issue: SLUG,
     candidateSha,
-    manifestSha256: manifestSha,
     handles: { executor: "exec-1", orchestrator: "orch-1", verifier: "ver-1" },
-    verifierReceipt: {
-      dispatchId: "ctx-ver-1",
-      taskId: "task-ver-1",
-      handle: "ver-1",
-      host: "verify-a",
-      agent: "verify-a",
-      model: "provider/verifier-a",
-      effort: "medium",
-    },
     model: "test-model",
     seats: { executor: 1, verifier: 1 },
     segment: "slice-1",
@@ -169,76 +115,8 @@ function makeFixture({ check = 'node -e "process.exit(0)"', delivery = null } = 
     manifestPath,
     dispatchPath,
     candidateSha,
-    manifestSha,
     cleanup: () => rmSync(root, { recursive: true, force: true }),
   };
-}
-
-function writeApproval(fixture, overrides = {}) {
-  const { fileName = "approval.json", ...fields } = overrides;
-  const approvalPath = join(fixture.issueDir, fileName);
-  write(approvalPath, JSON.stringify({
-    action: "merge",
-    sha: fixture.candidateSha,
-    approvedBy: "user:gate-test",
-    quote: "I approve this delivery action.",
-    approvedAt: new Date().toISOString(),
-    targetBranch: "main",
-    ...fields,
-  }, null, 2));
-  return approvalPath;
-}
-
-function makePublishFixture({ check = 'node -e "process.exit(0)"', delivery = {} } = {}) {
-  const fixture = makeFixture({
-    check,
-    delivery: {
-      versionCommand: "node -e \"console.log('1.2.3')\"",
-      publishCommand: "node -e \"require('fs').writeFileSync('published.txt', 'ok')\"",
-      ...delivery,
-    },
-  });
-  const head = git(fixture.coordinator, ["rev-parse", "HEAD"]).toLowerCase();
-  git(fixture.coordinator, ["tag", "v1.2.3", head]);
-  writeAcceptance(fixture, head);
-  return { ...fixture, head };
-}
-
-function writeAcceptance(fixture, sha) {
-  const verdict = ["VERDICT: PASS", "", "fresh independent verifier pass"].join("\n");
-  write(join(fixture.issueDir, `verdict-${sha}.md`), verdict);
-  const dispatch = JSON.parse(readFileSync(fixture.dispatchPath, "utf8"));
-  dispatch.candidateSha = sha;
-  dispatch.manifestSha256 = fixture.manifestSha;
-  dispatch.verdictSha256 = sha256(verdict);
-  dispatch.projectCheck = manualProjectCheckRecord(fixture.coordinator, sha, verdict);
-  write(fixture.dispatchPath, JSON.stringify(dispatch, null, 2));
-}
-
-function manualProjectCheckRecord(coordinator, sha, verdictText) {
-  const configBytes = readFileSync(join(coordinator, ".rope", "config.json"));
-  const command = JSON.parse(configBytes.toString("utf8")).check ?? "";
-  const configured = typeof command === "string" && command.trim().length > 0;
-  return {
-    schema: 1,
-    candidateSha: sha,
-    configSha256: sha256(configBytes),
-    command,
-    verdictSha256: sha256(verdictText),
-    result: configured ? "passed" : "not-configured",
-    exitCode: configured ? 0 : null,
-    signal: null,
-  };
-}
-
-function publishApproval(fixture, overrides = {}) {
-  return writeApproval(fixture, {
-    action: "publish",
-    sha: fixture.head,
-    version: "1.2.3",
-    tag: "v1.2.3",
-    ...overrides,
-  });
 }
 
 function makePrepareFixture(rawVerdict) {
@@ -257,15 +135,6 @@ function writePrepareEvidence(fixture, overrides = {}) {
   const { authorization, ...rest } = overrides;
   const evidence = {
     handles: { executor: "exec-1", orchestrator: "orch-1", verifier: "ver-1" },
-    verifierReceipt: {
-      dispatchId: "ctx-ver-1",
-      taskId: "task-ver-1",
-      handle: "ver-1",
-      host: "verify-a",
-      agent: "verify-a",
-      model: "provider/verifier-a",
-      effort: "medium",
-    },
     seats: { executor: 1, verifier: 1 },
     model: "test-model",
     segment: "slice-1",
@@ -285,59 +154,6 @@ function prepareArgs(fixture) {
     "--evidence", fixture.evidencePath,
   ];
 }
-
-test("missing and non-string configured checks still fail publish without publishing", () => {
-  for (const mutate of [
-    (config) => { delete config.check; },
-    (config) => { config.check = 7; },
-  ]) {
-    const fixture = makePublishFixture();
-    try {
-      const configPath = join(fixture.coordinator, ".rope", "config.json");
-      const config = JSON.parse(readFileSync(configPath, "utf8"));
-      mutate(config);
-      write(configPath, JSON.stringify(config, null, 2));
-      const result = runGate([
-        "publish",
-        "--coordinator", fixture.coordinator,
-        "--approval", publishApproval(fixture),
-      ]);
-      assert.equal(result.status, 1, result.output);
-      assert.match(result.output, /FAIL (G5|CHECK|CONFIG|config)/);
-      assert.match(result.output, /config\.check must be a string/);
-      assert.equal(existsSync(join(fixture.coordinator, "published.txt")), false);
-    } finally {
-      fixture.cleanup();
-    }
-  }
-});
-
-test("publish continues on empty config.check without a check PASS", () => {
-  const fixture = makePublishFixture({ check: "" });
-  try {
-    const result = runGate([
-      "publish",
-      "--coordinator", fixture.coordinator,
-      "--approval", publishApproval(fixture),
-    ]);
-    assert.equal(result.status, 0, result.output);
-    assert.doesNotMatch(result.output, /PASS CHECK|SKIP CHECK/);
-    assert.match(result.output, /PUBLISHED 1\.2\.3 \(v1\.2\.3\)/);
-    assert.equal(readFileSync(join(fixture.coordinator, "published.txt"), "utf8"), "ok");
-  } finally {
-    fixture.cleanup();
-  }
-
-  const unauthorized = makePublishFixture({ check: "" });
-  try {
-    const result = runGate(["publish", "--coordinator", unauthorized.coordinator]);
-    assert.equal(result.status, 1, result.output);
-    assert.match(result.output, /FAIL APPROVAL/);
-    assert.equal(existsSync(join(unauthorized.coordinator, "published.txt")), false);
-  } finally {
-    unauthorized.cleanup();
-  }
-});
 
 test("prepare tolerates format-only heading/blank verdict variations with advisory notice", () => {
   for (const { rawVerdict, advisory } of [
@@ -405,15 +221,15 @@ test("verdict format rejects empty, quoted, example, fake, and conflicting repor
     }
   }
 
-  const noHandle = makePrepareFixture("VERDICT: PASS\n");
+  const missingField = makePrepareFixture("VERDICT: PASS\n");
   try {
-    writePrepareEvidence(noHandle, { handles: { executor: "exec-1", verifier: "" } });
-    const result = runGate(prepareArgs(noHandle));
+    writePrepareEvidence(missingField, { handles: { executor: "exec-1" } });
+    const result = runGate(prepareArgs(missingField));
     assert.equal(result.status, 1, result.output);
-    assert.match(result.output, /FAIL EVIDENCE/);
-    assert.equal(existsSync(noHandle.dispatchPath), false);
-    assert.equal(readFileSync(noHandle.verdictPath, "utf8"), "VERDICT: PASS\n");
+    assert.match(result.output, /FAIL EVIDENCE: evidence\.handles\.verifier is required/);
+    assert.equal(existsSync(missingField.dispatchPath), false);
+    assert.equal(readFileSync(missingField.verdictPath, "utf8"), "VERDICT: PASS\n");
   } finally {
-    noHandle.cleanup();
+    missingField.cleanup();
   }
 });

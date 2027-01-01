@@ -28,13 +28,12 @@ Role kit templates (rendered from `.rope/config.json`):
    - existing CI configs: `.github/workflows/`, `.gitlab-ci.yml`, and other
      conventional CI files
    - likely source/test roots: `src/`, `app/`, `apps/`, `packages/`, `tests/`, `test/`, `spec/`
-   Run `node "<skill-dir>/scripts/detect-harness.mjs" --repo <repo-root>` first
-   to preview existing static checks, project verification commands, recognizable
-   entrypoints, and existing CI entrypoints with source provenance alongside
-   the host preset. Never execute CI workflows or detected commands during init;
-   the preview reports `not executed`. When only CI is found and no locally
-   runnable check can be confirmed, report its provenance and source and
-   leave check fields empty; do not derive commands from CI prose. Existing
+   Inspect the repo root directly for existing static checks, project
+   verification commands, recognizable entrypoints, and existing CI entrypoints
+   with source provenance. Never execute CI workflows or detected commands
+   during init. When only CI is found and no locally runnable check can be
+   confirmed, report its provenance and source and leave check fields empty;
+   do not derive commands from CI prose. Existing
    `.rope/config.json` and `.rope/routes.md` content is preserved — fill only
    missing fields.
 2. Create `.rope/` if missing using the template reference:
@@ -80,14 +79,11 @@ Role kit templates (rendered from `.rope/config.json`):
      `.rope/routes.md`, relevant `.rope/specs/`, `.rope/adr/`, and `.rope/research/`
    - apply roles by pointer to `.rope/roles/` and keep one dispatch section;
      fold any separate Parent/leaf dispatch flow into role pointers or retire it
-7. Before writing `.rope/config.json`, run detection from the repo root:
-   ```bash
-   node "<skill-dir>/scripts/detect-harness.mjs" --repo <repo-root>
-   ```
-   Show one confirmation page covering:
-   - detected host presets, their built-in dispatch preset values, and the
-     installed agent/model/effort candidates
-   - the project preview: static checks, project verification commands,
+7. Before writing `.rope/config.json`, inspect the repo root and let the user
+   confirm one page covering:
+   - the selected host preset, dispatch preset values, and agent/model/effort
+     candidates supplied by the user
+   - the project inventory: static checks, project verification commands,
      recognizable entrypoints, and CI entrypoints with provenance/source, all
      marked `not executed`
    - the prefilled `.rope/routes.md` fields and `.rope/config.json`
@@ -95,10 +91,9 @@ Role kit templates (rendered from `.rope/config.json`):
      and no locally runnable check is confirmed, report the CI source and
      leave check fields empty; if nothing is found, leave them empty
    Ask only:
-   - which detected dispatch host preset to use (confirm the single or
-     recommended candidate; allow an explicit advanced custom path)
-   - the two `executor` seats by task type, each `{harness, host, model, thinking, family}` chosen from detected candidates: `executor` for coding/code/strong-reasoning tasks, and `executorText` for text/office/daily tasks
-   - the `orchestrator`, and non-empty ordered `verifier` seats: each with the same seat fields chosen from detected candidates
+   - which dispatch host preset to use (allow an explicit advanced custom path)
+   - the two `executor` seats by task type, each `{harness, host, model, thinking, family}` chosen from user-confirmed candidates: `executor` for coding/code/strong-reasoning tasks, and `executorText` for text/office/daily tasks
+   - the `orchestrator`, and non-empty ordered `verifier` seats: each with the same seat fields chosen from user-confirmed candidates
    - one `harnesses.<name>` argv string array per launch method used by those seats. Do not build shell strings; use only documented placeholders (`{host}`, `{model}`, `{thinking}`, `{spec}`, `{specFile}`, `{worktree}`, `{repo}`, `{title}`, standalone `{worktreeArgs}`, `{keepOpenArgs}`, `{launchTarget}`, etc.). Omit turn/step/tool/permission-mode/session restrictions and rely on harness defaults, except the user-approved CodeBuddy `-y` (`--dangerously-skip-permissions`) in the `codebuddy-cli` template for headless read-file/report-write tasks in a trusted or isolated workspace; never add permission-bypass flags to other harnesses. The selector imposes no runtime limit; do not add a timeout field or `{timeoutMs}` placeholder to config or templates, and never pass a runtime cap to a harness.
    - Declare each seat's `family` directly from the user's project knowledge; never infer it from model names. Seats in one model family (for example both HY seats) share a family; Pi executor and verifier routing groups may use different project-declared family values when the user confirms them. The fixed seats, orchestrator, and ordered verifier fallback are preserved; adding or changing seats/harnesses is an explicit user-approved edit.
    - Preserve an existing file and its values; existing config values are preserved and only missing fields added. `dispatch.resumeCommand: "none"` means the host provides no supported resume command. `dispatch.agent` is not preset-defaulted: derive it from the user's selected `executor.host`. Do not ask the user to type or memorize dispatch commands; ask for manual acceptance exceptions only with an explicit reason. Field details, example templates, validation, and conventions:
@@ -124,7 +119,7 @@ config.
    init (it reports it as `not executed`), and prints `初始化完成` with exit 0
    only after roles and scripts (including `.rope/scripts/dispatch-seat.mjs`)
    are installed, the entry block merged, and the installed `delivery-gate.mjs`
-   dry-run passes; contract details live in
+   preflight passes; contract details live in
    [references/role-kit-config.md](references/role-kit-config.md). Existing
    `.rope/roles/*.md`, `.rope/config.json`, and `.rope/routes.md` are
    preserved on rerun while installed scripts are refreshed.

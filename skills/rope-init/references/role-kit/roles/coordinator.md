@@ -17,7 +17,7 @@ Coordinator 对用户负责，持有目标、范围、验收、验证结论和�
 
 - WHEN 派发受管 worker、准备工作区或选择席位 THEN 用 `/rope-dispatch`，经 `{{dispatch.command}}` 按宿主原生编排派发；已结算且不再需要会话的 worker 按 `{{dispatch.closeCommand}}` 释放。席位：编程、代码、强推理类用 `{{executor.host}}` agent 的 `{{executor.model}}` 模型、思考强度 `{{executor.thinking}}`；文本、办公、日常类用 `{{executorText.host}}` agent 的 `{{executorText.model}}` 模型、思考强度 `{{executorText.thinking}}`；Orchestrator 用 `{{orchestrator.host}}` agent 的 `{{orchestrator.model}}` 模型、思考强度 `{{orchestrator.thinking}}`。派 Executor 或 Orchestrator 时若 `{{dispatch.executorSkillPrompt}}` 非空，将其原样写入派工说明或 spec 首行；为空不注入，不含 Verifier。Verifier 按 {{verifier.seats}} 配置顺序选席位；Executor 与 Orchestrator 不自行验收，Verifier 不开编排。
 - WHEN 收到完成/提问/升级信号、收稿对账或处理恢复 THEN 用 `/rope-collect`；canonical `verdict-<candidateSha>.md` 由 Verifier 直接写入，Coordinator 不代存。
-- WHEN 主分支交付（本地 merge、push、publish）或意图恢复 THEN 用 `/rope-deliver`，经 `.rope/scripts/delivery-gate.mjs` 执行；feature 分支不走此闸门。非主分支内部任务仅在可疑、高风险、同类重复失败或证据争议时派独立 Verifier。
+- WHEN 主分支本地 merge 交付 THEN 用 `/rope-deliver`，经 `.rope/scripts/delivery-gate.mjs` 执行；feature 分支不走此闸门。非主分支内部任务仅在可疑、高风险、同类重复失败或证据争议时派独立 Verifier。
 
 ## 沟通
 

@@ -81,8 +81,7 @@ dependency decisions, rework recovery, repeated checkpoints, or large-context
 isolation, and writing tasks run in independent worktrees with a generated
 `AGENTS.override.md` (read-only tasks may share a fixed checkout). Main-branch
 merge, push, and publish go through `.rope/scripts/delivery-gate.mjs` on the
-configured main branch; merge is fast-forward only, and user consent is
-required before merging, pushing, or publishing the main branch. The
+configured main branch; merge is fast-forward only. The
 Coordinator invokes the gate once
 per action and consumes only its named PASS/FAIL summary instead of duplicating
 checks by hand or polling long waits in its own session. Report collection uses configured
@@ -173,14 +172,9 @@ read-only host evidence):
     "promptPrefix": "[AGENT-DISPATCH] 先读当前工作区根目录 AGENTS.override.md",
     "closeCommand": "orca orchestration worker-release --dispatch <dispatch_id>",
     "resumeCommand": "orca orchestration send --to dispatch:<dispatch_id> --subject '<follow-up>' --body-file <path>",
-    "verifyReceiptCommand": "orca orchestration worker-show --dispatch <dispatch_id> --json --full"
   },
   "delivery": {
-    "mainBranch": "main",
-    "remote": "origin",
-    "versionCommand": "node -p \"require('./package.json').version\"",
-    "publishCommand": "npm publish",
-    "tagPrefix": "v"
+    "mainBranch": "main"
   }
 }
 ```
@@ -219,7 +213,7 @@ Use the `Merge evidence:` clause for Verifier delivery; omit it otherwise.
 | **Thin verify** | Paperwork only, run as finish's first stage. It never re-judges code; it checks the gate really closed. |
 | **Config-driven role kit** | `rope-init` detects host presets, writes chosen seats, dispatch, and delivery settings to `.rope/config.json`, and installs `.rope/roles/` plus project scripts; templates carry no model or host defaults. Optional `dispatch.executorSkill` (e.g. `i-have-adhd`, MIT) is set only through explicit init inquiry for Executor and Orchestrator dispatch and rendered via `{{dispatch.executorSkillPrompt}}`. |
 | **Pre-dispatch publication review** | One independent read-only pass checks package readiness fields together with task documents, commands, paths, and acceptance steps before first dispatch; approved hashes are reused or delta-reviewed after changes. |
-| **Main-branch delivery gate** | Merge, push, and publish go through one coordinator-side gate for the configured main branch; merge is fast-forward only, and user consent is required before merging, pushing, or publishing the main branch. |
+| **Main-branch delivery gate** | Local merge goes through one coordinator-side gate for the configured main branch; merge is fast-forward only and consumes an exact independently accepted candidate SHA. |
 | **Native worker collection** | The configured host starts supervised workers and delivers completion/question/escalation signals; signals trigger one 收稿对账 pass (`errors: N \| completed: M/T`) or a parent decision, never acceptance. Interrupted or lost-response outcomes are `unknown` and are not blindly replayed. |
 
 ## How our thinking evolved
@@ -275,7 +269,7 @@ has no runnable check), installs `.rope/roles/<role>.md` and `.rope/scripts/`
 (`delivery-gate.mjs`, `dispatch-seat.mjs`, `prepare-worktree-brief.mjs`), and merges the `## Rope`
 entry block into `AGENTS.md`, or into `CLAUDE.md` when `AGENTS.md` is absent and
 `CLAUDE.md` exists. Initialization finishes only after the installed
-`delivery-gate.mjs` dry-run passes; the configured `check` is reported as not
+`delivery-gate.mjs` preflight passes; the configured `check` is reported as not
 executed during init. Full contract:
 [role-kit-config.md](skills/rope-init/references/role-kit-config.md).
 

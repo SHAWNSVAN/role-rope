@@ -75,18 +75,16 @@ bug or discovering a reusable contract, update the smallest relevant spec.
 
 ## `.rope/config.json`
 
-Run `<skill-dir>/scripts/detect-harness.mjs` with `--repo <repo-root>` first to show the detected host
-preset, installed agent/model/effort candidates, and a preview of project
-static checks, verification commands, entrypoints, and CI entrypoints with
-provider/source provenance marked `not executed`; the user confirms preset,
-seats, and prefills once. `executor` is the
+Inspect `<repo-root>` directly for project static checks, verification
+commands, entrypoints, and CI entrypoints with provider/source provenance
+marked `not executed`; the user confirms host preset, seats, and prefills once. `executor` is the
 coding/code/strong-reasoning seat; `executorText` is the text/office/daily seat.
 Each fixed seat and each ordered verifier fallback seat carries
 `{ harness, host, model, thinking, family }` directly. `family` is
 project-declared, never inferred from model names; seats in one family (for
 example both HY seats) share a family, while Pi executor and verifier routing
 groups may be different declared family values when confirmed. Fill
-`.rope/routes.md` and `check`/`checkScripts` from the preview, preserving
+`.rope/routes.md` and `check`/`checkScripts` from the confirmed inventory, preserving
 existing values and manual customizations. If only CI is detected and no
 locally runnable check is confirmed, record its provenance/source and leave
 check fields empty; do not invent commands from CI prose. If nothing is found,
@@ -200,15 +198,10 @@ runtime limit: do not add a timeout to config or templates, and never use the
     "agent": "<selected executor.host>",
     "promptPrefix": "[AGENT-DISPATCH] 先读当前工作区根目录 AGENTS.override.md",
     "closeCommand": "<host preset close/release command>",
-    "resumeCommand": "<host preset resume/follow-up command>",
-    "verifyReceiptCommand": "<read-only host lookup command; <dispatch_id>, <task_id>, <handle> placeholders; requires ok===true and completed/succeeded dispatch, worker, and projection records>"
+    "resumeCommand": "<host preset resume/follow-up command>"
   },
   "delivery": {
-    "mainBranch": "main",
-    "remote": "origin",
-    "versionCommand": "<version command>",
-    "publishCommand": "<publish command>",
-    "tagPrefix": "v"
+    "mainBranch": "main"
   }
 }
 ```
@@ -261,8 +254,7 @@ only trigger collection or a parent decision; they are neither acceptance nor
 authorization, and a native completion is not automatically a Rope `ready` or
 verdict. A manually launched Coordinator has no worker preamble; it reads its
 Coordinator role document for host orchestration using the rendered
-`dispatch.command`, `dispatch.closeCommand`, `dispatch.resumeCommand`, and
-`dispatch.verifyReceiptCommand`.
+`dispatch.command`, `dispatch.closeCommand`, and `dispatch.resumeCommand`.
 Host-dispatched roles use only the host-injected native orchestration protocol
 as the communication entry for dispatch follow-up, delivery confirmation,
 questions, escalation, completion, waiting, and recovery; it owns the exact
@@ -281,9 +273,9 @@ when the host provides no resume command. Contract:
 
 ## Main-branch delivery
 
-Obtain user consent before merging, pushing, or publishing the main branch.
-Main merge/push/publish runs through `.rope/scripts/delivery-gate.mjs` with Coordinator-written approval evidence
-`.rope/issues/<slug>/approval.json`; feature branches do not use this gate.
+Main-branch local merge runs through `.rope/scripts/delivery-gate.mjs` with an
+exact full candidate SHA accepted by an independent Verifier; feature branches
+do not use this gate.
 Config, approval, and command contract: [role-kit-config.md](role-kit-config.md).
 
 ## Agent Doc Block
