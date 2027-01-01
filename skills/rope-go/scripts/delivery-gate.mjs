@@ -104,33 +104,12 @@ function validateDispatchShape(dispatch) {
   return null;
 }
 
-function normalizeDocPath(value) {
-  if (typeof value !== "string" || !value.trim()) return null;
-  const raw = value.trim().replace(/\\/g, "/");
-  if (raw.includes("*")) return null;
-  if (raw.endsWith("/")) {
-    const base = normalizeRelPath(raw.slice(0, -1));
-    return base ? `${base}/` : null;
-  }
-  return normalizeRelPath(raw);
-}
-
 function validateDeliveryShape(delivery) {
   if (delivery === undefined) return null;
   if (!isObject(delivery)) return "config.delivery must be an object";
   for (const field of ["mainBranch", "remote", "publishCommand", "versionCommand", "tagPrefix"]) {
     if (delivery[field] !== undefined && !isNonEmptyString(delivery[field])) {
       return `config.delivery.${field} must be a non-empty string`;
-    }
-  }
-  if (delivery.docPaths !== undefined) {
-    if (!Array.isArray(delivery.docPaths)) {
-      return "config.delivery.docPaths must be an array of repo-relative paths";
-    }
-    for (let index = 0; index < delivery.docPaths.length; index += 1) {
-      if (!normalizeDocPath(delivery.docPaths[index])) {
-        return `config.delivery.docPaths[${index}] must be a non-empty repo-relative path without traversal or wildcards`;
-      }
     }
   }
   return null;
@@ -256,7 +235,6 @@ export function validateConfig(value, options = {}) {
         publishCommand: delivery.publishCommand,
         versionCommand: delivery.versionCommand,
         tagPrefix: delivery.tagPrefix ?? "v",
-        docPaths: delivery.docPaths === undefined ? null : delivery.docPaths.map(normalizeDocPath),
       },
     },
   };
@@ -326,10 +304,6 @@ function parseArgs(argv) {
     "--target-branch",
     "--approval",
     "--evidence",
-    "--file",
-    "--payload-file",
-    "--evidence-file",
-    "--intent",
     "--config",
     "--evidence-root",
   ]);
@@ -372,18 +346,6 @@ function parseArgs(argv) {
         break;
       case "--evidence":
         opts.evidence = value;
-        break;
-      case "--file":
-        opts.file = value;
-        break;
-      case "--payload-file":
-        opts.payloadFile = value;
-        break;
-      case "--evidence-file":
-        opts.evidenceFile = value;
-        break;
-      case "--intent":
-        opts.intent = value;
         break;
       case "--config":
         opts.config = value;
@@ -1821,198 +1783,7 @@ function validateApproval(opts, expected) {
   const approvalPath = resolve(opts.approval);
   const loaded = loadJson(approvalPath, "approval file");
   if (!loaded.ok) return loaded;
-  const base = validateApprovalValue(loaded.value, expected);
-  if (!base.ok) return base;
-  if (loaded.value.inheritsFrom !== undefined) {
-    const inherited = validateApprovalInheritance({
-      approvalPath,
-      approval: base.approval,
-      expected,
-    });
-    if (!inherited.ok) return inherited;
-    return { ...base, lineage: inherited.lineage };
-  }
-  return { ...base, lineage: null };
-}
-
-function isProtectedDeliveryPath(path, config, slug) {
-  if (ISSUE_MANIFEST_RE.test(path)) return true;
-  if (path === ".rope/config.json") return true;
-  if (path === `.rope/issues/${slug}/manifest.json`) return true;
-  if (config && Array.isArray(config.checkScripts) && config.checkScripts.includes(path)) return true;
-  return false;
-}
-
-function pathAllowedByDocPaths(path, docPaths) {
-  return docPaths.some((entry) => {
-    if (entry.endsWith("/")) return path.startsWith(entry);
-    return path === entry || path.startsWith(`${entry}/`);
-  });
-}
-
-function validateDocFollowUp({ coordinator, parentSha, childSha, config, slug }) {
-  if (!HEX_OBJECT.test(parentSha) || !HEX_OBJECT.test(childSha)) {
-    return { ok: false, error: "approval inheritance requires full parent and child commit SHAs" };
-  }
-  for (const sha of [parentSha, childSha]) {
-    const resolved = git(["rev-parse", "--verify", `${sha}^{commit}`], coordinator);
-    if (resolved.status !== 0 || !HEX_OBJECT.test(resolved.stdout)) {
-      return { ok: false, error: `approval inheritance commit ${sha} cannot be resolved: ${resolved.stderr || resolved.stdout}` };
-    }
-  }
-  if (parentSha === childSha) {
-    return { ok: false, error: `approval inheritance cannot bind the same SHA ${childSha}` };
-  }
-  const ancestor = git(["merge-base", "--is-ancestor", parentSha, childSha], coordinator);
-  if (ancestor.status !== 0) {
-    return { ok: false, error: `approval inheritance parent ${parentSha} is not an ancestor of child ${childSha}` };
-  }
-  const count = git(["rev-list", "--count", `${parentSha}..${childSha}`], coordinator);
-  if (count.status !== 0 || count.stdout.trim() !== "1") {
-    return {
-      ok: false,
-      error: `approval inheritance requires exactly one follow-up commit between ${parentSha} and ${childSha}; found ${count.stdout || count.stderr || "unknown"}`,
-    };
-  }
-  const parents = git(["rev-list", "--parents", "-n", "1", childSha], coordinator);
-  const parentTokens = parents.status === 0 ? parents.stdout.trim().split(/\s+/) : [];
-  if (parentTokens.length !== 2 || parentTokens[1].toLowerCase() !== parentSha) {
-    return {
-      ok: false,
-      error: `approval inheritance requires exactly one follow-up commit directly from parent ${parentSha} to ${childSha}`,
-    };
-  }
-  const diff = git(["diff", "--name-only", "--no-renames", parentSha, childSha], coordinator);
-  if (diff.status !== 0) {
-    return { ok: false, error: `approval inheritance diff failed: ${diff.stderr || diff.error}` };
-  }
-  const changed = diff.stdout
-    ? diff.stdout.split(/\r?\n/).map((line) => normalizeRelPath(line)).filter(Boolean)
-    : [];
-  if (changed.length === 0) {
-    return { ok: false, error: "approval inheritance requires a non-empty diff for the follow-up commit" };
-  }
-  const protectedHits = changed.filter((path) => isProtectedDeliveryPath(path, config, slug));
-  if (protectedHits.length > 0) {
-    return { ok: false, error: `approval inheritance diff touches protected path(s): ${protectedHits.join(", ")}` };
-  }
-  const docPaths = config?.delivery?.docPaths;
-  if (!Array.isArray(docPaths) || docPaths.length === 0) {
-    return {
-      ok: false,
-      error: "approval inheritance requires config.delivery.docPaths; configure allowed documentation paths or obtain fresh user consent",
-    };
-  }
-  const disallowed = changed.filter((path) => !pathAllowedByDocPaths(path, docPaths));
-  if (disallowed.length > 0) {
-    return {
-      ok: false,
-      error: `approval inheritance disallowed change(s) outside config.delivery.docPaths: ${disallowed.join(", ")}`,
-    };
-  }
-  return { ok: true, changed };
-}
-
-function validateApprovalInheritance({ approvalPath, approval, expected }) {
-  if (!isNonEmptyString(approval.inheritsFrom) || isWildcardValue(approval.inheritsFrom)) {
-    return { ok: false, error: "approval.inheritsFrom must name a prior approval file, not a wildcard" };
-  }
-  if (!expected.coordinator || !expected.issueDir) {
-    return { ok: false, error: "approval inheritance requires coordinator issue evidence context" };
-  }
-  const parentRel = normalizeRelPath(approval.inheritsFrom);
-  if (!parentRel) {
-    return { ok: false, error: `approval.inheritsFrom must be an issue-relative approval file: ${approval.inheritsFrom}` };
-  }
-  const parentPath = resolve(expected.issueDir, parentRel);
-  if (parentPath === resolve(approvalPath)) {
-    return { ok: false, error: "approval.inheritsFrom must reference a different prior approval file" };
-  }
-  const parentBytes = readBuffer(parentPath);
-  if (parentBytes === null) {
-    return { ok: false, error: `approval inheritance parent file is missing: ${parentRel}` };
-  }
-  let parentValue;
-  try {
-    parentValue = JSON.parse(parentBytes.toString("utf8"));
-  } catch (error) {
-    return { ok: false, error: `invalid JSON in parent approval ${parentRel}: ${error.message}` };
-  }
-  if (!isObject(parentValue)) {
-    return { ok: false, error: `parent approval ${parentRel} must be a JSON object` };
-  }
-  if (parentValue.inheritsFrom !== undefined) {
-    return { ok: false, error: `approval inheritance multi-hop chain is not allowed: ${parentRel}` };
-  }
-  if (!isNonEmptyString(parentValue.sha) || !HEX_OBJECT.test(parentValue.sha.trim())) {
-    return { ok: false, error: `parent approval ${parentRel} sha must be a full commit SHA` };
-  }
-  const parentSha = parentValue.sha.trim().toLowerCase();
-  const parentValidated = validateApprovalValue(parentValue, {
-    action: expected.action,
-    sha: parentSha,
-    mainBranch: expected.mainBranch,
-  });
-  if (!parentValidated.ok) return parentValidated;
-  const parent = parentValidated.approval;
-  if (parentSha === approval.sha.toLowerCase()) {
-    return { ok: false, error: `approval inheritance cannot bind the same SHA ${parentSha}` };
-  }
-  const consentFields = ["approvedBy", "quote", "approvedAt", "expiresAt"];
-  for (const field of consentFields) {
-    if (JSON.stringify(parent[field]) !== JSON.stringify(approval[field])) {
-      return { ok: false, error: `approval inheritance consent fields differ: ${field}` };
-    }
-  }
-  if (parent.targetBranch !== approval.targetBranch) {
-    return { ok: false, error: "approval inheritance target branch differs from parent approval" };
-  }
-  if (approval.action === "publish") {
-    const parentVersion = isNonEmptyString(parent.version) ? parent.version.trim() : null;
-    const childVersion = isNonEmptyString(approval.version) ? approval.version.trim() : null;
-    const parentTag = isNonEmptyString(parent.tag) ? parent.tag.trim() : null;
-    const childTag = isNonEmptyString(approval.tag) ? approval.tag.trim() : null;
-    if (!parentVersion || !childVersion || !parentTag || !childTag) {
-      return { ok: false, error: "approval inheritance publish target requires version and tag on both approvals" };
-    }
-    if (parentVersion !== childVersion || parentTag !== childTag) {
-      return {
-        ok: false,
-        error: `approval inheritance target version/tag differ: parent ${parentVersion} (${parentTag}) child ${childVersion} (${childTag})`,
-      };
-    }
-  }
-  if (parent.remote !== undefined || approval.remote !== undefined) {
-    if (!isNonEmptyString(parent.remote) || !isNonEmptyString(approval.remote)) {
-      return { ok: false, error: "approval inheritance remote target requires remote on both approvals" };
-    }
-    if (parent.remote.trim() !== approval.remote.trim()) {
-      return { ok: false, error: "approval inheritance remote target differs from parent approval" };
-    }
-  }
-  const followUp = validateDocFollowUp({
-    coordinator: expected.coordinator,
-    parentSha,
-    childSha: approval.sha.toLowerCase(),
-    config: expected.config,
-    slug: expected.slug,
-  });
-  if (!followUp.ok) return followUp;
-  return {
-    ok: true,
-    lineage: {
-      action: approval.action,
-      inheritsFrom: parentRel,
-      parentApprovalSha256: sha256(parentBytes),
-      parentSha,
-      newSha: approval.sha.toLowerCase(),
-      targetBranch: approval.targetBranch,
-      ...(approval.version !== undefined ? { version: approval.version } : {}),
-      ...(approval.tag !== undefined ? { tag: approval.tag } : {}),
-      ...(approval.remote !== undefined ? { remote: approval.remote } : {}),
-      changedPaths: followUp.changed,
-    },
-  };
+  return validateApprovalValue(loaded.value, expected);
 }
 
 function validateApprovalValue(approval, expected) {
@@ -2088,857 +1859,6 @@ function validateApprovalValue(approval, expected) {
       approvedAt: approval.approvedAt.trim(),
     },
   };
-}
-
-const INTENT_FILE_RE = /^intent-(merge|push|publish)-((?:[a-f0-9]{40}|[a-f0-9]{64}))(?:-attempt-([1-9][0-9]*))?\.json$/i;
-const RECEIPT_FILE_RE = /^receipt-(merge|push|publish)-((?:[a-f0-9]{40}|[a-f0-9]{64}))\.json$/i;
-
-function isRegularFile(path) {
-  try {
-    return statSync(path).isFile();
-  } catch {
-    return false;
-  }
-}
-
-function intentIdentity(intentPath) {
-  const match = INTENT_FILE_RE.exec(basename(intentPath));
-  if (!match) return null;
-  return {
-    action: match[1].toLowerCase(),
-    sha: match[2].toLowerCase(),
-    attempt: match[3] ? Number(match[3]) : 1,
-  };
-}
-
-function listIntentFiles(issueDir) {
-  try {
-    return readdirSync(issueDir)
-      .filter((name) => INTENT_FILE_RE.test(name))
-      .sort()
-      .map((name) => join(issueDir, name));
-  } catch {
-    return [];
-  }
-}
-
-function intentResolutionPath(intentPath) {
-  return join(dirname(intentPath), basename(intentPath).replace(/^intent-/, "resolution-"));
-}
-
-function loadIntentResolution(intentPath) {
-  const path = intentResolutionPath(intentPath);
-  if (!existsSync(path)) return { ok: true, exists: false, path, resolution: null };
-  const loaded = loadJson(path, "intent resolution");
-  if (!loaded.ok) return { ok: false, exists: true, path, error: loaded.error };
-  if (!isObject(loaded.value) || !["completed", "released"].includes(loaded.value.resolution)) {
-    return { ok: false, exists: true, path, error: `intent resolution ${basename(path)} must record completed or released` };
-  }
-  return { ok: true, exists: true, path, resolution: loaded.value };
-}
-
-function checkActionPreconditions(issueDir, action, sha) {
-  const receiptName = `receipt-${action}-${sha}.json`;
-  if (isRegularFile(join(issueDir, receiptName))) {
-    return {
-      ok: false,
-      label: "INTENT",
-      error: `existing receipt ${receiptName} already records ${action} ${sha}; refusing to repeat the action`,
-      hint: `do not retry ${action}; inspect ${receiptName} and the action state instead`,
-    };
-  }
-  const blockers = [];
-  let maxAttempt = 0;
-  for (const intentPath of listIntentFiles(issueDir)) {
-    const identity = intentIdentity(intentPath);
-    if (!identity) continue;
-    if (identity.action === action && identity.sha === sha) {
-      maxAttempt = Math.max(maxAttempt, identity.attempt);
-    }
-    const resolution = loadIntentResolution(intentPath);
-    if (!resolution.ok) {
-      blockers.push(`invalid intent resolution for ${basename(intentPath)}: ${resolution.error}`);
-    } else if (!resolution.exists) {
-      blockers.push(`unresolved intent ${basename(intentPath)}`);
-    } else if (identity.action === action && identity.sha === sha && resolution.resolution.resolution === "completed") {
-      blockers.push(`action ${action} for ${sha} already completed (${basename(intentPath)})`);
-    }
-  }
-  if (blockers.length > 0) {
-    return {
-      ok: false,
-      label: "INTENT",
-      error: uniqueJoin(blockers),
-      hint: "do not retry external actions; inspect the intent state, then use record-receipt with real completion evidence or release-intent with proof the action had no effect",
-    };
-  }
-  const name =
-    maxAttempt === 0
-      ? `intent-${action}-${sha}.json`
-      : `intent-${action}-${sha}-attempt-${maxAttempt + 1}.json`;
-  return { ok: true, nextPath: join(issueDir, name), nextName: name };
-}
-
-function consumeApprovalInheritance(issueDir, lineage) {
-  if (!lineage) return { ok: true, overrideRecordName: null };
-  const name = `approval-override-${lineage.action}-${lineage.parentSha}.json`;
-  const path = join(issueDir, name);
-  const record = {
-    schema: 1,
-    action: lineage.action,
-    originalApproval: lineage.inheritsFrom,
-    originalApprovalSha256: lineage.parentApprovalSha256,
-    originalSha: lineage.parentSha,
-    newSha: lineage.newSha,
-    targetBranch: lineage.targetBranch,
-    ...(lineage.version !== undefined ? { version: lineage.version } : {}),
-    ...(lineage.tag !== undefined ? { tag: lineage.tag } : {}),
-    ...(lineage.remote !== undefined ? { remote: lineage.remote } : {}),
-    usedAt: new Date().toISOString(),
-    semanticReview:
-      "required: human/audit must confirm this follow-up documentation commit directly corresponds to the action's actual receipt/result",
-  };
-  try {
-    writeFileSync(path, JSON.stringify(record, null, 2) + "\n", { encoding: "utf8", flag: "wx" });
-  } catch (error) {
-    if (error.code === "EEXIST") {
-      return {
-        ok: false,
-        label: "APPROVAL",
-        error: `approval override already used for ${lineage.action} ${lineage.parentSha} (${name})`,
-        hint: "obtain fresh user consent bound to the new SHA; a single approval permits one documentation follow-up inheritance",
-      };
-    }
-    return {
-      ok: false,
-      label: "APPROVAL",
-      error: `cannot record approval override use ${name}: ${error.message}`,
-      hint: "fix the coordinator evidence directory, then retry the same approved action",
-    };
-  }
-  return { ok: true, overrideRecordName: name };
-}
-
-function beginActionIntent({ issueDir, action, sha, fields, lineage }) {
-  if (!issueDir) {
-    return {
-      ok: false,
-      label: "INTENT",
-      error: `cannot locate issue evidence directory for ${action}; pass --issue <slug>`,
-      hint: "pass the issue slug or place approval inside .rope/issues/<slug>/",
-    };
-  }
-  const pre = checkActionPreconditions(issueDir, action, sha);
-  if (!pre.ok) return pre;
-  const consumed = consumeApprovalInheritance(issueDir, lineage);
-  if (!consumed.ok) return consumed;
-  const intent = {
-    schema: 1,
-    action,
-    sha,
-    state: "pending",
-    createdAt: new Date().toISOString(),
-    ...fields,
-    ...(consumed.overrideRecordName ? { approvalOverride: consumed.overrideRecordName } : {}),
-  };
-  const bytes = Buffer.from(JSON.stringify(intent, null, 2) + "\n", "utf8");
-  try {
-    mkdirSync(issueDir, { recursive: true });
-    writeFileSync(pre.nextPath, bytes, { encoding: "utf8", flag: "wx" });
-  } catch (error) {
-    if (error.code === "EEXIST") {
-      return {
-        ok: false,
-        label: "INTENT",
-        error: `intent ${pre.nextName} already exists; refusing concurrent or duplicate ${action} for ${sha}`,
-        hint: "inspect the existing intent and do not retry the external action",
-      };
-    }
-    return {
-      ok: false,
-      label: "INTENT",
-      error: `cannot persist intent ${pre.nextName} before ${action}: ${error.message}`,
-      hint: "fix the coordinator evidence directory permissions; no external action was executed",
-    };
-  }
-  return { ok: true, path: pre.nextPath, name: pre.nextName, bytes, intent };
-}
-
-function buildActionReceipt(intent, completedAt) {
-  if (intent.action === "push") {
-    return {
-      action: "push",
-      sha: intent.sha,
-      remote: intent.remote,
-      targetBranch: intent.targetBranch,
-      completedAt,
-    };
-  }
-  return {
-    action: "publish",
-    sha: intent.sha,
-    targetBranch: intent.targetBranch,
-    version: intent.version,
-    tag: intent.tag,
-    completedAt,
-  };
-}
-
-function writeActionReceipt({ issueDir, intentPath, intent, receipt }) {
-  const name = `receipt-${intent.action}-${intent.sha}.json`;
-  const receiptPath = join(issueDir, name);
-  const receiptBytes = Buffer.from(JSON.stringify(receipt, null, 2) + "\n", "utf8");
-  try {
-    writeFileSync(receiptPath, receiptBytes, { encoding: "utf8", flag: "wx" });
-  } catch (error) {
-    return {
-      ok: false,
-      stage: "receipt",
-      receiptPath,
-      receipt,
-      error: error.message,
-    };
-  }
-  const resolutionPath = intentResolutionPath(intentPath);
-  const resolution = {
-    schema: 1,
-    intent: basename(intentPath),
-    action: intent.action,
-    sha: intent.sha,
-    resolution: "completed",
-    resolvedBy: "gate",
-    resolvedAt: new Date().toISOString(),
-    receipt: name,
-    receiptSha256: sha256(receiptBytes),
-  };
-  try {
-    writeFileSync(resolutionPath, JSON.stringify(resolution, null, 2) + "\n", { encoding: "utf8", flag: "wx" });
-  } catch (error) {
-    return {
-      ok: false,
-      stage: "resolution",
-      receiptPath,
-      receipt,
-      error: error.message,
-    };
-  }
-  return { ok: true, receiptPath, resolutionPath };
-}
-
-function printReceiptFailure(issueDir, failure) {
-  if (failure.stage === "receipt") {
-    console.log(
-      `FAIL RECEIPT: action ${failure.receipt.action} for ${failure.receipt.sha} already executed, but receipt ${failure.receiptPath} could not be written: ${failure.error}`,
-    );
-    console.log(
-      `HINT RECEIPT: action already happened; do not rerun ${failure.receipt.action}. Fix the filesystem/path, save the RECOVERY RECEIPT JSON, then run record-receipt --coordinator ${dirname(dirname(dirname(issueDir)))} --issue ${basename(issueDir)} --file ${failure.receiptPath} --payload-file <saved-json>`,
-    );
-    console.log(`RECOVERY RECEIPT: ${JSON.stringify(failure.receipt)}`);
-    return;
-  }
-  console.log(
-    `FAIL RECEIPT: action ${failure.receipt.action} for ${failure.receipt.sha} already executed and receipt ${failure.receiptPath} exists, but the audit resolution could not be written: ${failure.error}`,
-  );
-  console.log(
-    "HINT RECEIPT: do not rerun the action; save the RECOVERY RECEIPT JSON and run record-receipt with the same payload to complete the audit resolution",
-  );
-  console.log(`RECOVERY RECEIPT: ${JSON.stringify(failure.receipt)}`);
-}
-
-function normalizeReceiptPayload(value, intent) {
-  if (!isObject(value)) return { ok: false, error: "receipt payload must be a JSON object" };
-  if (!isNonEmptyString(value.action) || value.action.trim().toLowerCase() !== intent.action) {
-    return { ok: false, error: `receipt.action must match ${intent.action}` };
-  }
-  if (!isNonEmptyString(value.sha)) return { ok: false, error: "receipt.sha must be a non-empty full commit SHA" };
-  const sha = value.sha.trim().toLowerCase();
-  if (!HEX_OBJECT.test(sha)) return { ok: false, error: "receipt.sha must be a full 40 or 64 hex commit SHA" };
-  if (sha !== intent.sha) return { ok: false, error: `receipt.sha ${sha} does not match intent sha ${intent.sha}` };
-  if (!isNonEmptyString(value.completedAt)) return { ok: false, error: "receipt.completedAt must be a valid ISO time" };
-  const completedAt = value.completedAt.trim();
-  const completedMs = parseIsoTime(completedAt);
-  if (completedMs === null) return { ok: false, error: "receipt.completedAt must be a valid ISO time" };
-  const intentMs = parseIsoTime(intent.createdAt);
-  if (intentMs !== null && completedMs < intentMs) {
-    return { ok: false, error: "receipt.completedAt precedes the persisted intent creation time" };
-  }
-  const expectedName = `receipt-${intent.action}-${intent.sha}.json`;
-  let receipt;
-  if (intent.action === "merge") {
-    const previousSha = isNonEmptyString(value.previousSha) ? value.previousSha.trim().toLowerCase() : "";
-    if (!HEX_OBJECT.test(previousSha)) return { ok: false, error: "merge receipt.previousSha must be a full commit SHA" };
-    if (previousSha !== intent.previousSha) {
-      return { ok: false, error: `merge receipt.previousSha ${previousSha} does not match intent old ref ${intent.previousSha}` };
-    }
-    if (!isNonEmptyString(value.targetBranch) || value.targetBranch.trim() !== intent.targetBranch) {
-      return { ok: false, error: `merge receipt.targetBranch must match intent targetBranch ${intent.targetBranch}` };
-    }
-    if (value.candidateSha !== undefined) {
-      const candidate = isNonEmptyString(value.candidateSha) ? value.candidateSha.trim().toLowerCase() : "";
-      if (candidate !== intent.sha) return { ok: false, error: "merge receipt.candidateSha must equal receipt.sha" };
-    }
-    receipt = {
-      action: "merge",
-      sha: intent.sha,
-      candidateSha: intent.sha,
-      previousSha: intent.previousSha,
-      targetBranch: intent.targetBranch,
-      completedAt,
-    };
-  } else if (intent.action === "push") {
-    if (!isNonEmptyString(value.remote) || value.remote.trim() !== intent.remote) {
-      return { ok: false, error: `push receipt.remote must match intent remote ${intent.remote}` };
-    }
-    if (!isNonEmptyString(value.targetBranch) || value.targetBranch.trim() !== intent.targetBranch) {
-      return { ok: false, error: `push receipt.targetBranch must match intent targetBranch ${intent.targetBranch}` };
-    }
-    receipt = {
-      action: "push",
-      sha: intent.sha,
-      remote: intent.remote,
-      targetBranch: intent.targetBranch,
-      completedAt,
-    };
-  } else {
-    if (!isNonEmptyString(value.targetBranch) || value.targetBranch.trim() !== intent.targetBranch) {
-      return { ok: false, error: `publish receipt.targetBranch must match intent targetBranch ${intent.targetBranch}` };
-    }
-    if (!isNonEmptyString(value.version) || value.version.trim() !== intent.version) {
-      return { ok: false, error: `publish receipt.version ${String(value.version)} does not match intent version ${intent.version}` };
-    }
-    if (!isNonEmptyString(value.tag) || value.tag.trim() !== intent.tag) {
-      return { ok: false, error: `publish receipt.tag ${String(value.tag)} does not match intent tag ${intent.tag}` };
-    }
-    receipt = {
-      action: "publish",
-      sha: intent.sha,
-      targetBranch: intent.targetBranch,
-      version: intent.version,
-      tag: intent.tag,
-      completedAt,
-    };
-  }
-  const manual = {};
-  for (const field of ["verifiedBy", "reason", "evidence", "note"]) {
-    if (value[field] !== undefined) {
-      if (!isNonEmptyString(value[field])) return { ok: false, error: `receipt.${field} must be a non-empty string when present` };
-      manual[field] = value[field].trim();
-    }
-  }
-  return { ok: true, receipt, manual, expectedName };
-}
-
-function resolveIssueDirFromPath(filePath, opts, label, context = null) {
-  const resolved = resolve(filePath);
-  const forward = resolved.replace(/\\/g, "/");
-  if (context?.external) {
-    let slug = opts.issue ?? null;
-    if (!slug) {
-      const match = /\/\.rope\/issues\/([^/]+)\/[^/]+$/.exec(forward);
-      if (match) slug = match[1];
-    }
-    if (!slug) {
-      return { ok: false, error: `${label} path ${resolved} must be under <evidence-root>/.rope/issues/<slug>/` };
-    }
-    const issueDir = context.issueDir(slug);
-    if (dirname(resolved) !== issueDir) {
-      return {
-        ok: false,
-        error: `${label} path ${resolved} must be inside external issue evidence directory ${issueDir}`,
-      };
-    }
-    return { ok: true, issueDir, coordinator: context.repo, slug, filePath: resolved };
-  }
-  if ((opts.coordinator || opts.repo) && opts.issue) {
-    const coordinator = resolveRepo(opts);
-    const issueDir = join(coordinator, ".rope", "issues", opts.issue);
-    if (dirname(resolved) !== issueDir) {
-      return {
-        ok: false,
-        error: `${label} path ${resolved} must be inside coordinator issue evidence directory ${issueDir}`,
-      };
-    }
-    return { ok: true, issueDir, coordinator, slug: opts.issue, filePath: resolved };
-  }
-  const match = /^(.*)\/\.rope\/issues\/([^/]+)\/[^/]+$/.exec(forward);
-  if (!match) {
-    return { ok: false, error: `${label} path ${resolved} must be under .rope/issues/<slug>/` };
-  }
-  const slug = match[2];
-  const coordinator = match[1];
-  return { ok: true, issueDir: join(coordinator, ".rope", "issues", slug), coordinator, slug, filePath: resolved };
-}
-
-function loadIntentsForAction(issueDir, action, sha) {
-  const matches = [];
-  for (const intentPath of listIntentFiles(issueDir)) {
-    const identity = intentIdentity(intentPath);
-    if (!identity || identity.action !== action || identity.sha !== sha) continue;
-    const loaded = loadJson(intentPath, "intent file");
-    if (!loaded.ok || !isObject(loaded.value)) {
-      return { ok: false, error: `invalid intent file ${basename(intentPath)}: ${loaded.ok ? "not an object" : loaded.error}` };
-    }
-    const resolution = loadIntentResolution(intentPath);
-    if (!resolution.ok) return { ok: false, error: resolution.error };
-    matches.push({
-      path: intentPath,
-      name: basename(intentPath),
-      intent: loaded.value,
-      resolution,
-      attempt: identity.attempt,
-    });
-  }
-  matches.sort((a, b) => a.attempt - b.attempt || a.name.localeCompare(b.name));
-  return { ok: true, matches };
-}
-
-function writeManualResolution({ intentPath, intent, receipt, receiptName, receiptBytes, manual, kind }) {
-  const resolutionPath = intentResolutionPath(intentPath);
-  if (existsSync(resolutionPath)) {
-    return { ok: false, error: `intent resolution ${basename(resolutionPath)} already exists; refusing to overwrite audited resolution` };
-  }
-  const resolution = {
-    schema: 1,
-    intent: basename(intentPath),
-    action: intent.action,
-    sha: intent.sha,
-    resolution: "completed",
-    resolvedBy: manual.verifiedBy ?? "manual",
-    resolvedAt: new Date().toISOString(),
-    receipt: receiptName,
-    receiptSha256: sha256(receiptBytes),
-    registration: kind,
-    ...(manual.reason !== undefined ? { reason: manual.reason } : {}),
-    ...(manual.evidence !== undefined ? { evidence: manual.evidence } : {}),
-    ...(manual.note !== undefined ? { note: manual.note } : {}),
-  };
-  try {
-    writeFileSync(resolutionPath, JSON.stringify(resolution, null, 2) + "\n", { encoding: "utf8", flag: "wx" });
-  } catch (error) {
-    return { ok: false, error: `cannot write intent resolution: ${error.message}` };
-  }
-  return { ok: true, resolutionPath };
-}
-
-function runRecordReceipt(opts) {
-  const fileArg = requireOpt(opts, "file");
-  const payloadArg = requireOpt(opts, "payloadFile");
-  let context = null;
-  let bindingIdentity = null;
-  try {
-    if (resolveExternalFlags(opts)) context = resolveContext(opts);
-  } catch (error) {
-    console.log(`FAIL RECORD RECEIPT: ${error.message}`);
-    console.log("HINT RECORD RECEIPT: pass --repo <target-repo> --config <file> --evidence-root <root> together in external mode");
-    return 1;
-  }
-  const resolved = resolveIssueDirFromPath(fileArg, opts, "receipt", context);
-  if (!resolved.ok) {
-    console.log(`FAIL RECORD RECEIPT: ${resolved.error}`);
-    console.log("HINT RECORD RECEIPT: pass --file <issueDir>/receipt-<action>-<sha>.json or --coordinator/--issue with the exact path");
-    return 1;
-  }
-  if (context?.external) {
-    const config = loadConfig(context);
-    if (!config.ok) {
-      console.log(`FAIL CONFIG: ${config.error}`);
-      console.log("HINT RECORD RECEIPT: fix the configured config file and re-run in external mode");
-      return 1;
-    }
-    const binding = verifyEvidenceBinding(context, config, resolved.issueDir, { required: true });
-    if (!binding.ok) {
-      console.log(`FAIL BINDING: ${binding.error}`);
-      console.log(`HINT BINDING: ${binding.hint}`);
-      return 1;
-    }
-    bindingIdentity = binding.identity;
-  }
-  const receiptName = basename(resolved.filePath);
-  const receiptMatch = RECEIPT_FILE_RE.exec(receiptName);
-  if (!receiptMatch) {
-    console.log(`FAIL RECORD RECEIPT: receipt file name ${receiptName} must match receipt-<action>-<sha>.json`);
-    console.log("HINT RECORD RECEIPT: keep the exact receipt path printed by the failed action; do not rename it");
-    return 1;
-  }
-  const action = receiptMatch[1].toLowerCase();
-  const sha = receiptMatch[2].toLowerCase();
-  const payloadLoaded = loadJson(resolve(payloadArg), "receipt payload file");
-  if (!payloadLoaded.ok) {
-    console.log(`FAIL RECORD RECEIPT: ${payloadLoaded.error}`);
-    console.log("HINT RECORD RECEIPT: save the RECOVERY RECEIPT JSON printed by the action to a readable payload file");
-    return 1;
-  }
-  const intents = loadIntentsForAction(resolved.issueDir, action, sha);
-  if (!intents.ok) {
-    console.log(`FAIL RECOVERY: ${intents.error}`);
-    console.log("HINT RECOVERY: inspect the issue intent evidence; do not overwrite audited records");
-    return 1;
-  }
-  if (bindingIdentity) {
-    for (const entry of intents.matches) {
-      const check = verifyIntentBinding(entry.intent, bindingIdentity);
-      if (!check.ok) {
-        console.log(`FAIL BINDING: ${check.error}`);
-        console.log("HINT BINDING: keep intent and receipt evidence bound to the same target repository and config bytes; re-accept and re-prepare after changes");
-        return 1;
-      }
-    }
-  }
-  if (intents.matches.length === 0) {
-    console.log(`FAIL RECOVERY: no persisted intent exists for ${action} ${sha}; refusing to backfill an action receipt`);
-    console.log("HINT RECOVERY: only an intent persisted before the action may be completed by manual receipt registration");
-    return 1;
-  }
-  const unresolved = intents.matches.filter((entry) => !entry.resolution.exists);
-  const completed = intents.matches.filter(
-    (entry) => entry.resolution.exists && entry.resolution.resolution.resolution === "completed",
-  );
-  const released = intents.matches.filter(
-    (entry) => entry.resolution.exists && entry.resolution.resolution.resolution === "released",
-  );
-  const existingPath = join(resolved.issueDir, receiptName);
-  if (isRegularFile(existingPath)) {
-    const candidate = unresolved.length === 1 ? unresolved[0] : completed[completed.length - 1] ?? unresolved[0] ?? intents.matches[intents.matches.length - 1];
-    if (released.length > 0 && completed.length === 0 && unresolved.length === 0) {
-      console.log("FAIL RECOVERY: intent was released as not applied; refusing to register a completion receipt");
-      console.log("HINT RECOVERY: start a fresh action attempt under the released intent instead of rewriting its resolution");
-      return 1;
-    }
-    const validated = normalizeReceiptPayload(payloadLoaded.value, candidate.intent);
-    if (!validated.ok) {
-      console.log(`FAIL RECOVERY: ${validated.error}; refusing to overwrite audited receipt ${receiptName}`);
-      console.log("HINT RECOVERY: keep the exact RECOVERY RECEIPT payload and target path; do not invent or rewrite receipt facts");
-      return 1;
-    }
-    const existingLoaded = loadJson(existingPath, "existing receipt");
-    if (!existingLoaded.ok || !isObject(existingLoaded.value)) {
-      console.log(`FAIL RECOVERY: existing receipt ${receiptName} is unreadable or malformed; refusing to overwrite audited action facts`);
-      console.log("HINT RECOVERY: inspect the existing receipt and action state; do not retry the external action");
-      return 1;
-    }
-    if (stableSerialize(existingLoaded.value) !== stableSerialize(validated.receipt)) {
-      console.log(`FAIL RECOVERY: existing receipt ${receiptName} differs; refusing to overwrite audited action facts`);
-      console.log("HINT RECOVERY: inspect the existing receipt and action state; do not retry the external action");
-      return 1;
-    }
-    if (candidate.resolution.exists) {
-      if (candidate.resolution.resolution.resolution === "released") {
-        console.log("FAIL RECOVERY: intent was released as not applied; refusing to register a completion receipt");
-        console.log("HINT RECOVERY: start a fresh action attempt under the released intent instead of rewriting its resolution");
-        return 1;
-      }
-      console.log(`PASS RECORD RECEIPT: ${receiptName} already recorded with identical result (idempotent)`);
-      return 0;
-    }
-    const existingBytes = readBuffer(existingPath);
-    const resolution = writeManualResolution({
-      intentPath: candidate.path,
-      intent: candidate.intent,
-      receipt: validated.receipt,
-      receiptName,
-      receiptBytes: existingBytes,
-      manual: validated.manual,
-      kind: "manual-receipt-completed-audit",
-    });
-    if (!resolution.ok) {
-      console.log(`FAIL RECOVERY: ${resolution.error}`);
-      console.log("HINT RECOVERY: inspect the existing intent resolution; do not clear or overwrite audited records");
-      return 1;
-    }
-    console.log(`PASS RECORD RECEIPT: ${receiptName} already existed; completed intent audit resolution`);
-    return 0;
-  }
-  if (unresolved.length !== 1) {
-    const reason = unresolved.length > 1
-      ? `multiple unresolved intents exist for ${action} ${sha}`
-      : released.length > 0
-        ? `intent for ${action} ${sha} was released as not applied; start a fresh action instead of registering its receipt`
-        : `action ${action} for ${sha} is already completed; existing receipt ${receiptName} is missing`;
-    console.log(`FAIL RECOVERY: ${reason}; refusing to register a conflicting receipt`);
-    console.log("HINT RECOVERY: inspect the intent/resolution evidence; keep original intent status and do not fabricate receipts");
-    return 1;
-  }
-  const entry = unresolved[0];
-  const validated = normalizeReceiptPayload(payloadLoaded.value, entry.intent);
-  if (!validated.ok) {
-    console.log(`FAIL RECOVERY: ${validated.error}`);
-    console.log("HINT RECOVERY: keep the exact RECOVERY RECEIPT payload and target path; do not invent or rewrite receipt facts");
-    return 1;
-  }
-  if (validated.expectedName !== receiptName) {
-    console.log(`FAIL RECOVERY: receipt file name ${receiptName} must match ${validated.expectedName}`);
-    console.log("HINT RECOVERY: keep the exact receipt path printed by the failed action");
-    return 1;
-  }
-  const receiptBytes = Buffer.from(JSON.stringify(validated.receipt, null, 2) + "\n", "utf8");
-  try {
-    writeFileSync(existingPath, receiptBytes, { encoding: "utf8", flag: "wx" });
-  } catch (error) {
-    console.log(`FAIL RECORD RECEIPT: cannot write recovered receipt ${existingPath}: ${error.message}`);
-    console.log("HINT RECORD RECEIPT: fix the filesystem/path and re-run record-receipt with the same payload");
-    return 1;
-  }
-  const resolution = writeManualResolution({
-    intentPath: entry.path,
-    intent: entry.intent,
-    receipt: validated.receipt,
-    receiptName,
-    receiptBytes,
-    manual: validated.manual,
-    kind: "manual-receipt",
-  });
-  if (!resolution.ok) {
-    console.log(`FAIL RECORD RECEIPT: receipt written but ${resolution.error}`);
-    console.log("HINT RECORD RECEIPT: re-run record-receipt with the same payload to complete the audit resolution");
-    return 1;
-  }
-  console.log(`PASS RECORD RECEIPT: recorded ${receiptName} for intent ${entry.name}`);
-  return 0;
-}
-
-function runReleaseIntent(opts) {
-  const intentArg = requireOpt(opts, "intent");
-  const evidenceArg = requireOpt(opts, "evidenceFile");
-  let issueDir = null;
-  let coordinator = null;
-  let intentPath = null;
-  let resolvedIssue = null;
-  let context = null;
-  let bindingIdentity = null;
-  let external = false;
-  try {
-    external = resolveExternalFlags(opts);
-    if (external) context = resolveContext(opts);
-  } catch (error) {
-    console.log(`FAIL RELEASE INTENT: ${error.message}`);
-    console.log("HINT RELEASE INTENT: pass --repo <target-repo> --config <file> --evidence-root <root> together in external mode");
-    return 1;
-  }
-  if (external) {
-    if (opts.issue) {
-      issueDir = context.issueDir(opts.issue);
-      intentPath = isAbsolute(intentArg) ? resolve(intentArg) : resolve(issueDir, intentArg);
-    } else if (isAbsolute(intentArg)) {
-      resolvedIssue = resolveIssueDirFromPath(intentArg, opts, "intent", context);
-      if (!resolvedIssue.ok) {
-        console.log(`FAIL RELEASE INTENT: ${resolvedIssue.error}`);
-        console.log("HINT RELEASE INTENT: pass --repo/--config/--evidence-root and --issue with the issue intent file");
-        return 1;
-      }
-      issueDir = resolvedIssue.issueDir;
-      intentPath = resolvedIssue.filePath;
-    } else {
-      console.log("FAIL RELEASE INTENT: missing required --issue or absolute intent path");
-      console.log("HINT RELEASE INTENT: pass --repo <target-repo> --config <file> --evidence-root <root> --issue <slug> --intent <intent-...json>");
-      return 1;
-    }
-    const config = loadConfig(context);
-    if (!config.ok) {
-      console.log(`FAIL CONFIG: ${config.error}`);
-      console.log("HINT RELEASE INTENT: fix the configured config file and re-run in external mode");
-      return 1;
-    }
-    const binding = verifyEvidenceBinding(context, config, issueDir, { required: true });
-    if (!binding.ok) {
-      console.log(`FAIL BINDING: ${binding.error}`);
-      console.log(`HINT BINDING: ${binding.hint}`);
-      return 1;
-    }
-    bindingIdentity = binding.identity;
-    coordinator = context.repo;
-  } else if ((opts.coordinator || opts.repo) && opts.issue) {
-    coordinator = resolveRepo(opts);
-    issueDir = join(coordinator, ".rope", "issues", opts.issue);
-    intentPath = isAbsolute(intentArg) ? resolve(intentArg) : resolve(issueDir, intentArg);
-  } else if (isAbsolute(intentArg)) {
-    resolvedIssue = resolveIssueDirFromPath(intentArg, opts, "intent");
-    if (!resolvedIssue.ok) {
-      console.log(`FAIL RELEASE INTENT: ${resolvedIssue.error}`);
-      console.log("HINT RELEASE INTENT: pass --coordinator/--issue with the issue intent file");
-      return 1;
-    }
-    issueDir = resolvedIssue.issueDir;
-    coordinator = resolvedIssue.coordinator;
-    intentPath = resolvedIssue.filePath;
-  } else {
-    console.log("FAIL RELEASE INTENT: missing required --coordinator/--issue or absolute intent path");
-    console.log("HINT RELEASE INTENT: pass --coordinator <path> --issue <slug> --intent <intent-...json>");
-    return 1;
-  }
-  if (dirname(intentPath) !== issueDir) {
-    console.log(`FAIL RELEASE INTENT: intent path ${intentPath} must be inside issue evidence directory ${issueDir}`);
-    console.log("HINT RELEASE INTENT: pass the exact persisted intent file from .rope/issues/<slug>/");
-    return 1;
-  }
-  const identity = intentIdentity(intentPath);
-  if (!identity) {
-    console.log(`FAIL RELEASE INTENT: intent file name ${basename(intentPath)} must match intent-<action>-<sha>.json`);
-    console.log("HINT RELEASE INTENT: pass the exact persisted intent file");
-    return 1;
-  }
-  const intentLoaded = loadJson(intentPath, "intent file");
-  if (!intentLoaded.ok || !isObject(intentLoaded.value)) {
-    console.log(`FAIL RELEASE INTENT: ${intentLoaded.ok ? "intent must be a JSON object" : intentLoaded.error}`);
-    console.log("HINT RELEASE INTENT: inspect the persisted intent; do not overwrite or clear it");
-    return 1;
-  }
-  const intent = intentLoaded.value;
-  if (intent.action !== identity.action || String(intent.sha).toLowerCase() !== identity.sha) {
-    console.log("FAIL RELEASE INTENT: intent file name does not match its recorded action/SHA");
-    console.log("HINT RELEASE INTENT: inspect the original intent; do not rename or rewrite audited intent facts");
-    return 1;
-  }
-  if (bindingIdentity) {
-    const check = verifyIntentBinding(intent, bindingIdentity);
-    if (!check.ok) {
-      console.log(`FAIL BINDING: ${check.error}`);
-      console.log("HINT BINDING: keep intent evidence bound to the same target repository and config bytes; re-accept and re-prepare after changes");
-      return 1;
-    }
-  }
-  const resolutionPath = intentResolutionPath(intentPath);
-  const evidenceBytes = readBuffer(resolve(evidenceArg));
-  if (evidenceBytes === null) {
-    console.log(`FAIL RELEASE INTENT: missing evidence file ${resolve(evidenceArg)}`);
-    console.log("HINT RELEASE INTENT: provide a JSON evidence file proving the action had no external effect");
-    return 1;
-  }
-  const evidenceSha = sha256(evidenceBytes);
-  if (existsSync(resolutionPath)) {
-    const existing = loadJson(resolutionPath, "intent resolution");
-    if (!existing.ok || !isObject(existing.value)) {
-      console.log(`FAIL RECOVERY: existing resolution is unreadable: ${existing.ok ? "not an object" : existing.error}`);
-      console.log("HINT RECOVERY: inspect the audited resolution; do not overwrite it");
-      return 1;
-    }
-    if (existing.value.resolution === "completed") {
-      console.log("FAIL RECOVERY: intent is already completed with a receipt; refusing to release an executed action");
-      console.log("HINT RECOVERY: keep the completed receipt and resolution; do not clear or rewrite them");
-      return 1;
-    }
-    if (existing.value.resolution === "released" && existing.value.evidenceSha256 === evidenceSha) {
-      console.log(`PASS RELEASE INTENT: ${basename(intentPath)} already released with identical evidence (idempotent)`);
-      return 0;
-    }
-    console.log("FAIL RECOVERY: intent already has a different resolution; refusing to overwrite audited decision");
-    console.log("HINT RECOVERY: keep the original resolution and inspect action state; do not clear or rewrite history");
-    return 1;
-  }
-  let evidence;
-  try {
-    evidence = JSON.parse(evidenceBytes.toString("utf8"));
-  } catch (error) {
-    console.log(`FAIL RELEASE INTENT: invalid JSON evidence: ${error.message}`);
-    console.log("HINT RELEASE INTENT: provide structured evidence JSON");
-    return 1;
-  }
-  if (!isObject(evidence)) {
-    console.log("FAIL RELEASE INTENT: evidence must be a JSON object");
-    console.log("HINT RELEASE INTENT: record verifiedBy, verifiedAt, reason, and concrete evidence that the action had no effect");
-    return 1;
-  }
-  if (!isNonEmptyString(evidence.verifiedBy) || isWildcardValue(evidence.verifiedBy)) {
-    console.log("FAIL RELEASE INTENT: evidence.verifiedBy must identify the human verifier, not a wildcard");
-    console.log("HINT RELEASE INTENT: record who verified that the action did not take effect");
-    return 1;
-  }
-  if (!isNonEmptyString(evidence.verifiedAt) || parseIsoTime(evidence.verifiedAt.trim()) === null) {
-    console.log("FAIL RELEASE INTENT: evidence.verifiedAt must be a valid ISO time");
-    console.log("HINT RELEASE INTENT: record when the manual verification happened");
-    return 1;
-  }
-  if (!isNonEmptyString(evidence.reason)) {
-    console.log("FAIL RELEASE INTENT: evidence.reason must be non-empty");
-    console.log("HINT RELEASE INTENT: record why the action is proven not to have taken effect");
-    return 1;
-  }
-  if (!isNonEmptyString(evidence.evidence) && !(isObject(evidence.evidence) && Object.keys(evidence.evidence).length > 0)) {
-    console.log("FAIL RELEASE INTENT: evidence.evidence must contain concrete proof that the action did not take effect");
-    console.log("HINT RELEASE INTENT: cite the audited ref/remote/release state that proves no side effect");
-    return 1;
-  }
-  const conflicts = [];
-  if (evidence.action !== undefined && String(evidence.action).toLowerCase() !== intent.action) {
-    conflicts.push(`evidence.action ${evidence.action} does not match intent ${intent.action}`);
-  }
-  if (evidence.sha !== undefined && String(evidence.sha).toLowerCase() !== intent.sha) {
-    conflicts.push(`evidence.sha ${evidence.sha} does not match intent ${intent.sha}`);
-  }
-  if (evidence.targetBranch !== undefined && evidence.targetBranch !== intent.targetBranch) {
-    conflicts.push(`evidence.targetBranch ${evidence.targetBranch} does not match intent ${intent.targetBranch}`);
-  }
-  if (intent.action === "merge" && evidence.previousSha !== undefined && String(evidence.previousSha).toLowerCase() !== String(intent.previousSha).toLowerCase()) {
-    conflicts.push(`evidence.previousSha ${evidence.previousSha} does not match intent old ref ${intent.previousSha}`);
-  }
-  if (intent.action === "push" && evidence.remote !== undefined && evidence.remote !== intent.remote) {
-    conflicts.push(`evidence.remote ${evidence.remote} does not match intent remote ${intent.remote}`);
-  }
-  if (intent.action === "publish") {
-    if (evidence.version !== undefined && String(evidence.version) !== intent.version) {
-      conflicts.push(`evidence.version ${evidence.version} does not match intent version ${intent.version}`);
-    }
-    if (evidence.tag !== undefined && String(evidence.tag) !== intent.tag) {
-      conflicts.push(`evidence.tag ${evidence.tag} does not match intent tag ${intent.tag}`);
-    }
-  }
-  if (conflicts.length > 0) {
-    console.log(`FAIL RECOVERY: recovery conflict: ${uniqueJoin(conflicts)}`);
-    console.log("HINT RECOVERY: match the original intent action/SHA/target or inspect the real action state");
-    return 1;
-  }
-  if (intent.action === "merge") {
-    const ref = intent.targetRef ?? `refs/heads/${intent.targetBranch}`;
-    const current = git(["rev-parse", "--verify", `${ref}^{commit}`], coordinator);
-    if (current.status !== 0 || !HEX_OBJECT.test(current.stdout)) {
-      console.log(`FAIL RECOVERY: cannot read target ref ${ref} to verify no merge effect`);
-      console.log("HINT RECOVERY: confirm target branch state manually; do not clear the intent without proof");
-      return 1;
-    }
-    const currentSha = current.stdout.toLowerCase();
-    if (currentSha === intent.sha) {
-      console.log(`FAIL RECOVERY: recovery conflict: ${ref} already points at intent SHA ${intent.sha}; the merge took effect, so use record-receipt instead of release`);
-      console.log("HINT RECOVERY: register the real completed receipt; never release an applied action");
-      return 1;
-    }
-    if (currentSha !== intent.previousSha) {
-      console.log(`FAIL RECOVERY: recovery conflict: ${ref} moved to ${currentSha}, not intent old ref ${intent.previousSha}; cannot prove this merge had no effect`);
-      console.log("HINT RECOVERY: inspect the ref history manually and register the real result instead of guessing");
-      return 1;
-    }
-  }
-  if (intent.action === "push" && intent.remote) {
-    const remoteCheck = git(["ls-remote", "--heads", intent.remote, intent.targetBranch], coordinator);
-    if (remoteCheck.status === 0 && remoteCheck.stdout) {
-      const remoteSha = remoteCheck.stdout.split(/\s+/)[0]?.toLowerCase();
-      if (remoteSha === intent.sha) {
-        console.log(`FAIL RECOVERY: recovery conflict: remote ${intent.remote} ${intent.targetBranch} already points at intent SHA ${intent.sha}; the push took effect, so use record-receipt instead of release`);
-        console.log("HINT RECOVERY: register the real completed receipt; never release an applied action");
-        return 1;
-      }
-    }
-  }
-  const resolution = {
-    schema: 1,
-    intent: basename(intentPath),
-    action: intent.action,
-    sha: intent.sha,
-    resolution: "released",
-    resolvedBy: evidence.verifiedBy.trim(),
-    resolvedAt: new Date().toISOString(),
-    verifiedAt: evidence.verifiedAt.trim(),
-    reason: evidence.reason.trim(),
-    evidence: evidence.evidence,
-    evidenceSha256: evidenceSha,
-  };
-  try {
-    writeFileSync(resolutionPath, JSON.stringify(resolution, null, 2) + "\n", { encoding: "utf8", flag: "wx" });
-  } catch (error) {
-    console.log(`FAIL RELEASE INTENT: cannot write resolution ${basename(resolutionPath)}: ${error.message}`);
-    console.log("HINT RELEASE INTENT: fix the coordinator evidence directory and re-run with the same evidence");
-    return 1;
-  }
-  console.log(`PASS RELEASE INTENT: ${basename(intentPath)} released as not applied; original intent kept unchanged`);
-  return 0;
 }
 
 const VERDICT_METADATA_KEYS = new Set(["Candidate-SHA", "Manifest-SHA256", "Verifier-Handle"]);
@@ -3472,19 +2392,6 @@ function runPrepare(opts, getConfig) {
 
   const approvalOutputs = [];
   let approvalsValid = true;
-  let lineageRebindParentSha = null;
-  const existingDispatchPathForLineage = join(issueDir, "dispatch.json");
-  const existingDispatchLoadedForLineage = loadJson(existingDispatchPathForLineage, "existing dispatch.json");
-  const existingDispatchValueForLineage =
-    existingDispatchLoadedForLineage.ok && isObject(existingDispatchLoadedForLineage.value)
-      ? existingDispatchLoadedForLineage.value
-      : null;
-  const existingDispatchCandidate=
-    existingDispatchValueForLineage &&
-    isNonEmptyString(existingDispatchValueForLineage.candidateSha) &&
-    HEX_OBJECT.test(existingDispatchValueForLineage.candidateSha.trim())
-      ? existingDispatchValueForLineage.candidateSha.trim().toLowerCase()
-      : null;
   if (evidence?.authorization) {
     if (!candidateSha) {
       approvalsValid = false;
@@ -3531,67 +2438,9 @@ function runPrepare(opts, getConfig) {
           );
           continue;
         }
-        let approvalOutputPath = join(issueDir, `approval-${action}.json`);
-        let approvalOutputValue = approval;
-        if (existsSync(approvalOutputPath)) {
-          const existingApprovalBytes = readBuffer(approvalOutputPath);
-          const desiredNormalBytes = Buffer.from(JSON.stringify(approval, null, 2) + "\n", "utf8");
-          if (existingApprovalBytes === null || !existingApprovalBytes.equals(desiredNormalBytes)) {
-            const existingLoaded = loadJson(approvalOutputPath, "existing approval");
-            let lineageAttempt = null;
-            const existingApprovalSha =
-              existingLoaded.ok &&
-              isObject(existingLoaded.value) &&
-              isNonEmptyString(existingLoaded.value.sha) &&
-              HEX_OBJECT.test(existingLoaded.value.sha.trim())
-                ? existingLoaded.value.sha.trim().toLowerCase()
-                : null;
-            const hasPriorCandidateBinding = Boolean(
-              existingApprovalSha &&
-                existingApprovalSha !== candidateSha &&
-                (existingDispatchCandidate === existingApprovalSha ||
-                  (existingDispatchCandidate === candidateSha &&
-                    isRegularFile(join(issueDir, `dispatch-${existingApprovalSha}.json`)))),
-            );
-            if (hasPriorCandidateBinding) {
-              const inheritedApproval = {
-                ...validatedApproval.approval,
-                inheritsFrom: `approval-${action}.json`,
-              };
-              lineageAttempt = validateApprovalInheritance({
-                approvalPath: join(issueDir, `approval-${action}-${candidateSha}.json`),
-                approval: inheritedApproval,
-                expected: {
-                  action,
-                  sha: candidateSha,
-                  mainBranch: config.config.delivery.mainBranch,
-                  coordinator,
-                  issueDir,
-                  slug,
-                  config: config.config,
-                },
-              });
-              if (lineageAttempt.ok) {
-                approvalOutputPath = join(issueDir, `approval-${action}-${candidateSha}.json`);
-                approvalOutputValue = inheritedApproval;
-                if (existingDispatchCandidate && existingDispatchCandidate === existingApprovalSha) {
-                  lineageRebindParentSha = existingDispatchCandidate;
-                }
-              } else {
-                approvalsValid = false;
-                addFailure(
-                  "APPROVAL",
-                  lineageAttempt.error,
-                  "keep the prior approval and consent fields unchanged, make the follow-up a single non-empty documentation commit under config.delivery.docPaths with no protected path, or obtain fresh consent bound to the new SHA",
-                );
-                continue;
-              }
-            }
-          }
-        }
         approvalOutputs.push({
-          path: approvalOutputPath,
-          bytes: Buffer.from(JSON.stringify(approvalOutputValue, null, 2) + "\n", "utf8"),
+          path: join(issueDir, `approval-${action}.json`),
+          bytes: Buffer.from(JSON.stringify(approval, null, 2) + "\n", "utf8"),
         });
       }
     }
@@ -3654,27 +2503,9 @@ function runPrepare(opts, getConfig) {
       ) + "\n",
       "utf8",
     );
-    let canRebindDispatch = false;
-    if (
-      lineageRebindParentSha &&
-      existingDispatchCandidate &&
-      existingDispatchCandidate === lineageRebindParentSha &&
-      existingDispatchCandidate !== candidateSha &&
-      existingDispatchValueForLineage
-    ) {
-      const existingDispatchBytes = readBuffer(existingDispatchPathForLineage);
-      if (existingDispatchBytes !== null) {
-        outputs.push({
-          path: join(issueDir, `dispatch-${existingDispatchCandidate}.json`),
-          bytes: existingDispatchBytes,
-        });
-        canRebindDispatch = true;
-      }
-    }
     outputs.push({
       path: join(issueDir, "dispatch.json"),
       bytes: newDispatchBytes,
-      ...(canRebindDispatch ? { allowReplaceExisting: true } : {}),
     });
     if (evidence.authorization && approvalsValid) {
       outputs.push(...approvalOutputs);
@@ -4118,9 +2949,6 @@ function runPush(opts, getConfig) {
       ...meta,
     });
   };
-  let approvalLineage = null;
-  let intentPlan = null;
-  let bindingIdentity = null;
   if (!config.ok) {
     addAggregate("CONFIG", [config.error], ["fix .rope/config.json fields named in the error, then re-run push"]);
   }
@@ -4161,15 +2989,8 @@ function runPush(opts, getConfig) {
         ["record explicit user authorization in the approval file for push, bound to HEAD and the configured main branch"],
       );
     } else {
-      approvalLineage = approval.lineage ?? null;
       for (const notice of approval.notices ?? []) formatNotices.push(notice);
-      add(
-        "APPROVAL",
-        true,
-        approvalLineage
-          ? `push approved by ${approval.approval.approvedBy} (single documentation inheritance from ${approvalLineage.parentSha}; human semantic review required)`
-          : `push approved by ${approval.approval.approvedBy}`,
-      );
+      add("APPROVAL", true, `push approved by ${approval.approval.approvedBy}`);
     }
   }
   if (slug && issueDir) {
@@ -4185,7 +3006,6 @@ function runPush(opts, getConfig) {
       addAggregate,
       formatNotices,
     });
-    bindingIdentity = acceptance.bindingIdentity;
   } else {
     if (context.external) {
       addAggregate(
@@ -4200,47 +3020,14 @@ function runPush(opts, getConfig) {
       ["pass --issue <slug> or place approval inside <evidence-root>/.rope/issues/<slug>/"],
     );
   }
-  const { remote } = config.ok ? config.config.delivery : { remote: "origin" };
-  const approvalPath = opts.approval ? resolve(opts.approval) : null;
-  const approvalBytes = approvalPath ? readBuffer(approvalPath) : null;
-  if (!results.some((result) => !result.ok && !result.skipped)) {
-    intentPlan = beginActionIntent({
-      issueDir,
-      action: "push",
-      sha: headSha,
-      fields: {
-        remote,
-        targetBranch: mainBranch,
-        previousSha: headSha,
-        ...bindingFields(bindingIdentity),
-        ...(approvalPath ? { approvalFile: basename(approvalPath) } : {}),
-        ...(approvalBytes !== null ? { approvalSha256: sha256(approvalBytes) } : {}),
-      },
-      lineage: approvalLineage,
-    });
-    if (!intentPlan.ok) {
-      add(intentPlan.label, false, intentPlan.error, intentPlan.hint ? { hint: intentPlan.hint } : {});
-    }
-  }
   const failures = printSimpleResults(results);
   for (const notice of formatNotices) console.log(`FORMAT (advisory): ${notice}`);
   if (failures.length > 0) return 1;
+  const { remote } = config.ok ? config.config.delivery : { remote: "origin" };
   const pushed = git(["push", remote, mainBranch], repo);
   if (pushed.status !== 0) {
     console.log(`FAIL PUSH: git push ${remote} ${mainBranch} failed: ${pushed.stderr || pushed.error || pushed.stdout}`);
     console.log(`HINT PUSH: fix remote ${remote}/branch access or state, then re-run push with valid approval`);
-    console.log(`HINT RECOVERY: intent ${intentPlan.name} remains unresolved; do not retry push until the actual result is registered with record-receipt or released with proof it had no effect`);
-    return 1;
-  }
-  const receipt = buildActionReceipt(intentPlan.intent, new Date().toISOString());
-  const written = writeActionReceipt({
-    issueDir,
-    intentPath: intentPlan.path,
-    intent: intentPlan.intent,
-    receipt,
-  });
-  if (!written.ok) {
-    printReceiptFailure(issueDir, written);
     return 1;
   }
   console.log(`PUSHED ${mainBranch} to ${remote}`);
@@ -4263,9 +3050,6 @@ function runPublish(opts, getConfig) {
       ...meta,
     });
   };
-  let approvalLineage = null;
-  let intentPlan = null;
-  let bindingIdentity = null;
   if (!config.ok) {
     addAggregate("CONFIG", [config.error], ["fix .rope/config.json fields named in the error, then re-run publish"]);
   }
@@ -4308,15 +3092,8 @@ function runPublish(opts, getConfig) {
       );
     } else {
       approvalValue = approval.approval;
-      approvalLineage = approval.lineage ?? null;
       for (const notice of approval.notices ?? []) formatNotices.push(notice);
-      add(
-        "APPROVAL",
-        true,
-        approvalLineage
-          ? `publish approved by ${approval.approval.approvedBy} (single documentation inheritance from ${approvalLineage.parentSha}; human semantic review required)`
-          : `publish approved by ${approval.approval.approvedBy}`,
-      );
+      add("APPROVAL", true, `publish approved by ${approval.approval.approvedBy}`);
     }
   }
   if (slug && issueDir) {
@@ -4332,7 +3109,6 @@ function runPublish(opts, getConfig) {
       addAggregate,
       formatNotices,
     });
-    bindingIdentity = acceptance.bindingIdentity;
   } else {
     if (context.external) {
       addAggregate(
@@ -4444,28 +3220,6 @@ function runPublish(opts, getConfig) {
     }
   }
 
-  if (!results.some((result) => !result.ok && !result.skipped)) {
-    const approvalPath = opts.approval ? resolve(opts.approval) : null;
-    const approvalBytes = approvalPath ? readBuffer(approvalPath) : null;
-    intentPlan = beginActionIntent({
-      issueDir,
-      action: "publish",
-      sha: headSha,
-      fields: {
-        targetBranch: mainBranch,
-        previousSha: headSha,
-        version: approvedVersion,
-        tag: approvedTag,
-        ...bindingFields(bindingIdentity),
-        ...(approvalPath ? { approvalFile: basename(approvalPath) } : {}),
-        ...(approvalBytes !== null ? { approvalSha256: sha256(approvalBytes) } : {}),
-      },
-      lineage: approvalLineage,
-    });
-    if (!intentPlan.ok) {
-      add(intentPlan.label, false, intentPlan.error, intentPlan.hint ? { hint: intentPlan.hint } : {});
-    }
-  }
   const failures = printSimpleResults(results);
   for (const notice of formatNotices) console.log(`FORMAT (advisory): ${notice}`);
   if (failures.length > 0) return 1;
@@ -4477,18 +3231,6 @@ function runPublish(opts, getConfig) {
     const status = publishRun.status === null ? `signal ${publishRun.signal}` : `exit ${publishRun.status}`;
     console.log(`FAIL PUBLISH: publishCommand failed (${status})${tail ? `: ${tail}` : ""}`);
     console.log("HINT PUBLISH: fix delivery.publishCommand and re-run publish with valid approval");
-    console.log(`HINT RECOVERY: intent ${intentPlan.name} remains unresolved; do not retry publish until the actual result is registered with record-receipt or released with proof it had no effect`);
-    return 1;
-  }
-  const receipt = buildActionReceipt(intentPlan.intent, new Date().toISOString());
-  const written = writeActionReceipt({
-    issueDir,
-    intentPath: intentPlan.path,
-    intent: intentPlan.intent,
-    receipt,
-  });
-  if (!written.ok) {
-    printReceiptFailure(issueDir, written);
     return 1;
   }
   console.log(`PUBLISHED ${approvedVersion} (${approvedTag})`);
@@ -4511,8 +3253,6 @@ async function main() {
     if (opts.command === "merge") return await runMerge(opts);
     if (opts.command === "push") return runPush(opts, getConfig);
     if (opts.command === "publish") return runPublish(opts, getConfig);
-    if (opts.command === "record-receipt") return runRecordReceipt(opts);
-    if (opts.command === "release-intent") return runReleaseIntent(opts);
     console.log(`FAIL ARGS: unknown subcommand: ${opts.command ?? ""}`);
     return 1;
   } catch (error) {

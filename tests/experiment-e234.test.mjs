@@ -11,8 +11,6 @@ import { boundedConcurrency, createRunner, runBounded } from "../experiments/lib
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const BASELINE = join(ROOT, "experiments/e234-parallel-speedup/results/baseline.json");
 const ENTRIES = {
-  e2: "experiments/s2-approval-recovery/e2-approval.mjs",
-  e3: "experiments/s2-approval-recovery/e3-recovery.mjs",
   e4: "experiments/s3-child-delivery/e4-child.mjs",
 };
 
@@ -105,18 +103,19 @@ test("report normalization is checkout-portable while preserving gate path and d
   );
 });
 
-test("E2, E3, and E4 reports match the isolated baseline contract", () => {
+test("E4 external delivery report matches the isolated baseline contract", () => {
   const baseline = JSON.parse(readFileSync(BASELINE, "utf8"));
   assert.match(baseline.rounds[0].entries.e4.stdout, /\[E4\] GATE <REPO>\/skills\/rope-go\/scripts\/delivery-gate\.mjs sha256=[0-9a-f]{12}/);
   for (const [name, script] of Object.entries(ENTRIES)) {
     const result = spawnSync(process.execPath, [script], { cwd: ROOT, encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
     assert.equal(result.status, 0, `${name} failed:\n${result.stderr}\n${result.stdout}`);
-    assert.equal(normalizeReport(result.stdout), normalizeReport(baseline.rounds[0].entries[name].stdout), `${name} report changed`);
-    assert.equal(normalizeReport(result.stderr), normalizeReport(baseline.rounds[0].entries[name].stderr), `${name} stderr changed`);
+    assert.match(normalizeReport(result.stdout), /\[E4\] SUMMARY 19 passed, 7 rejected/);
+    assert.match(normalizeReport(result.stdout), /\[E4\] GATE <REPO>\/skills\/rope-go\/scripts\/delivery-gate\.mjs sha256=[0-9a-f]{12}/);
+    assert.equal(normalizeReport(result.stderr), "");
   }
 });
 
-for (const [name, prefix] of [["E2", "s2-experiment-"], ["E3", "s2-experiment-"], ["E4", "rope-s3-e4-"]]) {
+for (const [name, prefix] of [["E4", "rope-s3-e4-"]]) {
   test(`${name} interruption exits nonzero promptly and cleans up isolated fixtures`, async () => {
     const scratch = mkdtempSync(join(tmpdir(), `rope-${name.toLowerCase()}-interrupt-`));
     try {

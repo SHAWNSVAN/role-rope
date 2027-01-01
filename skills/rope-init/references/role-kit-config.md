@@ -84,12 +84,8 @@ its `family` directly.
   Host presets prefill this field; existing configs must add
   it before acceptance-bearing delivery verification.
 - `delivery` (optional): `mainBranch` default `main`, `remote` default `origin`,
-  `publishCommand`, `versionCommand`, `tagPrefix` default `v`, and optional
-  `docPaths` (array of repo-relative file paths or directory paths ending in
-  `/`; wildcards, traversal, and absolute paths are rejected). `docPaths`
-  defines the documentation paths eligible for single follow-up approval
-  inheritance and fails closed when omitted or empty. Present values must be
-  non-empty strings; invalid values fail validation. Legacy configs without
+  `publishCommand`, `versionCommand`, and `tagPrefix` default `v`. Present values
+  must be non-empty strings; invalid values fail validation. Legacy configs without
   `delivery` still work for `dry-run`, `push` defaults to `origin`, and
   `publish` fails named when a required command is missing. Config is not read
   by local merge.
@@ -108,7 +104,7 @@ its `family` directly.
   acceptance G1 requires `projectCheck` to match the exact candidate SHA,
   current config bytes (`configSha256`), configured `check` command, canonical
   verdict bytes (`verdictSha256`), and stored result/success facts; missing,
-  failed, stale, or copied records fail `G1` before intent or action.
+  failed, stale, or copied records fail `G1` before any action.
 
   `publish` still also runs the configured check live as before, reports `SKIP
   CHECK: 未配置项目检查` when empty, and never records that absence as a PASS;
@@ -240,8 +236,7 @@ Default same-repo calls keep using `<repo>/.rope/config.json` and evidence under
 `<repo>/.rope/issues/<slug>/`. External child mode is explicit: pass target
 repository `--repo <target-repo>` plus paired `--config <config-file>` and
 `--evidence-root <root>` on every command that reads or writes delivery
-evidence (`dry-run`, `preflight`, `prepare`, `push`, `publish`, `record-receipt`,
-`release-intent`). Passing only one of `--config`/`--evidence-root` fails; a
+evidence (`dry-run`, `preflight`, `prepare`, `push`, `publish`). Passing only one of `--config`/`--evidence-root` fails; a
 child repo without `.rope` never inherits the parent/coordinator config and the
 gate never creates `<target>/.rope`. Evidence is written and read only under
 `<root>/.rope/issues/<slug>/`. Git refs/checks, push, version and publish
@@ -296,7 +291,7 @@ Binding and isolation: `prepare` writes
 --git-common-dir` (shared by all worktrees of the same clone), and
 `configSha256` = sha256 of the actual bytes read from the configured file.
 Every external command that reads or writes evidence verifies this binding;
-push/publish action intents (`repoBinding`) carry the same identity. Swapping configs or evidence between repos, changing config bytes,
+push/publish verify the same identity. Swapping configs or evidence between repos, changing config bytes,
 moving or re-cloning the target, or reusing the same SHA/slug in another repo
 fails named (`FAIL BINDING` / `BINDING`) without side effects. Same-repo
 worktrees keep the same common-dir binding. This identity does not prove
@@ -313,15 +308,7 @@ without `repo-binding.json` may continue only when the same report bytes can be
 rebound by re-running `prepare` in external mode against the authoritative
 host receipt and existing output bytes agree; a legacy dispatch lacking
 `verifierReceipt` still fails by name. Never copy old approvals, dispatch,
-verdict, binding, intents, receipts, or resolutions between repos/configs.
-
-When an action result is unknown, the manual recovery rules remain
-`record-receipt` and `release-intent`; in external mode add the same explicit
-`--repo <target> --config <file> --evidence-root <root>` context (plus
-`--issue <slug>` for ambiguous paths). Recovery rejects `FAIL BINDING` if the
-target/config/evidence binding changed; restore the exact target/config identity
-or re-accept and re-prepare fresh evidence before recording any receipt or
-release. Never edit or move old intent files.
+verdict or binding between repos/configs.
 
 For a real host configuration example (including the host-preset dispatch
 commands and read-only receipt lookup), see the package README. Keep
@@ -425,7 +412,7 @@ until explicit approval.
   `--candidate <path>`, `--waive`/`--reason`, `--check-only`, `--config`, or
   `--evidence-root`; no config, manifest, verdict, approval, evidence, ledger,
   or configured project check is read or written, and no merge
-  intent/receipt/resolution/override file is created. Errors name
+  override file is created. Errors name
   the actual target worktree path and never fall back to the caller cwd.
   It performs one operator command with at most five underlying `git`
   subcommands on success:
@@ -451,14 +438,12 @@ until explicit approval.
      `MERGED <branch> <old-sha> -> <candidate-sha>` and exits 0; already at the
      candidate SHA is idempotent success. Failures exit 1 with a named
      `FAIL <label>` and `HINT <label>` where actionable.
-  Legacy pending `intent-merge-*.json` records from earlier gate versions remain
-  recoverable through `record-receipt` and `release-intent` even though new
-  merge runs no longer create merge ledgers. Any `.rope/issues/*/manifest.json`
+  Any `.rope/issues/*/manifest.json`
   committed in coordinator HEAD/index or target branch still blocks
   `preflight`/`prepare`/`push`/`publish` (not local merge, which reads no
   manifest); unrelated historical branches do not participate. `push`/`publish`
   retain all their existing approval, acceptance, manifest, protected-path,
-  config, binding, intent/receipt/override, and recovery gates.
+  config, and binding gates.
 - `push --coordinator <path> --approval <file>`: requires current branch =
   configured main branch, clean worktree (no tracked changes or untracked files
   besides local `.rope/` content and untracked `AGENTS.override.md`), HEAD equal
@@ -473,14 +458,12 @@ until explicit approval.
   again. Missing, boolean, or wildcard approval evidence refuses before any
   external action.
   Independently evaluable branch, clean-tree, HEAD, approval, and acceptance
-  failures aggregate as `FAIL <id>` plus `HINT <id>` before intent creation,
-  override consumption, receipt writes, or any push.
+  failures aggregate as `FAIL <id>` plus `HINT <id>` before any push.
 - `publish --coordinator <path> --approval <file>`: requires current branch =
   main branch, clean worktree, HEAD equal to approval `sha`, approval
   `action:"publish"` and matching `targetBranch`, and the same fresh
   independent acceptance for the current HEAD SHA (including the matching
-  `projectCheck` record) before any intent, override consumption, receipt, or
-  publish side effect. Requires non-empty
+  `projectCheck` record) before any publish side effect. Requires non-empty
   `delivery.versionCommand` and `delivery.publishCommand`; approval `version`
   must equal `versionCommand` output, approval `tag` must equal
   `${delivery.tagPrefix}${version}` and point to HEAD, and a configured config
@@ -521,98 +504,6 @@ configured main branch). `publish` additionally requires non-empty `version`
 and `tag`. Optional `expiresAt` must be a valid strict ISO time and not in the
 past. Missing, invalid, expired, or mismatched action/SHA/branch/version/tag
 fails by name and performs no action.
-
-### Approval Inheritance (one documentation follow-up)
-
-An approved action may be inherited by exactly one direct documentation
-follow-up commit. The new approval file names the prior approval in
-`inheritsFrom` (issue-relative path, not a wildcard or self-reference). The gate
-revalidates the lineage and rejects unless all of these hold:
-
-- same action; prior approval has no `inheritsFrom` (multi-hop chains reject);
-- same target object: target branch, plus identical publish `version`/`tag` and
-  identical `remote` when either approval records one;
-- identical consent fields: `approvedBy`, `quote`, `approvedAt`, and `expiresAt`
-  when present;
-- the new SHA differs from the parent SHA and is a direct single-parent child
-  with exactly one commit between parent and child;
-- the commit diff is non-empty, every changed path is allowed by
-  `delivery.docPaths`, and no changed path is protected (`.rope/config.json`,
-  any `.rope/issues/*/manifest.json`, or `checkScripts`).
-
-The prior approval file and candidate relationship stay unchanged. Push and
-publish re-verify the new target SHA (HEAD SHA) through the shared
-G1/G2/G3/G4/H1/BINDING acceptance path with a fresh independent verdict; old
-parent or other-SHA acceptance never passes a new SHA, and any failure blocks
-before intent creation, override consumption, receipt writes, or side effects.
-`prepare` writes `approval-<action>-<newSha>.json` when rebinding a valid
-follow-up; it never consumes the override. When push/publish executes, the gate
-reserves `approval-override-<action>-<parentSha>.json` exclusively once and
-records `originalApproval`, `originalApprovalSha256`, `originalSha`, `newSha`,
-action and target, `usedAt`, and the required human semantic-review note. A
-second inheritance from the same parent, or any attempt to reuse the consumed
-override, fails before side effects. Local merge accepts no approval and
-consumes no override; `prepare` may still record a merge authorization for
-audit/history, but it does not gate local merge. The gate cannot judge prose
-semantics; Coordinator/audit must manually confirm the documentation commit
-directly corresponds to the action's actual object/result before relying on the
-override. Approval results are recorded only when the action completes (see
-Action Intent and Recovery).
-
-### Action Intent and Recovery
-
-`push` and `publish` persist an exclusive intent before any external side
-effect and never auto-retry, auto-clear, or repeat an action whose result is
-unknown. Local exact-SHA `merge` writes no intent/receipt/resolution or
-approval-override file; legacy pending/receipt merge records
-created by earlier gate versions remain recoverable with the same rules and
-schemas. Per-issue evidence files under `.rope/issues/<slug>/`:
-
-- Immutable initial intent: `intent-<action>-<sha>.json` (retry after a proven
-  release uses `intent-<action>-<sha>-attempt-<n>.json`), with `schema`, `action`,
-  `sha`, `state:"pending"`, `createdAt`, approval binding, and action target
-  facts: push records `remote`/`targetBranch`/`previousSha`; publish records
-  `targetBranch`/`previousSha`/`version`/`tag`; legacy merge intents record
-  `previousSha`/`targetBranch`/`targetRef`. Existing unresolved intent blocks
-  retry of that action; existing receipt or completed intent blocks repeating
-  that action.
-- Completion result is recorded only after the real action succeeds:
-  `receipt-<action>-<sha>.json` contains real action/SHA/target facts and
-  `completedAt` (`push` also `remote`/`targetBranch`; `publish` also
-  `targetBranch`/`version`/`tag`; legacy merge also
-  `candidateSha`/`previousSha`/`targetBranch`). The audit decision is
-  `resolution-<intent-suffix>.json` with `resolution:"completed"` or
-  `"released"`. The original intent file bytes always remain unchanged.
-- If a receipt write fails after the action happened, the gate exits nonzero,
-  does not print the success line, and prints `RECOVERY RECEIPT: <json>` plus
-  instructions. Retrying the action is blocked by the unresolved intent.
-- Manual recovery after crash, exit, receipt failure, restart, or unknown
-  outcome: run `record-receipt --file <issueDir>/receipt-<action>-<sha>.json
-  --payload-file <json>` (`--coordinator/--issue` optional when the file path
-  supplies the issue location; in external mode pass `--repo <target-repo>
-  --config <file> --evidence-root <root>` together, plus `--issue <slug>` when
-  the path is ambiguous, and the gate verifies the evidence and intent
-  `repoBinding`). The payload must match the persisted intent's
-  action, SHA, target object, and a valid `completedAt` not earlier than intent
-  creation. Registration writes the receipt and completed audit resolution,
-  leaves the original intent untouched, and is idempotent when repeated with
-  the same result. Any altered receipt/payload, already released intent,
-  missing intent, or conflicting resolution is rejected (`FAIL RECOVERY`).
-- Only with evidence proving no effect may a human release an unresolved
-  intent: `release-intent --coordinator <path> --issue <slug> --intent
-  <intent-...json> --evidence-file <json>` (external mode uses `--repo
-  <target-repo> --config <file> --evidence-root <root> --issue <slug>` and
-  enforces the same binding). Evidence requires `verifiedBy`
-  (non-wildcard), valid ISO `verifiedAt`, `reason`, and concrete `evidence`;
-  optional `action`/`sha`/target fields must match the intent. Merge release
-  rejects when the target ref equals the intent SHA or moved away from the old
-  ref; push release rejects when the remote branch already points at the
-  intent SHA. Success writes a `released` resolution without clearing the
-  intent and permits a fresh attempt (`attempt-2`). Conflicting or repeated
-  different evidence is rejected; repeating the identical evidence is
-  idempotent. The gate trusts the recorded human evidence for publish state it
-  cannot query itself; it verifies structured fields and local git/remote
-  conflicts.
 
 ### Prepare Evidence Input
 
@@ -670,15 +561,7 @@ Coordinator:
 All inputs and output bytes are validated before any write. Existing target
 files with identical bytes stay unchanged (idempotent rerun); a differing
 existing `dispatch.json` or approval target rejects the run before writing any
-file, except one valid documentation-follow-up rebind: when the prior prepared
-candidate has a single non-empty follow-up commit that touches only
-`delivery.docPaths` with no protected path, preserving prior consent fields and
-action/target binding, `prepare` archives the prior binding as
-`dispatch-<oldSha>.json`, writes the new `dispatch.json` for the new candidate,
-and writes `approval-<action>-<newSha>.json` with `inheritsFrom` naming the
-unchanged prior approval. It still requires a fresh independent verdict for
-the new SHA; an old verdict or old verdict bytes copied to the new path never
-pass. `prepare` never overwrites a changed canonical verdict file.
+file. `prepare` never overwrites a changed canonical verdict file.
 
 ```json
 {

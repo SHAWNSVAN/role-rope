@@ -16,13 +16,10 @@ hints, canonical Verifier handoff binding with digest integrity (not author
 authentication), preflight manifest freeze, host-verified completed/succeeded
 verifier receipts with dispatch/task/handle/seat matching, protected-manifest
 blocking for preflight/prepare/push/publish, push/publish fresh independent
-acceptance including inherited SHAs, advisory-only report formatting, single
-documentation follow-up approval inheritance with one-use override records for
-push/publish, and push/publish immutable action intents/receipts/resolutions with
-legacy merge intent recovery and manual recovery conflict rules), shared
+acceptance, and advisory-only report formatting), shared
 read-only dispatch, and external child-repository delivery with explicit target
 repo/config/evidence root, Git common-dir plus actual config-byte binding for
-evidence and push/publish action intents, cross-repo isolation, and the release
+evidence and push/publish, cross-repo isolation, and the release
 brief external flags/canonical Verifier verdict path, and the worktree
 `AGENTS.override.md` generation contract. It also defines per-seat `family`,
 `harnesses` argv templates, the selector's no-runtime-limit boundary, and the

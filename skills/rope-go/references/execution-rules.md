@@ -180,12 +180,7 @@ Config and approval evidence contract: [role-kit config reference](../../rope-in
 `version`/`tag`); missing/invalid/expired/mismatched evidence fails named
 without action. Local `merge` accepts no approval/issue/config/evidence flags
 and consumes only the exact full commit SHA passed from upstream independent
-acceptance for the explicit target worktree and target branch. One approved
-push/publish action may be inherited by exactly one direct documentation
-follow-up commit via `inheritsFrom`; the new HEAD SHA is revalidated for push
-and publish, and the consumed override plus human semantic-review obligation
-are recorded once for push/publish (see role-kit config reference Approval
-Inheritance).
+acceptance for the explicit target worktree and target branch.
 
 **External child repositories:** WHEN targeting a `.rope`-less child repo THEN
 read
@@ -239,7 +234,6 @@ SHA.
 2. `preflight --coordinator <path> --issue <slug>` — protected paths and manifest freeze (`PASS PROTECTED`, `PASS MANIFEST <slug>: coordinator-side sha256=<hex>`).
 3. `prepare --coordinator <path> --issue <slug> --candidate-sha <sha> --evidence <json>` — candidate/manifest/verifier receipt/host lookup/authorization validation, `config.check` in an isolated exact-candidate worktree, `projectCheck` in `dispatch.json`, and canonical verdict binding; runs after the independent Verifier writes and settles `.rope/issues/<slug>/verdict-<candidateSha>.md`.
 4. `merge --repo <target-worktree> --target-branch <branch> --candidate-sha <full-sha>` (or `--coordinator`) — local landing only, exact full 40/64-hex SHA from upstream independent acceptance; or `push` / `publish` on the configured main branch after fresh acceptance.
-5. Recovery on unknown outcome: `record-receipt --file <issueDir>/receipt-<action>-<sha>.json --payload-file <json>` or `release-intent --coordinator <path> --issue <slug> --intent <intent-...json> --evidence-file <json>` per [Action Intent and Recovery](../../rope-init/references/role-kit-config.md#action-intent-and-recovery).
 - `manifest.json`, `dispatch.json`, `approval.json`, and
   `verdict-<candidateSha>.md` live on the coordinator side under
   `.rope/issues/<slug>/`, never in the candidate branch. Coordinator writes
@@ -306,14 +300,6 @@ SHA.
   independent acceptance intact print `FORMAT (advisory)` and do not
   independently block; missing or mismatched approval fields, binding
   metadata, or acceptance remain blocking failures.
-### Approval inheritance and action recovery details
-
-Canonical rules: [Approval Inheritance](../../rope-init/references/role-kit-config.md#approval-inheritance-one-documentation-follow-up)
-and [Action Intent and Recovery](../../rope-init/references/role-kit-config.md#action-intent-and-recovery).
-WHEN inheriting an approved push/publish action for one direct documentation
-follow-up commit, or recovering an unresolved intent, follow those sections in
-full before writing or running any delivery command.
-
 ## Worktree setup (repo contract, in `routes.md`)
 
 ```md

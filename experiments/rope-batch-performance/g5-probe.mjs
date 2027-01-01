@@ -141,7 +141,6 @@ function makeLargeFixture(opts, root, label, { checkCommand, externalCheck = fal
     delivery: {
       mainBranch: "main",
       remote: "origin",
-      docPaths: ["docs/"],
       versionCommand: "node scripts/version.mjs",
       publishCommand: "node scripts/publish.mjs",
       tagPrefix: "v",

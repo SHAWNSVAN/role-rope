@@ -131,13 +131,11 @@ async function buildFixture(root, { removeDocPaths, addRemote, remoteSleepMs, pu
     delivery: {
       mainBranch: "main",
       remote: "origin",
-      docPaths: ["docs/"],
       versionCommand: "node scripts/version.mjs",
       publishCommand: publishCommand ?? "node scripts/publish.mjs",
       tagPrefix: "v",
     },
   };
-  if (removeDocPaths) delete config.delivery.docPaths;
   write(join(coordinator, ".rope", "config.json"), JSON.stringify(config, null, 2));
   const criteriaText = "# criteria\nacceptance\n";
   write(join(coordinator, "docs", "criteria.md"), criteriaText);

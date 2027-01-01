@@ -181,8 +181,7 @@ read-only host evidence):
     "remote": "origin",
     "versionCommand": "node -p \"require('./package.json').version\"",
     "publishCommand": "npm publish",
-    "tagPrefix": "v",
-    "docPaths": ["docs/"]
+    "tagPrefix": "v"
   }
 }
 ```

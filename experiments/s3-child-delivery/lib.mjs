@@ -179,7 +179,6 @@ function makeManagement(root, label, candidateSha, manifestText) {
       versionCommand: "node -e \"console.log('1.2.3')\"",
       publishCommand: `node ${JSON.stringify(publishScript)}`,
       tagPrefix: "v",
-      docPaths: ["docs/"],
     },
   };
   writeFile(configPath, JSON.stringify(config, null, 2));

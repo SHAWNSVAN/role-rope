@@ -99,7 +99,6 @@
     "remote": "origin",
     "versionCommand": "<version-command>",
     "publishCommand": "<publish-command>",
-    "tagPrefix": "v",
-    "docPaths": ["docs/"]
+    "tagPrefix": "v"
   }
 }

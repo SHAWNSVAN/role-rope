@@ -82,7 +82,6 @@ async function checkSameRepoRegression() {
         versionCommand: "node -e \"console.log('1.0.0')\"",
         publishCommand: "node -e \"process.exit(0)\"",
         tagPrefix: "v",
-        docPaths: ["docs/"],
       },
     };
     writeFile(join(root, ".rope", "config.json"), JSON.stringify(config, null, 2));
