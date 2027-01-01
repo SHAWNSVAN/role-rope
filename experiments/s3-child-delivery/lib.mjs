@@ -305,32 +305,38 @@ export async function runGateAsync(args, { cwd } = {}) {
   };
 }
 
+function writeDispatchSpec(fixture, entry, role) {
+  const lines = [
+    `Delivery tool: \`${realpathSync(GATE)}\``,
+    `Target repo: \`${realpathSync(entry.repo)}\``,
+    `Delivery config: \`${realpathSync(entry.configPath)}\``,
+    `Evidence root: \`${realpathSync(entry.mgmt)}\``,
+    `Issue slug: \`${SLUG}\``,
+  ];
+  if (role === "verifier") {
+    lines.push(
+      `Merge evidence: write the final independent verdict directly to \`${entry.verdictPath}\` for candidate \`${fixture.candidateSha}\`.`,
+    );
+  }
+  const specPath = join(entry.mgmt, `dispatch-spec-${role}.md`);
+  writeFileSync(specPath, `${lines.join("\n")}\n`);
+  return specPath;
+}
+
 export function runBrief(fixture, label, role = "verifier") {
   const entry = fixture.repos[label];
   const worktree = role === "verifier" ? entry.verifierWorktree : entry.repo;
   const script = join(entry.mgmt, ".rope", "scripts", "prepare-worktree-brief.mjs");
   const result = spawnSync(
     process.execPath,
-    [
-      script,
-      worktree,
-      role,
-      entry.issueFile,
-      "--tool",
-      GATE,
-      "--repo",
-      entry.repo,
-      "--config",
-      entry.configPath,
-      "--evidence-root",
-      entry.mgmt,
-    ],
+    [script, worktree, role, entry.issueFile],
     { cwd: entry.mgmt, encoding: "utf8" },
   );
   return {
     status: result.status,
     output: `${result.stdout ?? ""}${result.stderr ?? ""}`,
     briefPath: join(worktree, "AGENTS.override.md"),
+    specPath: writeDispatchSpec(fixture, entry, role),
   };
 }
 
@@ -340,20 +346,7 @@ export async function runBriefAsync(fixture, label, role = "verifier") {
   const script = join(entry.mgmt, ".rope", "scripts", "prepare-worktree-brief.mjs");
   const result = await spawnAsync(
     process.execPath,
-    [
-      script,
-      worktree,
-      role,
-      entry.issueFile,
-      "--tool",
-      GATE,
-      "--repo",
-      entry.repo,
-      "--config",
-      entry.configPath,
-      "--evidence-root",
-      entry.mgmt,
-    ],
+    [script, worktree, role, entry.issueFile],
     { cwd: entry.mgmt },
   );
   return {
@@ -361,6 +354,7 @@ export async function runBriefAsync(fixture, label, role = "verifier") {
     signal: result.signal,
     output: `${result.stdout ?? ""}${result.stderr ?? ""}`,
     briefPath: join(worktree, "AGENTS.override.md"),
+    specPath: writeDispatchSpec(fixture, entry, role),
   };
 }
 

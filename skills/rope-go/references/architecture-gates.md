@@ -8,10 +8,12 @@ interceptor: record their evidence rather than claiming automatic enforcement.
 
 ## Dispatch and source reading
 
-Before implementer/review dispatch, the parent checks package readiness and brief completeness:
-`Constraint IDs:`, `Required reading:`, bundle path, short global invariants,
-and architecture Required-evidence IDs. IDs resolve to the bundle; paths and
-sections resolve to effective sources. Missing, empty, or placeholder-only
+Before dispatch, shape's package readiness gate stays the handoff condition;
+the single pre-dispatch publication review covers those readiness fields, so
+the parent checks only the current slice's brief completeness (and independent
+reviewer approval where required). `Constraint IDs:`, `Required reading:`,
+bundle path, short global invariants, and architecture Required-evidence IDs
+resolve to the bundle and effective sources; missing, empty, or placeholder-only
 fields block dispatch. Use a justified `none` only as defined by package
 readiness. Reuse the slice mapping in correction briefs; new architecture
 requirements return to shape rather than appearing only in a fix brief.

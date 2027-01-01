@@ -180,15 +180,21 @@ read-only host evidence):
 Brief entry contract for release and total-repo local wiring:
 
 ```bash
-node <installed-role-kit>/.rope/scripts/prepare-worktree-brief.mjs <worktree> <role> <issue-file> [base] \
-  --tool <delivery-gate.mjs> --repo <target-repo> --config <config-file> --evidence-root <root> \
-  [--issue <slug>] [--candidate-sha <sha>]
+node <installed-role-kit>/.rope/scripts/prepare-worktree-brief.mjs <worktree> <role> <issue-file>
 ```
 
-The four delivery flags are paired; For Verifier the brief prints the canonical
-`Merge evidence: write the final independent verdict directly to
-\`<root>/.rope/issues/<slug>/verdict-<candidateSha>.md\` for candidate
-\`<candidateSha>\`.` path. The ordinary same-repo positional form.
+`<issue-file>` is kept for compatibility and must be readable; its body is
+ignored. The generated `AGENTS.override.md` contains only the worktree rules
+(minus `## 多代理流程`) plus `## Role contract`. Task content and Base/delivery
+metadata go into the dispatch spec/brief passed to `dispatch-seat --spec-file`
+(or an absolute issue path), at least one of the two carrying the task. Copy
+this one-line metadata format when needed:
+
+```
+Base: <sha> | Delivery tool: `<delivery-gate.mjs>` | Target repo: `<repo>` | Delivery config: `<config>` | Evidence root: `<root>` | Issue slug: `<slug>` | Merge evidence: write the final independent verdict directly to `<root>/.rope/issues/<slug>/verdict-<sha>.md` for candidate `<sha>`.
+```
+
+Use the `Merge evidence:` clause for Verifier delivery; omit it otherwise.
 
 ## What makes it different
 

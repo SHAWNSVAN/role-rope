@@ -13,7 +13,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -130,6 +130,12 @@ function runSeat(args, options = {}) {
     fullArgs = [...args];
     if (!fullArgs.includes("--terminal")) fullArgs.push("--terminal", "new");
     if (!fullArgs.includes("--keep-open")) fullArgs.push("--keep-open", "close");
+  }
+  if (fullArgs[0] === "dispatch" && !options.noOverride) {
+    const index = fullArgs.indexOf("--worktree");
+    const target = index !== -1 ? resolve(options.cwd ?? ROOT, fullArgs[index + 1]) : options.cwd ?? ROOT;
+    const override = join(target, "AGENTS.override.md");
+    if (existsSync(target) && !existsSync(override)) writeFileSync(override, "# Rules\n");
   }
   const result = spawnSync(process.execPath, [SOURCE, ...fullArgs], {
     cwd: options.cwd ?? ROOT,
@@ -470,7 +476,7 @@ test("failure state belongs to the initiating worktree, not the target worktree 
       "--executor-model",
       "magpie/group/executor",
       "--worktree",
-      `path:${repoB}`,
+      repoB,
       "--spec-file",
       specPath,
     ]);
@@ -483,7 +489,7 @@ test("failure state belongs to the initiating worktree, not the target worktree 
       "--executor-model",
       "magpie/group/executor",
       "--worktree",
-      `path:${repoA}`,
+      repoA,
       "--spec-file",
       specPath,
     ]);
@@ -498,7 +504,7 @@ test("failure state belongs to the initiating worktree, not the target worktree 
       "--executor-model",
       "magpie/group/executor",
       "--worktree",
-      `path:${repoB}`,
+      repoB,
       "--spec-file",
       specPath,
     ]);
@@ -699,6 +705,7 @@ test("dispatch runs a slow harness without a timeout option and preview has no t
       ].join("\n")
     );
     const logPath = join(fixture.root, "spawn-options.json");
+    writeFileSync(join(fixture.root, "AGENTS.override.md"), "# Rules\n");
     const content = writeFailureFile(fixture.root, [
       "other/seat\tuntouched\t2099-01-01T00:00:00Z",
     ]);
@@ -1299,6 +1306,106 @@ test("multi-token placeholders must be standalone argv elements", () => {
     const result = runSeat(["preview", "--repo", fixture.root, "--role", "executor"]);
     assert.equal(result.status, 1);
     assert.match(result.output, /must be a standalone argv element/);
+  } finally {
+    rmSync(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test("new dispatch requires a non-empty AGENTS.override.md in the target directory before launch", () => {
+  const fixture = makeFixture();
+  writeSpec(fixture.specPath, "Do the task.\n");
+  try {
+    const args = [
+      "--repo",
+      fixture.root,
+      "--role",
+      "executor",
+      "--terminal",
+      "new",
+      "--keep-open",
+      "close",
+      "--worktree",
+      fixture.root,
+      "--spec-file",
+      fixture.specPath,
+    ];
+    const preview = runSeat(["preview", ...args.slice(0, args.indexOf("--spec-file"))], {
+      noOverride: true,
+    });
+    assert.equal(preview.status, 0, preview.output);
+
+    const missing = runSeat(["dispatch", ...args], { noOverride: true });
+    assert.equal(missing.status, 1);
+    assert.match(missing.output, /new dispatch requires a readable .*AGENTS\.override\.md/);
+    assert.equal(missing.stdout, "");
+
+    writeFileSync(join(fixture.root, "AGENTS.override.md"), "   \n");
+    const empty = runSeat(["dispatch", ...args], { noOverride: true });
+    assert.equal(empty.status, 1);
+    assert.match(empty.output, /new dispatch requires a non-empty .*AGENTS\.override\.md/);
+    assert.equal(empty.stdout, "");
+
+    writeFileSync(join(fixture.root, "AGENTS.override.md"), "# Rules\n");
+    const ok = runSeat(["dispatch", ...args], { noOverride: true });
+    assert.equal(ok.status, 0, ok.output);
+    assert.equal(JSON.parse(ok.stdout).cwd, realpathSync(fixture.root));
+  } finally {
+    rmSync(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test("resume and preview do not check AGENTS.override.md", () => {
+  const fixture = makeOrcaFixture();
+  try {
+    const env = orcaEnv(
+      [{ handle: "term_free", verdict: "live", connected: true, writable: true }],
+      [{ terminalHandle: "term_free", state: "done", title: "old task" }]
+    );
+    const args = [
+      "--repo",
+      fixture.root,
+      "--role",
+      "executor",
+      "--terminal",
+      "term_free",
+      "--keep-open",
+      "close",
+      "--worktree",
+      fixture.worktree,
+      "--spec-file",
+      fixture.specPath,
+    ];
+    const preview = previewJson(args, env);
+    assert.deepEqual(preview.idleSubagents, [{ handle: "term_free", title: "old task" }]);
+    const dispatch = runSeat(["dispatch", ...args], { env, noOverride: true });
+    assert.equal(dispatch.status, 0, dispatch.output);
+    assert.ok(JSON.parse(dispatch.stdout).result.argv.includes("--terminal"));
+  } finally {
+    rmSync(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test("--worktree must be an existing directory path, not a selector", () => {
+  const fixture = makeFixture();
+  try {
+    const args = [
+      "preview",
+      "--repo",
+      fixture.root,
+      "--role",
+      "executor",
+      "--terminal",
+      "new",
+      "--keep-open",
+      "close",
+    ];
+    for (const selector of ["current", "active", `path:${fixture.root}`, join(fixture.root, "missing")]) {
+      const result = runSeat([...args, "--worktree", selector]);
+      assert.equal(result.status, 1, selector);
+      assert.match(result.output, /--worktree must be an existing directory/, selector);
+    }
+    const ok = runSeat([...args, "--worktree", fixture.root]);
+    assert.equal(ok.status, 0, ok.output);
   } finally {
     rmSync(fixture.root, { recursive: true, force: true });
   }

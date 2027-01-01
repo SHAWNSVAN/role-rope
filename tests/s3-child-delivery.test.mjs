@@ -54,7 +54,7 @@ test("E4 external mode runs brief, preflight, prepare, and exact-SHA local deliv
 
       const brief = runBrief(fixture, label, "verifier");
       assert.equal(brief.status, 0, brief.output);
-      const briefText = readFileSync(brief.briefPath, "utf8");
+      const briefText = readFileSync(brief.specPath, "utf8");
       assert.match(briefText, new RegExp(`Delivery tool: \`${GATE.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\``));
       assert.ok(briefText.includes(`Target repo: \`${realpathSync(entry.repo)}\``));
       assert.ok(briefText.includes(`Delivery config: \`${entry.configPath}\``));
@@ -64,6 +64,7 @@ test("E4 external mode runs brief, preflight, prepare, and exact-SHA local deliv
           `Merge evidence: write the final independent verdict directly to \`${entry.verdictPath}\` for candidate \`${fixture.candidateSha}\`.`,
         ),
       );
+      assert.equal(readFileSync(brief.briefPath, "utf8").includes("Merge evidence:"), false);
       assert.ok(issueHasNoRope(entry));
 
       const preflight = runGate(

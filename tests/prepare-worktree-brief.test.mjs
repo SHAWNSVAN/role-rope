@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -100,9 +100,7 @@ test("prepare-worktree-brief builds inline override for all sub-roles", () => {
   try {
     assert.throws(() => statSync(join(fixture.worktree, ".rope")), "worktree must not contain uncommitted .rope");
     for (const role of ROLES) {
-      const base = role === "executor" ? "abc123" : null;
       const args = [fixture.worktree, role, fixture.issueFile];
-      if (base) args.push(base);
       const result = runBrief(fixture, args);
       assert.equal(result.status, 0, result.output);
       const override = readFileSync(join(fixture.worktree, "AGENTS.override.md"), "utf8");
@@ -114,15 +112,11 @@ test("prepare-worktree-brief builds inline override for all sub-roles", () => {
       assert.doesNotMatch(override, /Nested detail to remove/);
       assert.doesNotMatch(override, /fake heading inside fence/);
       assert.ok(override.includes(`## Role contract\n\n${roleText(role)}`));
-      assert.ok(override.includes(`## Task\n\n${ISSUE_TEXT}`));
-      if (base) {
-        assert.match(override, /Base: abc123/);
-      } else {
-        assert.doesNotMatch(override, /Base:/);
-      }
+      assert.doesNotMatch(override, /## Task/);
+      assert.equal(override.includes("Do the thing exactly."), false);
+      assert.doesNotMatch(override, /Base:/);
       assert.ok(override.indexOf("## 开发") < override.indexOf("## 交付"));
       assert.ok(override.indexOf("## 交付") < override.indexOf("## Role contract"));
-      assert.ok(override.indexOf("## Role contract") < override.indexOf("## Task"));
       assert.equal(readFileSync(join(fixture.worktree, "AGENTS.md"), "utf8"), AGENTS_TEXT);
     }
   } finally {
@@ -212,46 +206,29 @@ test("prepare-worktree-brief excludes the override in shared local git exclude",
   }
 });
 
-test("prepare-worktree-brief external delivery context renders canonical Verifier verdict path", () => {
+test("prepare-worktree-brief keeps rules and role contract only, rejecting base and delivery flags", () => {
   const fixture = makeFixture();
   try {
-    const configFile = join(fixture.project, "delivery-config.json");
-    write(configFile, "{}\n");
-    const head = git(fixture.worktree, ["rev-parse", "HEAD"]);
-    const realProject = realpathSync(fixture.project);
-    const realWorktree = realpathSync(fixture.worktree);
-    const realConfig = realpathSync(configFile);
-    const args = [
+    const result = runBrief(fixture, [fixture.worktree, "executor", fixture.issueFile]);
+    assert.equal(result.status, 0, result.output);
+    const override = readFileSync(join(fixture.worktree, "AGENTS.override.md"), "utf8");
+    assert.doesNotMatch(override, /## Task/);
+    assert.equal(override.includes("Do the thing exactly."), false);
+    assert.doesNotMatch(override, /Base:|Delivery tool:|Target repo:/);
+
+    const base = runBrief(fixture, [fixture.worktree, "executor", fixture.issueFile, "abc123"]);
+    assert.equal(base.status, 1);
+    assert.match(base.output, /expected <worktree> <role> <issue-file>/);
+
+    const deliveryFlag = runBrief(fixture, [
       fixture.worktree,
       "verifier",
       fixture.issueFile,
       "--tool",
       BRIEF_SOURCE,
-      "--repo",
-      fixture.worktree,
-      "--config",
-      configFile,
-      "--evidence-root",
-      fixture.project,
-    ];
-    const result = runBrief(fixture, args);
-    assert.equal(result.status, 0, result.output);
-    const override = readFileSync(join(fixture.worktree, "AGENTS.override.md"), "utf8");
-    assert.ok(override.includes(`Delivery tool: \`${BRIEF_SOURCE}\``));
-    assert.ok(override.includes(`Target repo: \`${realWorktree}\``));
-    assert.ok(override.includes(`Delivery config: \`${realConfig}\``));
-    assert.ok(override.includes(`Evidence root: \`${realProject}\``));
-    assert.ok(override.includes(`Issue slug: \`demo\``));
-    const verdict = join(realProject, ".rope", "issues", "demo", `verdict-${head}.md`);
-    assert.ok(
-      override.includes(
-        `Merge evidence: write the final independent verdict directly to \`${verdict}\` for candidate \`${head}\`.`,
-      ),
-    );
-
-    const partial = runBrief(fixture, args.slice(0, -2));
-    assert.equal(partial.status, 1, partial.output);
-    assert.match(partial.output, /--tool, --repo, --config, and --evidence-root must be passed together/);
+    ]);
+    assert.equal(deliveryFlag.status, 1);
+    assert.match(deliveryFlag.output, /unknown argument: --tool/);
   } finally {
     fixture.cleanup();
   }

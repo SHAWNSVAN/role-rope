@@ -14,23 +14,17 @@ const REMOVED_SECTION = "多代理流程";
 function usage() {
   console.log(`prepare-worktree-brief
 Usage:
-  node .rope/scripts/prepare-worktree-brief.mjs <worktree> <role> <issue-file> [base]
-  node .rope/scripts/prepare-worktree-brief.mjs <worktree> <role> <issue-file> [base] \\
-    --tool <delivery-gate.mjs> --repo <target-repo> --config <config-file> --evidence-root <root> \\
-    [--issue <slug>] [--candidate-sha <sha>]
+  node .rope/scripts/prepare-worktree-brief.mjs <worktree> <role> <issue-file>
 Run from the project checkout root that contains .rope/scripts/.
 role: executor | verifier | orchestrator
-Pass an absolute issue-file path.
+<issue-file> is kept for compatibility and must be a readable regular file;
+its body is ignored. Task content and Base/delivery metadata belong in the
+dispatch spec/brief passed to dispatch-seat --spec-file.
 Writes <worktree>/${OVERRIDE_FILE} from the worktree entry file (AGENTS.md, or
 CLAUDE.md when AGENTS.md is absent) by removing the complete
 "## ${REMOVED_SECTION}" section, then appending "## Role contract"
-(.rope/roles/<role>.md full text) and "## Task" (issue file full text, plus
-optional "Base: <sha>"). Refuses to overwrite a tracked ${OVERRIDE_FILE} and
-adds /${OVERRIDE_FILE} to the shared local git exclude.
-External delivery mode (--tool/--repo/--config/--evidence-root together)
-records the gate tool, target repository, explicit config file and evidence
-root in the brief, and gives Verifier the canonical verdict path under
-<evidence-root>/.rope/issues/<slug>/verdict-<candidateSha>.md.`);
+(.rope/roles/<role>.md full text). Refuses to overwrite a tracked
+${OVERRIDE_FILE} and adds /${OVERRIDE_FILE} to the shared local git exclude.`);
 }
 
 function fail(message) {
@@ -119,162 +113,39 @@ function stripSection(text, title) {
   return kept.join("\n");
 }
 
-function realGitWorktreeRoot(directoryArg, label) {
-  const resolved = path.resolve(directoryArg);
-  let real;
-  try {
-    real = fs.realpathSync(resolved);
-    if (!fs.statSync(real).isDirectory()) fail(`${label} is not a directory: ${directoryArg}`);
-  } catch {
-    fail(`${label} not found: ${directoryArg}`);
-  }
-  const top = spawnSync("git", ["-C", real, "rev-parse", "--show-toplevel"], { encoding: "utf8" });
-  if (top.status !== 0) fail(`Not a Git worktree root: ${directoryArg}`);
-  let realTop;
-  try {
-    realTop = fs.realpathSync(top.stdout.trim());
-  } catch {
-    fail(`Not a Git worktree root: ${directoryArg}`);
-  }
-  if (real !== realTop) fail(`Not a Git worktree root: ${directoryArg}`);
-  return real;
-}
-
-function parseBriefArgs(argv) {
+function parseArgs(argv) {
   if (argv.includes("--help") || argv.includes("-h")) return { help: true };
-  const positionals = [];
-  const options = {};
-  const valueFlags = new Set([
-    "--tool",
-    "--repo",
-    "--config",
-    "--evidence-root",
-    "--issue",
-    "--candidate-sha",
-    "--base",
-  ]);
-  for (let index = 0; index < argv.length; index += 1) {
-    const token = argv[index];
-    if (valueFlags.has(token)) {
-      if (options[token] !== undefined) fail(`duplicate ${token}`);
-      if (index + 1 >= argv.length) fail(`${token} requires a value`);
-      options[token] = argv[++index];
-      continue;
-    }
-    if (token.startsWith("--")) fail(`unknown argument: ${token}`);
-    positionals.push(token);
+  if (argv.some((token) => token.startsWith("--"))) {
+    fail(`unknown argument: ${argv.find((token) => token.startsWith("--"))}`);
   }
-  if (positionals.length < 3 || positionals.length > 4) {
+  if (argv.length !== 3) {
     usage();
-    fail("expected <worktree> <role> <issue-file> [base]");
+    fail("expected <worktree> <role> <issue-file>");
   }
-  const [worktreeArg, role, issueArg, positionalBase] = positionals;
+  const [worktreeArg, role, issueArg] = argv;
   if (!ROLES.has(role)) {
     fail(`role must be one of executor, verifier, orchestrator: ${role}`);
   }
-  if (positionalBase !== undefined && options["--base"] !== undefined) {
-    fail("base given both positionally and with --base");
-  }
-  const deliveryFlags = ["--tool", "--repo", "--config", "--evidence-root"];
-  const presentDelivery = deliveryFlags.filter((flag) => options[flag] !== undefined);
-  if (presentDelivery.length > 0 && presentDelivery.length !== deliveryFlags.length) {
-    fail("--tool, --repo, --config, and --evidence-root must be passed together in external delivery mode");
-  }
-  if ((options["--issue"] !== undefined || options["--candidate-sha"] !== undefined) && presentDelivery.length !== deliveryFlags.length) {
-    fail("--issue and --candidate-sha require the four external delivery flags");
-  }
-  return {
-    worktreeArg,
-    role,
-    issueArg,
-    baseArg: positionalBase ?? options["--base"],
-    options,
-  };
-}
-
-function resolveDeliveryContext(parsed, worktree, role, issueFile) {
-  const { options } = parsed;
-  if (options["--tool"] === undefined) return {};
-  const toolArg = path.resolve(options["--tool"]);
-  if (!fs.existsSync(toolArg) || !fs.statSync(toolArg).isFile()) {
-    fail(`delivery tool not found: ${options["--tool"]}`);
-  }
-  const tool = fs.realpathSync(toolArg);
-  const repo = realGitWorktreeRoot(options["--repo"], "Target repo");
-  const configArg = path.resolve(options["--config"]);
-  if (!fs.existsSync(configArg) || !fs.statSync(configArg).isFile()) {
-    fail(`delivery config not found: ${options["--config"]}`);
-  }
-  const config = fs.realpathSync(configArg);
-  const evidenceArg = path.resolve(options["--evidence-root"]);
-  if (!fs.existsSync(evidenceArg) || !fs.statSync(evidenceArg).isDirectory()) {
-    fail(`evidence root is not a directory: ${options["--evidence-root"]}`);
-  }
-  const evidenceRoot = fs.realpathSync(evidenceArg);
-  let slug = options["--issue"];
-  if (slug !== undefined && !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(slug)) {
-    fail(`Unsafe issue slug: ${slug}`);
-  }
-  if (!slug) {
-    const forward = issueFile.replace(/\\/g, "/");
-    const match = /\/\.rope\/issues\/([^/]+)\//.exec(forward);
-    if (match) slug = match[1];
-  }
-  if (!slug) fail("cannot determine issue slug; pass --issue <slug> or an issue file under .rope/issues/<slug>/");
-  let candidateSha = options["--candidate-sha"] !== undefined ? options["--candidate-sha"].trim().toLowerCase() : null;
-  if (candidateSha !== null && !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(candidateSha)) {
-    fail(`Candidate must be a full 40 or 64 hex commit SHA: ${options["--candidate-sha"]}`);
-  }
-  let verdictFile = null;
-  if (role === "verifier") {
-    if (!candidateSha) {
-      const head = spawnSync("git", ["-C", worktree, "rev-parse", "HEAD"], { encoding: "utf8" });
-      candidateSha = head.status === 0 ? head.stdout.trim().toLowerCase() : "";
-      if (!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(candidateSha)) {
-        fail("cannot resolve Verifier worktree HEAD; pass --candidate-sha <sha>");
-      }
-    }
-    verdictFile = path.join(evidenceRoot, ".rope", "issues", slug, `verdict-${candidateSha}.md`);
-  }
-  return {
-    deliveryContext: {
-      tool,
-      repo,
-      config,
-      evidenceRoot,
-      slug,
-      candidateSha,
-      verdictFile,
-    },
-  };
+  return { worktreeArg, role, issueArg };
 }
 
 function main() {
-  const parsed = parseBriefArgs(process.argv.slice(2));
+  const parsed = parseArgs(process.argv.slice(2));
   if (parsed.help) {
     usage();
     return;
   }
-  const { worktreeArg, role, issueArg, baseArg } = parsed;
+  const { worktreeArg, role, issueArg } = parsed;
   const worktree = path.resolve(worktreeArg);
   if (!fs.existsSync(worktree) || !fs.statSync(worktree).isDirectory()) {
     fail(`worktree is not a directory: ${worktree}`);
   }
   const issueFile = path.resolve(issueArg);
-  const context = resolveDeliveryContext(parsed, worktree, role, issueFile);
+  readNonEmpty(issueFile, "issue file");
   const agentsFile = entryFile(worktree);
   const roleFile = path.join(projectRoot, ".rope", "roles", `${role}.md`);
   const agentsText = readNonEmpty(agentsFile, `worktree ${path.basename(agentsFile)}`);
   const roleText = readNonEmpty(roleFile, `role contract ${path.relative(projectRoot, roleFile)}`);
-  const issueText = readNonEmpty(issueFile, "issue file");
-
-  let base = null;
-  if (baseArg !== undefined) {
-    base = baseArg.trim();
-    if (!base || /[\r\n]/.test(base)) {
-      fail("base must be a single non-empty token when provided");
-    }
-  }
 
   if (isTracked(worktree, OVERRIDE_FILE)) {
     fail(`refusing to overwrite tracked ${OVERRIDE_FILE} in ${worktree}`);
@@ -284,25 +155,6 @@ function main() {
   if (!output.endsWith("\n")) output += "\n";
   output += `\n## Role contract\n\n${roleText}`;
   if (!output.endsWith("\n")) output += "\n";
-  output += `\n## Task\n\n${issueText}`;
-  if (!output.endsWith("\n")) output += "\n";
-  if (base) output += `\nBase: ${base}\n`;
-  if (context.deliveryContext) {
-    const delivery = context.deliveryContext;
-    const lines = [
-      `Delivery tool: \`${delivery.tool}\``,
-      `Target repo: \`${delivery.repo}\``,
-      `Delivery config: \`${delivery.config}\``,
-      `Evidence root: \`${delivery.evidenceRoot}\``,
-      `Issue slug: \`${delivery.slug}\``,
-    ];
-    if (delivery.verdictFile) {
-      lines.push(
-        `Merge evidence: write the final independent verdict directly to \`${delivery.verdictFile}\` for candidate \`${delivery.candidateSha}\`.`,
-      );
-    }
-    output += `\n${lines.join("\n")}\n`;
-  }
   const dest = path.join(worktree, OVERRIDE_FILE);
   fs.writeFileSync(dest, output, "utf8");
   addLocalExclude(worktree, OVERRIDE_FILE);

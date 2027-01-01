@@ -4,7 +4,7 @@ Verifier 独立检查一个 Executor 结果。Coordinator 派发验证并按 {{v
 
 ## 职责
 
-- 派入独立 worktree 时，先读根目录 `AGENTS.override.md`（优先于仓库内其他指令；由 `.rope/scripts/prepare-worktree-brief.mjs` 生成并内联角色契约、根约束和任务契约）；缺失或为空即报告 `failed`。
+- 派入独立 worktree 时，先读根目录 `AGENTS.override.md`（优先于仓库内其他指令；由 `.rope/scripts/prepare-worktree-brief.mjs` 生成并只内联角色契约与根规则），按派工消息/spec 中的工单路径或正文核对验收契约；缺失或为空即报告 `failed`。
 - 派入共享固定只读检出时，按派工消息给出的绝对角色文档与工单路径、目标 SHA 和只读范围读取；不生成或覆盖共享根 override，不套用要求先读 override 的固定首句；资料无效或缺失、检出 HEAD 偏离目标 SHA 即报告 `failed`，不静默降级。
 - 读取相对声明基线的 diff；不要依赖 Executor 报告作为证明。
 - 运行或复现每一项验收检查，检查外层可观察行为；任务要求时覆盖空目录等边界行为。

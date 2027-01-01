@@ -681,14 +681,19 @@ receipt parsing, result classification, and automatic seat fallback are removed.
 worktree; `--json` emits machine-readable results.
 
 - `preview --repo <root> --role <executor|executorText|orchestrator|verifier> --terminal <new|handle> --keep-open <keep|close>`
-  prints the selected seat (`host/model`), harness, complete harness argv, cwd,
-  and skipped seats without starting anything or mutating files; `family` and
-  `thinking` are shown in the `seat` object of `--json` output. `--worktree`,
-  `--spec-file`, and `--title` are accepted; preview without them shows
-  `current`, `<spec-file>`/`<spec>`, and the inferred title so the shape matches a
-  real dispatch. For templates with `{launchTarget}`, preview queries the host
-  tables and prints one `idle-subagents:` line listing each idle handle and its
-  last title (JSON: `idleSubagents`); `(none)` means no resumable subagent.
+  is an on-demand lookup, not a mandatory pre-dispatch round: run it when the
+  coordinator needs the `idle-subagents:` list to choose a handle or wants to
+  inspect seat/argv before a risky dispatch; `dispatch` performs the same
+  selection and validation itself. preview prints the selected seat
+  (`host/model`), harness, complete harness argv, cwd, and skipped seats
+  without starting anything or mutating files; `family` and `thinking` are shown
+  in the `seat` object of `--json` output. `--worktree`, `--spec-file`, and
+  `--title` are accepted; preview without them shows `current`,
+  `<spec-file>`/`<spec>`, and the inferred title so the shape matches a real
+  dispatch. For templates with `{launchTarget}`, preview queries the host tables
+  and prints one `idle-subagents:` line listing each idle handle and its last
+  title (JSON: `idleSubagents`); `(none)` means no resumable subagent. preview
+  never checks `AGENTS.override.md`.
 - `--terminal` and `--keep-open` are required on both commands with no default.
   `--terminal new` launches a fresh subagent; `--keep-open keep` adds the host
   keep-open flag and `close` omits it. Coordinator decides continuation and
@@ -709,15 +714,17 @@ worktree; `--json` emits machine-readable results.
   failed in the local failure file. Same-family seats and active local failures
   are skipped; no candidate is an explicit nonzero error.
 - `dispatch --repo <root> --role <role> --terminal <new|handle> --keep-open
-  <keep|close> [--executor-model <model>] --worktree <selector> --spec-file
+  <keep|close> [--executor-model <model>] --worktree <dir> --spec-file
   <path> [--title <text>]` uses the same selection and
   argv as `preview` and starts the harness directly with an argv array, no shell.
-  `--spec-file` must be a readable regular file; `{spec}` is its UTF-8 content as
+  `--worktree` must be an existing directory path, not a `current`/`active`/
+  `path:` selector; the child runs with inherited stdout/stderr in that
+  directory. For `--terminal new`, dispatch requires a readable non-empty
+  `<dir>/AGENTS.override.md` and fails before starting the harness when it is
+  missing or empty; `--terminal <handle>` skips that check. `--spec-file` must be
+  a readable regular file; `{spec}` is its UTF-8 content as
   one argument and `{specFile}` is its absolute path. `--title` defaults to the
-  spec-file basename or role. The child runs with inherited stdout/stderr in the
-  target worktree directory when `--worktree` is `current`/`active`, an existing
-  directory, or `path:<dir>`; other selectors are passed through in argv and the
-  initiating root is the fallback cwd. The script imposes no runtime limit on
+  spec-file basename or role. The script imposes no runtime limit on
   the child, propagates its exit status, and reports start failures, signal
   termination, or nonzero exits clearly. It never modifies the failure file,
   never infers seat failure from output, and never starts another seat after a
@@ -739,31 +746,25 @@ worktree; `--json` emits machine-readable results.
 `AGENTS.override.md` stays untracked at the worktree root. Generate it with:
 
 ```bash
-node .rope/scripts/prepare-worktree-brief.mjs <worktree> <role> <issue-file> [base]
+node .rope/scripts/prepare-worktree-brief.mjs <worktree> <role> <issue-file>
 ```
 
 Run it from the project checkout root that contains the installed
 `.rope/scripts/`; pass the destination worktree and an absolute issue-file
-path. For external child delivery, pass all four delivery flags together:
+path. `<issue-file>` is kept for compatibility and must be a readable regular
+file, but its body is ignored: task content and Base/delivery metadata belong
+in the dispatch spec/brief passed to `dispatch-seat --spec-file` (or an absolute
+issue path in the dispatch message), with at least one of the two carrying the
+task. Copy this one-line metadata format into the spec/brief when needed:
 
-```bash
-node <installed-role-kit>/.rope/scripts/prepare-worktree-brief.mjs <worktree> <role> <issue-file> [base] \
-  --tool <delivery-gate.mjs> --repo <target-repo> --config <config-file> --evidence-root <root> \
-  [--issue <slug>] [--candidate-sha <sha>]
+```
+Base: <sha> | Delivery tool: `<delivery-gate.mjs>` | Target repo: `<repo>` | Delivery config: `<config>` | Evidence root: `<root>` | Issue slug: `<slug>` | Merge evidence: write the final independent verdict directly to `<root>/.rope/issues/<slug>/verdict-<sha>.md` for candidate `<sha>`.
 ```
 
-`--tool` is the executable `delivery-gate.mjs` path; `--repo`, `--config`, and
-`--evidence-root` are the target repository, explicit single config file, and
-evidence root used by the gate. The four flags are paired and validated. The
-brief embeds `Delivery tool:`, `Target repo:`, `Delivery config:`, `Evidence
-root:`, and `Issue slug:` lines; for the Verifier role it directly prints the
-canonical `Merge evidence: write the final independent verdict directly to
-\`<root>/.rope/issues/<slug>/verdict-<candidateSha>.md\` for candidate
-\`<candidateSha>\`.` line (candidate from `--candidate-sha` or the Verifier
-worktree HEAD). The ordinary positional invocation without flags is unchanged
-and remains the same-repo entry for projects that contain `.rope`. Resolve the current shell's worktree selector with the host's selector
-query instead of parsing paths or listing all worktrees. The destination
-worktree may lack uncommitted `.rope/` files.
+Use the `Merge evidence:` clause for Verifier delivery; omit it otherwise.
+Resolve the current shell's worktree selector with the host's selector query
+instead of parsing paths or listing all worktrees. The destination worktree may
+lack uncommitted `.rope/` files.
 
 `<role>` is `executor`, `verifier`, or `orchestrator`. The generator:
 
@@ -773,9 +774,8 @@ worktree may lack uncommitted `.rope/` files.
 - deletes only sections the sub-role does not need — for Executor, Verifier,
   and Orchestrator the complete `## 多代理流程` section, subsections included —
   and keeps every other section;
-- appends `## Role contract` with `.rope/roles/<role>.md` full text, then
-  `## Task` with the issue original plus optional `Base: <sha>`;
-- inlines required content (no uncommitted `.rope` dependency) and writes no
+- appends `## Role contract` with `.rope/roles/<role>.md` full text only; it
+  writes no `## Task`, issue body, `Base:`, or delivery metadata and no
   credentials;
 - refuses to overwrite a tracked `AGENTS.override.md`, otherwise writes
   `<worktree>/AGENTS.override.md` and adds `/AGENTS.override.md` to the shared
@@ -784,7 +784,9 @@ worktree may lack uncommitted `.rope/` files.
 
 Coordinator and Orchestrator write the override; Executor and Verifier are
 read-only and must not modify it. Missing or empty override is reported as
-`blocked` (Executor) or `failed` (Verifier); writers do not dispatch on it.
+`blocked` (Executor) or `failed` (Verifier); writers do not dispatch a new
+subagent on it, and `dispatch-seat dispatch --terminal new` checks it before
+starting the harness.
 
 ### Shared Read-Only Dispatch
 
@@ -831,6 +833,14 @@ unconfirmed without blind resend.
 The superior records task/dispatch identifiers and the report path, then waits
 for native signals without a Monitor, observer process, or polling loop. Loss
 is not failure; verify residual processes and worktree state before recovery.
+On a completion signal, do one 收稿对账 pass: read the report, record
+identifiers/path, and mechanically reconcile every Required-evidence item in
+the same pass, returning `ok` or bouncing with the exact missing item. Do not
+add a separate wait/read round for Return Gate.
+For non-main-branch internal tasks, dispatch an independent Verifier only on
+trigger: suspicion, high risk, repeated same-class failures, or disputed
+evidence. Main-branch delivery still follows `delivery-gate.mjs` and requires
+independent Verifier acceptance of the exact candidate commit; do not bypass it.
 Continue through `dispatch.resumeCommand`, or redispatch while preserving the
 prior record when the host provides no resume command.
 

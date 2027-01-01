@@ -28,8 +28,8 @@ function usage() {
   console.log(`dispatch-seat
 
 Usage:
-  node .rope/scripts/dispatch-seat.mjs preview --repo <root> --role <executor|executorText|orchestrator|verifier> --terminal <new|handle> --keep-open <keep|close> [--executor-model <model>] [--worktree <selector>] [--spec-file <path>] [--title <text>] [--json]
-  node .rope/scripts/dispatch-seat.mjs dispatch --repo <root> --role <executor|executorText|orchestrator|verifier> --terminal <new|handle> --keep-open <keep|close> [--executor-model <model>] --worktree <selector> --spec-file <path> [--title <text>] [--json]
+  node .rope/scripts/dispatch-seat.mjs preview --repo <root> --role <executor|executorText|orchestrator|verifier> --terminal <new|handle> --keep-open <keep|close> [--executor-model <model>] [--worktree <dir>] [--spec-file <path>] [--title <text>] [--json]
+  node .rope/scripts/dispatch-seat.mjs dispatch --repo <root> --role <executor|executorText|orchestrator|verifier> --terminal <new|handle> --keep-open <keep|close> [--executor-model <model>] --worktree <dir> --spec-file <path> [--title <text>] [--json]
 
 preview selects one seat, prints its full argv, and starts nothing. dispatch uses
 the same selection and argv and starts the harness directly without a shell or
@@ -38,9 +38,11 @@ runtime limit.
 subagent terminal after checking the Orca terminal and agent tables.
 --keep-open keep adds the host keep-open flag; close does not.
 The local failure file is <repo>/.rope/seat-failures.local.tsv, owned by the
-initiating worktree and read-only to this tool. This tool only previews and
-starts dispatches; reply, follow-up, recovery, and release remain native host
-commands.`);
+initiating worktree and read-only to this tool. --worktree is an existing
+directory path, not a selector; new dispatch requires a non-empty
+AGENTS.override.md there, checked before starting the harness. This tool only
+previews and starts dispatches; reply, follow-up, recovery, and release remain
+native host commands.`);
 }
 
 function fail(message) {
@@ -321,17 +323,25 @@ function selectSeat({ config, options, failures }) {
   fail(`no available verifier seat; skipped: ${detail || "none"}`);
 }
 
-function resolveWorktreeDirectory(worktree, repoRoot) {
-  if (worktree === "current" || worktree === "active") return process.cwd();
-  let candidate = worktree;
-  if (candidate.startsWith("path:")) candidate = candidate.slice("path:".length);
-  const resolved = path.resolve(process.cwd(), candidate);
+function resolveWorktreeDirectory(worktree) {
+  const resolved = path.resolve(process.cwd(), worktree);
   try {
     if (fs.statSync(resolved).isDirectory()) return resolved;
   } catch {
-    // selectors other than filesystem paths are passed through in argv
+    // reported below with the original argument
   }
-  return repoRoot;
+  fail(`--worktree must be an existing directory: ${worktree}`);
+}
+
+function validateOverride(worktreeDir) {
+  const file = path.join(worktreeDir, "AGENTS.override.md");
+  let text;
+  try {
+    text = fs.readFileSync(file, "utf8");
+  } catch (error) {
+    fail(`new dispatch requires a readable ${file}: ${error.message}`);
+  }
+  if (!text.trim()) fail(`new dispatch requires a non-empty ${file}`);
 }
 
 function resolveSpec(options, command) {
@@ -460,7 +470,9 @@ function buildLaunch({ command, options, config, repoRoot, seat, terminalHandle 
   if (!isNonEmptyString(argv[0])) fail(`harness "${harnessName}" produced an empty executable`);
   return {
     argv,
-    cwd: resolveWorktreeDirectory(worktree, repoRoot),
+    cwd: command === "preview" && !options.worktree
+      ? process.cwd()
+      : resolveWorktreeDirectory(worktree),
   };
 }
 
@@ -552,6 +564,7 @@ function main() {
     describePreview(selection, launch, options, idle);
     return;
   }
+  if (!terminalHandle) validateOverride(launch.cwd);
   const status = runDispatch(selection, launch);
   process.exitCode = status;
 }

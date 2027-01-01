@@ -53,6 +53,13 @@ publication the dispatching parent must have an independent read-only reviewer
 check the task documents being sent; reuse the reviewer leaf or a generic
 read-only worker with explicit instructions — no new role or script.
 
+- **Merged package readiness:** the same reviewer check covers the
+  [package readiness gate](../../rope-shape/references/architecture-continuity.md#package-readiness-gate)
+  fields (Decision records, Constraint Bundle path, Constraint ID mappings,
+  global invariants, Required-evidence IDs, affected guards/exception deltas).
+  Shape passes that gate on handoff; rope-go does not run a second full gate
+  before dispatch, and per-slice brief completeness still applies.
+
 - **Main-delivery manifest freeze:** for tasks planned to deliver through
   main, the dispatching party writes and freezes `manifest.json` (criteria
   paths plus Git blobs, acceptance, budget) before the first dispatch. The
@@ -634,7 +641,8 @@ allowlist and line cap.
 
 ## Return Gate reconciliation & Defense Budget
 
-On each landing, reconcile mechanically — a table check, not a review:
+On each landing, do one 收稿对账 pass together with report collection:
+reconcile mechanically — a table check, not a review:
 
 ```md
 | Evidence item (id) | Required by (matrix row / Constraint ID) | Returned output/path | verdict |
@@ -657,7 +665,10 @@ On each landing, reconcile mechanically — a table check, not a review:
 
 ## Dispatch diagnostics
 
-Optional advisory mechanical pass before dispatch or after a leaf return:
+Run the advisory mechanical check only on trigger — before a retry after a
+dispatch failure, when collection/Return Gate evidence does not reconcile, or
+when a brief is suspected empty, incomplete, or write-scope conflicting. Do
+not run it on routine dispatch or routine collection:
 
 ```text
 node rope-go/scripts/dispatch-diagnostics.mjs \

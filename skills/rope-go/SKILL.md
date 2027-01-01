@@ -21,17 +21,22 @@ Architecture constraints, guard/exception evidence, and merge gates: [references
 ## Startup
 
 1. Load Behavior Contract, slice statuses, E2E plan, and Constraint Bundle.
-   Check git status; resolve unrelated dirty work. Apply the package
-   readiness gate before dispatch; integration merges use candidate-merge
-   branches per architecture-gates.
+   Check git status; resolve unrelated dirty work. Shape's package readiness
+   gate is the handoff condition; do not re-run the full gate here — the
+   single publication review in step 3 covers architecture readiness plus
+   publication commands/paths, and each slice still checks brief completeness
+   before dispatch. Integration merges use candidate-merge branches per
+   architecture-gates.
 2. Baseline: reuse same-HEAD green evidence ≤24h covering selected scope;
    otherwise delegate declared quick-tier or affected checks per the
    [handoff contract](references/role-schema.md#exploration-and-validation-handoff).
    Record scope, command, reason, and returned evidence in Testing Decisions
    (never a blanket suite). The parent decides scope and failure disposition.
-3. Task-document publication review: before the first dispatch, have an
-   independent read-only reviewer check the task documents, commands, paths,
-   and acceptance steps against the repo; must-fix findings block
+3. Single pre-dispatch publication review: before the first dispatch, have an
+   independent read-only reviewer check in one pass both package readiness
+   (architecture constraints, Constraint Bundle, Constraint ID mappings,
+   Required-evidence IDs, guard coverage) and publication commands, paths,
+   cwd, and acceptance steps against the repo; must-fix findings block
    publication, and an approved review is recorded with document hashes in
    `<issue>/task-review.md`. For main-delivery tasks, freeze `manifest.json`
    before first dispatch and record its sha256; acceptance commands and cwd
@@ -227,8 +232,11 @@ unresolvable upstream is never a cleanup candidate. Details:
 
 ## Dispatch diagnostics
 
-Run the optional advisory mechanical check on a package and its briefs:
+Run the advisory mechanical check only on trigger — before a retry after a
+dispatch failure, when collection/Return Gate evidence does not reconcile, or
+when a brief is suspected empty, incomplete, or write-scope conflicting:
 `node rope-go/scripts/dispatch-diagnostics.mjs --repo <project-root> --issue <slug-or-package-path> [--brief <path>]... [--map <path>]... [--slice <slice-id>]... [--return <path>]... [--json]`.
+Do not run it on routine dispatch or routine collection.
 It reports empty briefs, missing brief/slice fields, overlapping write scopes,
 missing or invalid package/map paths, and required-evidence IDs without a
 returned output or artifact path in a Return Gate table, with a concise
@@ -260,6 +268,13 @@ scheduled release/terminal state before calling release; release only to do it
 sooner or clear a keep-open. Continue a settled worker through the configured
 resume command, or redispatch while preserving its record when the host
 provides no resume route.
+After a completion signal, do one 收稿对账 pass: read the report, record
+task/dispatch identifiers and path, and reconcile every Required-evidence item
+in the same pass, bouncing missing items without a second wait/read round. For
+non-main-branch internal tasks, dispatch an independent Verifier only on
+trigger (suspicion, high risk, repeated same-class failures, or disputed
+evidence); main-branch delivery still requires independent Verifier acceptance
+via delivery-gate.
 Contract:
 [role-kit-config.md](../rope-init/references/role-kit-config.md#report-collection).
 
@@ -275,8 +290,9 @@ Contract:
   resolved TDD playbook path, architecture evidence, and step 0 worktree setup.
   Leaf reads the playbook and sources and
   records its Architecture landing before editing; conflicts stop the slice.
-- Return Gate: reconcile every Required-evidence item mechanically to returned
-  output or artifact path. Missing evidence bounces the leaf to missing items;
+- 收稿对账: on the completion signal, reconcile every Required-evidence item
+  mechanically to returned output or artifact path in the same pass as report
+  collection. Missing evidence bounces the leaf to missing items;
   missing tests need brief correction; changed acceptance returns to shape.
 - Fix rounds: re-brief fresh leaf per problem; identical failure signature
   from fresh leaf or design defect stops for human. Independent ready slices

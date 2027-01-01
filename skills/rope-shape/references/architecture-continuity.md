@@ -92,7 +92,10 @@ Effective specifications take precedence over slice-local implementation conveni
 
 ## Package readiness gate
 
-Shape checks these conditions before declaring the package ready; go checks them again before dispatch. Missing or placeholder-only fields return to shape, not to an implementer to invent:
+Shape checks these conditions before declaring the package ready; go's single
+pre-dispatch publication review covers the same fields once, so go does not run
+a second full readiness gate. Missing or placeholder-only fields return to
+shape, not to an implementer to invent:
 
 - Every issue has an Impact result and trigger-check reason. `required` has a nonempty bundle, decision records with concrete source file paths and applicable sections, resolved dispositions, and no applicable open conflict.
 - If targeted lookup found no existing source, retain `Relevant decisions: none found`; assign the resolved new candidate an ID, rationale, invariant, public seam, evidence, and scope in the bundle. Its issue-local path/section is the reading source until a canonical document exists. An unresolved candidate is not a substitute for a bundle; never fabricate a spec reference.

@@ -109,8 +109,9 @@ async function runBriefAndPreflight(fixture) {
       run: async () => {
         const brief = await runBriefAsync(fixture, label, "verifier");
         assert.equal(brief.status, 0, brief.output);
-        const briefText = readFileSync(brief.briefPath, "utf8");
+        const briefText = readFileSync(brief.specPath, "utf8");
         assert.ok(briefText.includes(`Merge evidence: write the final independent verdict directly to \`${entry.verdictPath}\` for candidate \`${fixture.candidateSha}\`.`));
+        assert.equal(readFileSync(brief.briefPath, "utf8").includes("Merge evidence:"), false);
         return formatRecord("PASS", `brief ${label}`, `canonical=${entry.verdictPath}`);
       },
     });
