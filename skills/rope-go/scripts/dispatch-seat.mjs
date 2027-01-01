@@ -517,7 +517,7 @@ function runDispatch(selection, launch) {
     return 127;
   }
   if (result.signal) {
-    console.error(`dispatch-seat: harness terminated by signal ${result.signal}`);
+    console.error(`dispatch-seat: harness terminated by signal ${result.signal}; result unknown — check state before rerunning`);
     return 1;
   }
   if (result.status !== 0) {

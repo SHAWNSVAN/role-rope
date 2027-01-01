@@ -206,7 +206,7 @@ Use the `Merge evidence:` clause for Verifier delivery; omit it otherwise.
 | **Fresh-context iron rule** | Every slice fits one clean context window. Oversized slices are re-cut at shape; a re-cut that bends the requirement goes back to grill. |
 | **One review, new eyes** | Per-slice reviews see per-slice problems. The failure classes that kill issues — cross-slice conflicts, spec-observable gaps, fixture-vs-product drift — only show at the assembled diff. The budget goes there. |
 | **Real entrypoint walk** | Fixture-green is not product-true. After review passes, dedicated runner leaves start the product — browser, CLI, or API, whatever the project ships — and walk one user journey each. |
-| **Investigation map** | One fact per line, path + date. Leaves stop re-finding the same code. |
+| **Investigation map** | One fact per line, path + date; overturned entries keep the superseded old line and gain a dated line naming the reviewer and the old entry. Leaves stop re-finding the same code. |
 | **Architecture continuity** | Every issue records a disposition — inherit, extend, supersede — for each ADR it touches, and hands leaves a Constraint Bundle by reference. |
 | **Thin verify** | Paperwork only, run as finish's first stage. It never re-judges code; it checks the gate really closed. |
 | **Config-driven role kit** | `rope-init` detects host presets, writes chosen seats, dispatch, and delivery settings to `.rope/config.json`, and installs `.rope/roles/` plus project scripts; templates carry no model or host defaults. |

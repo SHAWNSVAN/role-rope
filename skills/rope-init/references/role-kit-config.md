@@ -827,9 +827,20 @@ templates are the sole new-dispatch launch configuration; existing-window reply,
 follow-up, and recovery remain native host entries. When a host-dispatched role has no usable host-injected protocol, or a manually launched
 Coordinator lacks a host capability required by the rendered configuration commands,
 stop and report `blocked`; never invent task/dispatch identifiers or signals.
+Action receipts use one three-tier vocabulary, defined here and referenced by
+role and rope-go documents (do not redefine elsewhere): `confirmed` means the
+result is positively verified from host records or execution evidence;
+`failed` means a decisive failure returned (normal nonzero exit or explicit
+error) with no interruption; `unknown` means interrupted, signaled, timed out,
+or host response lost, so the effect may or may not have occurred. For
+`unknown`, never rerun a side-effecting action before checking state: use the
+host's read-only status/request-status query or receipt file first, replay only
+with an idempotent request id when the host provides one, otherwise leave the
+result `unknown` for the coordinator to hand-fill the verified conclusion.
+Host records marked `unknown`, `failed`, or `stopped` never pass gates.
 After an initial or resumed dispatch, confirm delivery once for that round
 from receiver input or execution evidence before waiting; if uncertain, record
-unconfirmed without blind resend.
+`unknown` without blind resend.
 The superior records task/dispatch identifiers and the report path, then waits
 for native signals without a Monitor, observer process, or polling loop. Loss
 is not failure; verify residual processes and worktree state before recovery.

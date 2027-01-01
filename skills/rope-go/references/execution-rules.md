@@ -91,7 +91,9 @@ read-only worker with explicit instructions — no new role or script.
   G4 and all delivery gates stay unchanged.
 - **Verdicts and findings:** `approve`, `changes_requested`, or `blocked`;
   list must-fix findings (document path/quote + evidence + minimal correction)
-  separately from nits. Any must-fix blocks publication/dispatch; the author
+  separately from nits. Record the conclusion line `errors: N | completed: M/T`
+  with denominator T defined in Return Gate reconciliation; zero errors alone
+  is not sufficient. Any must-fix blocks publication/dispatch; the author
   fixes the task docs (scope changes return to shape) and the reviewer
   re-checks only the changed parts. The first round that fails to shrink the
   must-fix set is Human Escalation Stop.
@@ -643,6 +645,12 @@ allowlist and line cap.
 
 On each landing, do one 收稿对账 pass together with report collection:
 reconcile mechanically — a table check, not a review:
+
+Report both counts in one fixed line: `errors: N | completed: M/T`, where `N`
+is the bounce/error count, `M` the completed items, and `T` the total number of
+Required-evidence/acceptance-step items; reporting zero errors alone is not
+sufficient. Publication review and end-of-issue review reuse this format and
+its denominator T rather than redefining it.
 
 ```md
 | Evidence item (id) | Required by (matrix row / Constraint ID) | Returned output/path | verdict |

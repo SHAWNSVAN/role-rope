@@ -38,7 +38,10 @@ Architecture constraints, guard/exception evidence, and merge gates: [references
    Required-evidence IDs, guard coverage) and publication commands, paths,
    cwd, and acceptance steps against the repo; must-fix findings block
    publication, and an approved review is recorded with document hashes in
-   `<issue>/task-review.md`. For main-delivery tasks, freeze `manifest.json`
+   `<issue>/task-review.md`. Record the fixed conclusion line
+   `errors: N | completed: M/T` (denominator T defined in
+   [execution-rules](references/execution-rules.md#return-gate-reconciliation-and-defense-budget));
+   zero errors alone is not sufficient. For main-delivery tasks, freeze `manifest.json`
    before first dispatch and record its sha256; acceptance commands and cwd
    must work at baseline unless future-slice commands name their source and
    verification checkpoint; planned writes to protected paths
@@ -253,25 +256,27 @@ completion, question, escalation, and stop signals. Native signals only trigger
 report collection or a parent decision; they are never verification or
 authorization. Before waiting after an initial or resumed dispatch, the
 dispatching parent confirms that round's delivery once from receiver input or
-execution evidence; record unconfirmed delivery without blind resend. The
+execution evidence; record delivery as `unknown` without blind resend. The
 dispatching parent records task/dispatch identifiers and the report path, then
 waits for native signals without a Monitor, observer process, or polling loop. Use one bounded blocking wait where the host supports it; a
 timeout is not failure and not a reason for short polling loops. When a signal
 is missing, ambiguous, or disagrees with the report, query compact host worker
 state, task summaries, and pending-question inbox views first; expand one
 worker's raw output only when the summary is insufficient, and treat a worker
-parked on a human-only prompt as healthy waiting rather than failed. After a
-lost mutation response, use the host's read-only request-status query before
-repeating the action, and replay by request id when the host provides
-idempotent replay. If the host auto-releases settled workers, check the
+parked on a human-only prompt as healthy waiting rather than failed. Treat
+interrupted or lost-response outcomes as `unknown` per the single three-tier
+definition in
+[role-kit-config.md](../rope-init/references/role-kit-config.md#report-collection);
+check status before any replay. If the host auto-releases settled workers, check the
 scheduled release/terminal state before calling release; release only to do it
 sooner or clear a keep-open. Continue a settled worker through the configured
 resume command, or redispatch while preserving its record when the host
 provides no resume route.
 After a completion signal, do one 收稿对账 pass: read the report, record
 task/dispatch identifiers and path, and reconcile every Required-evidence item
-in the same pass, bouncing missing items without a second wait/read round. For
-non-main-branch internal tasks, dispatch an independent Verifier only on
+in the same pass, bouncing missing items without a second wait/read round.
+Report `errors: N | completed: M/T` with the same denominator T as Return Gate.
+For non-main-branch internal tasks, dispatch an independent Verifier only on
 trigger (suspicion, high risk, repeated same-class failures, or disputed
 evidence); main-branch delivery still requires independent Verifier acceptance
 via delivery-gate.
@@ -292,7 +297,9 @@ Contract:
   records its Architecture landing before editing; conflicts stop the slice.
 - 收稿对账: on the completion signal, reconcile every Required-evidence item
   mechanically to returned output or artifact path in the same pass as report
-  collection. Missing evidence bounces the leaf to missing items;
+  collection, and report `errors: N | completed: M/T` (denominator defined in
+  [execution-rules](references/execution-rules.md#return-gate-reconciliation-and-defense-budget)).
+  Missing evidence bounces the leaf to missing items;
   missing tests need brief correction; changed acceptance returns to shape.
 - Fix rounds: re-brief fresh leaf per problem; identical failure signature
   from fresh leaf or design defect stops for human. Independent ready slices
@@ -311,6 +318,9 @@ Contract:
 `<issue>/map.md`: one current fact per line, path + date, seeded at shape.
 Shared mode: leaves update falsified lines in disjoint scope.
 Worktree mode: leaves return corrections; parent writes after merging.
+For a rechecked or overturned entry, keep the old line marked `superseded` and
+append `date | 复查者(角色/handle) | supersedes <旧行> | 事实 + path`; other
+current facts remain one line per fact.
 
 ## End-of-issue review
 
@@ -320,7 +330,8 @@ Spawn two fresh read-only leaves in one message: **Standards scanner**
 (explore leaf; affected lint/typecheck/build; never runs product) and
 **Behavior reviewer** (reviewer leaf; walks Matrix, architecture sources,
 and high-risk boundaries — code-only). Aggregate mechanically, worst verdict
-wins; transcribe blocking findings into one fix brief; delta-only re-review;
+wins; report `errors: N | completed: M/T` with the same denominator T as Return
+Gate; transcribe blocking findings into one fix brief; delta-only re-review;
 first round that fails to shrink blocking set is Human Escalation Stop.
 
 ## E2E acceptance stage
