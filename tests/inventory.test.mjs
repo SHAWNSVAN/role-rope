@@ -318,17 +318,22 @@ test("inventory closeout summary reports reusable evidence, repeat failures, and
   git(repo, ["commit", "-qm", "issue artifacts"]);
   const currentSha = git(repo, ["rev-parse", "HEAD"]);
 
+  const verdictBytes = Buffer.from("VERDICT: PASS -- recorded evidence\n", "utf8");
+  writeNested(repo, `.rope/issues/demo/verdict-${currentSha}.md`, verdictBytes);
   writeNested(
     repo,
-    `.rope/issues/demo/verdict-${currentSha}.md`,
-    [
-      `Candidate-SHA: ${currentSha}`,
-      `Manifest-SHA256: ${"c".repeat(64)}`,
-      "Verifier-Handle: verifier-a",
-      "",
-      "VERDICT: PASS -- recorded evidence",
-      "",
-    ].join("\n"),
+    ".rope/issues/demo/dispatch.json",
+    JSON.stringify(
+      {
+        issue: "demo",
+        candidateSha: currentSha,
+        manifestSha256: "c".repeat(64),
+        handles: { executor: "exec-a", verifier: "verifier-a", orchestrator: "orch-a" },
+        verdictSha256: sha256(verdictBytes),
+      },
+      null,
+      2,
+    ) + "\n",
   );
   writeNested(
     repo,
@@ -440,10 +445,9 @@ test("inventory closeout summary reports reusable evidence, repeat failures, and
   assert.equal(closeout.verdicts[0].verdict, "PASS");
   assert.equal(closeout.verdicts[0].verifierHandle, "verifier-a");
   assert.equal(closeout.verdicts[0].candidateMatches, true);
-  assert.equal(closeout.verdicts[0].headerPresent, true);
-  assert.equal(closeout.verdicts[0].bindingSource, "header");
+  assert.equal(closeout.verdicts[0].bindingSource, "dispatch-verdictSha256");
   assert.equal(closeout.verdicts[0].valid, true);
-  assert.equal(closeout.verdicts[0].digestMatches, null);
+  assert.equal(closeout.verdicts[0].digestMatches, true);
 
   const failures = closeout.repeatedFailures.records;
   assert.equal(closeout.repeatedFailures.source, ".rope/issues/demo/repeated-failures.json");
@@ -459,7 +463,7 @@ test("inventory closeout summary reports reusable evidence, repeat failures, and
   assert.ok(closeout.manualJudgment.some((item) => /cleanup/i.test(item)));
 });
 
-test("inventory closeout summary reports headerless digest-bound controlled verdicts as valid", () => {
+test("inventory closeout summary reports digest-bound controlled verdicts as valid", () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "rope-closeout-headerless-")));
   const repo = join(root, "repo");
   git(root, ["init", "-q", "-b", "main", repo]);
@@ -493,7 +497,6 @@ test("inventory closeout summary reports headerless digest-bound controlled verd
   assert.equal(result.closeout.status, "ok");
   assert.deepEqual(result.closeout.diagnostics, []);
   const verdict = result.closeout.verdicts[0];
-  assert.equal(verdict.headerPresent, false);
   assert.equal(verdict.bindingSource, "dispatch-verdictSha256");
   assert.equal(verdict.digestMatches, true);
   assert.equal(verdict.candidateSha, currentSha);
@@ -514,7 +517,7 @@ test("inventory closeout summary reports headerless digest-bound controlled verd
   rmSync(root, { recursive: true, force: true });
 });
 
-test("inventory closeout summary diagnoses digest mismatch and conflicting headers without blocking authorization", () => {
+test("inventory closeout summary diagnoses digest mismatch and unbound verdicts without blocking authorization", () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "rope-closeout-verdict-diag-")));
   const repo = join(root, "repo");
   git(root, ["init", "-q", "-b", "main", repo]);
@@ -554,27 +557,14 @@ test("inventory closeout summary diagnoses digest mismatch and conflicting heade
     ".rope/issues/demo/dispatch.json",
     JSON.stringify({ issue: "demo" }, null, 2) + "\n",
   );
-  writeNested(
-    repo,
-    `.rope/issues/demo/verdict-${currentSha}.md`,
-    [
-      `Candidate-SHA: ${currentSha}`,
-      `Candidate-SHA: ${"b".repeat(40)}`,
-      `Manifest-SHA256: ${"c".repeat(64)}`,
-      "Verifier-Handle: verifier-a",
-      "",
-      "VERDICT: PASS",
-      "",
-    ].join("\n"),
-  );
-  const conflict = runInventoryJson(repo, ["--issue", "demo", "--candidate-sha", currentSha]);
-  assert.ok(conflict.closeout.diagnostics.some((item) => item.code === "verdict-header-conflict"));
-  const conflicted = conflict.closeout.verdicts[0];
-  assert.deepEqual(conflicted.headerConflicts, ["Candidate-SHA"]);
-  assert.equal(conflicted.bindingSource, null);
-  assert.equal(conflicted.valid, false);
-  assert.equal(conflict.status, "indeterminate");
-  assert.equal(conflict.readOnly, true);
+  writeNested(repo, `.rope/issues/demo/verdict-${currentSha}.md`, "VERDICT: PASS\n");
+  const unbound = runInventoryJson(repo, ["--issue", "demo", "--candidate-sha", currentSha]);
+  assert.ok(unbound.closeout.diagnostics.some((item) => item.code === "verdict-binding-missing"));
+  const unboundVerdict = unbound.closeout.verdicts[0];
+  assert.equal(unboundVerdict.bindingSource, null);
+  assert.equal(unboundVerdict.valid, false);
+  assert.equal(unbound.status, "indeterminate");
+  assert.equal(unbound.readOnly, true);
   assert.deepEqual(snapshotRepo(repo), before);
   assert.equal(readFileSync(join(repo, ".rope/issues/demo/approval-merge.json"), "utf8"), approvalBefore);
 

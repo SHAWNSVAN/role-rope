@@ -471,11 +471,8 @@ function gitCommonDir(repo) {
   return realpathSync(absolute);
 }
 
-function computeBindingIdentity(context, config) {
-  return {
-    repoCommonDir: gitCommonDir(context.repo),
-    configSha256: config.ok ? config.fingerprint.sha256 : null,
-  };
+function computeBindingIdentity(context) {
+  return { repoCommonDir: gitCommonDir(context.repo) };
 }
 
 function bindingPathFor(issueDir) {
@@ -495,28 +492,19 @@ function readRepoBinding(issueDir) {
     };
   }
   const value = loaded.value;
-  if (
-    value.schema !== 1 ||
-    !isNonEmptyString(value.repoCommonDir) ||
-    typeof value.configSha256 !== "string" ||
-    !HEX64.test(value.configSha256)
-  ) {
+  if (value.schema !== 1 || !isNonEmptyString(value.repoCommonDir)) {
     return {
       ok: false,
       exists: true,
       path,
-      error: `invalid repository binding ${path}: expected schema 1, repoCommonDir, and 64-hex configSha256`,
+      error: `invalid repository binding ${path}: expected schema 1 and repoCommonDir`,
     };
   }
   return {
     ok: true,
     exists: true,
     path,
-    binding: {
-      schema: 1,
-      repoCommonDir: value.repoCommonDir,
-      configSha256: value.configSha256.toLowerCase(),
-    },
+    binding: { schema: 1, repoCommonDir: value.repoCommonDir },
   };
 }
 
@@ -526,7 +514,6 @@ function bindingBytes(identity) {
       {
         schema: 1,
         repoCommonDir: identity.repoCommonDir,
-        configSha256: identity.configSha256,
       },
       null,
       2,
@@ -540,12 +527,12 @@ function verifyEvidenceBinding(context, config, issueDir, { required = false } =
   if (!config.ok) {
     return {
       ok: false,
-      error: `cannot verify repository/config binding without valid config: ${config.error}`,
+      error: `cannot verify repository binding without valid config: ${config.error}`,
       hint: "fix the configured config file and re-run in external mode",
       identity: null,
     };
   }
-  const identity = computeBindingIdentity(context, config);
+  const identity = computeBindingIdentity(context);
   const loaded = readRepoBinding(issueDir);
   if (!loaded.ok) {
     return {
@@ -559,47 +546,22 @@ function verifyEvidenceBinding(context, config, issueDir, { required = false } =
     if (required) {
       return {
         ok: false,
-        error: `missing repository/config binding ${loaded.path} for target ${identity.repoCommonDir} and config ${identity.configSha256}`,
+        error: `missing repository binding ${loaded.path} for target ${identity.repoCommonDir}`,
         hint: "run prepare in external mode after fresh Verifier acceptance, or archive old issue evidence and re-prepare",
         identity,
       };
     }
     return { ok: true, identity, exists: false };
   }
-  if (
-    loaded.binding.repoCommonDir !== identity.repoCommonDir ||
-    loaded.binding.configSha256 !== identity.configSha256
-  ) {
+  if (loaded.binding.repoCommonDir !== identity.repoCommonDir) {
     return {
       ok: false,
-      error: `repository/config binding mismatch: evidence is bound to ${loaded.binding.repoCommonDir} config ${loaded.binding.configSha256}, current target is ${identity.repoCommonDir} config ${identity.configSha256}`,
-      hint: "old evidence is rejected after repo move/reclone or config byte change; archive old evidence, re-accept with an independent Verifier, and re-run prepare in external mode",
+      error: `repository binding mismatch: evidence is bound to ${loaded.binding.repoCommonDir}, current target is ${identity.repoCommonDir}`,
+      hint: "old evidence is rejected after repo move/reclone; archive old evidence, re-accept with an independent Verifier, and re-run prepare in external mode",
       identity,
     };
   }
   return { ok: true, identity, exists: true };
-}
-
-function bindingFields(identity) {
-  return identity
-    ? { repoBinding: { repoCommonDir: identity.repoCommonDir, configSha256: identity.configSha256 } }
-    : {};
-}
-
-function verifyIntentBinding(intent, identity) {
-  if (!identity) return { ok: true };
-  const recorded = intent?.repoBinding;
-  if (
-    !isObject(recorded) ||
-    recorded.repoCommonDir !== identity.repoCommonDir ||
-    recorded.configSha256 !== identity.configSha256
-  ) {
-    return {
-      ok: false,
-      error: `intent repository/config binding does not match current target ${identity.repoCommonDir} config ${identity.configSha256}`,
-    };
-  }
-  return { ok: true };
 }
 
 function uniqueJoin(values) {
@@ -1298,84 +1260,6 @@ function executeConfiguredProjectCheck({ context, config, candidateSha, verdictS
   }
 }
 
-function validateProjectCheckEvidence({ dispatch, config, candidateSha, verdictBytes }) {
-  const reasons = [];
-  const hints = [];
-  let successReason = null;
-  const guide =
-    "run prepare against the exact candidate SHA after independent acceptance; prepare executes config.check in an isolated candidate worktree and records projectCheck in dispatch.json";
-  if (!isObject(dispatch)) {
-    reasons.push("dispatch.json projectCheck evidence is unavailable because dispatch.json is not a JSON object");
-    hints.push(guide);
-    return { reasons, hints, successReason };
-  }
-  const record = dispatch.projectCheck;
-  if (!isObject(record)) {
-    reasons.push("dispatch.json projectCheck record is missing");
-    hints.push(guide);
-    return { reasons, hints, successReason };
-  }
-  if (record.schema !== 1) {
-    reasons.push(`dispatch.json projectCheck schema is ${JSON.stringify(record.schema)}, expected 1`);
-    hints.push(guide);
-    return { reasons, hints, successReason };
-  }
-  const expectedCandidate = candidateSha ? candidateSha.toLowerCase() : null;
-  if (!isNonEmptyString(record.candidateSha) || record.candidateSha.toLowerCase() !== expectedCandidate) {
-    reasons.push(
-      `dispatch.json projectCheck candidateSha ${JSON.stringify(record.candidateSha)} does not match candidate ${candidateSha || "unavailable"}`,
-    );
-    hints.push(guide);
-    return { reasons, hints, successReason };
-  }
-  if (!config.ok) {
-    reasons.push(`cannot verify project check evidence against invalid .rope/config.json: ${config.error}`);
-    hints.push("fix .rope/config.json fields named above, then re-run prepare");
-    return { reasons, hints, successReason };
-  }
-  if (record.configSha256 !== config.fingerprint.sha256) {
-    reasons.push(
-      `dispatch.json projectCheck configSha256 ${JSON.stringify(record.configSha256)} does not match current config ${config.fingerprint.sha256}`,
-    );
-    hints.push("config bytes changed after project check evidence was prepared; re-run prepare to execute config.check against the current config");
-  }
-  if (record.command !== config.config.check) {
-    reasons.push(
-      `dispatch.json projectCheck command ${JSON.stringify(record.command)} does not match configured config.check ${JSON.stringify(config.config.check)}`,
-    );
-    hints.push("re-run prepare so project check evidence binds the current config.check command");
-  }
-  if (verdictBytes !== null && record.verdictSha256 !== sha256(verdictBytes)) {
-    reasons.push("dispatch.json projectCheck verdictSha256 does not match current verdict bytes");
-    hints.push("re-run prepare against the current canonical verdict report so project check evidence is rebound");
-  }
-  if (!config.config.check.trim()) {
-    if (record.result !== "not-configured") {
-      reasons.push(
-        `dispatch.json projectCheck result ${JSON.stringify(record.result)} must be not-configured when config.check is empty`,
-      );
-      hints.push("re-run prepare so the empty config.check skip is recorded without a fabricated check pass");
-    } else if (record.exitCode !== null || record.signal !== null) {
-      reasons.push("dispatch.json projectCheck not-configured record must have null exitCode and signal");
-      hints.push("re-run prepare to regenerate honest projectCheck evidence");
-    } else {
-      successReason = "project check not configured (config.check is empty), recorded as skipped";
-    }
-  } else if (record.result !== "passed") {
-    reasons.push(`dispatch.json projectCheck result ${JSON.stringify(record.result)} is not passed`);
-    hints.push("fix the configured project check and re-run prepare before push or publish");
-  } else if (record.exitCode !== 0) {
-    reasons.push(`dispatch.json projectCheck exitCode ${JSON.stringify(record.exitCode)} is not 0`);
-    hints.push("fix the configured project check and re-run prepare before push or publish");
-  } else if (record.signal !== null) {
-    reasons.push(`dispatch.json projectCheck signal ${JSON.stringify(record.signal)} is not null`);
-    hints.push("project check did not exit cleanly; fix it and re-run prepare");
-  } else {
-    successReason = `project check passed for ${candidateSha}`;
-  }
-  return { reasons, hints, successReason };
-}
-
 function evaluateAcceptance({
   context,
   config,
@@ -1435,18 +1319,9 @@ function evaluateAcceptance({
         successReasons.push(`verdict ${verdictName} has VERDICT: PASS`);
       }
     }
-    const projectCheck = validateProjectCheckEvidence({
-      dispatch: dispatchLoaded.ok ? dispatchLoaded.value : null,
-      config,
-      candidateSha,
-      verdictBytes,
-    });
-    reasons.push(...projectCheck.reasons);
-    hints.push(...projectCheck.hints);
     if (reasons.length > 0) {
       addAggregate("G1", reasons, hints);
     } else {
-      if (projectCheck.successReason) successReasons.push(projectCheck.successReason);
       add("G1", true, successReasons.join("; "));
     }
   }
@@ -1591,7 +1466,6 @@ function evaluateAcceptance({
   {
     const reasons = [];
     const hints = [];
-    let verdictHandle = null;
     let successReason = null;
     if (!dispatchLoaded.ok) {
       reasons.push(dispatchLoaded.error);
@@ -1676,86 +1550,17 @@ function evaluateAcceptance({
         reasons.push(verdictPath ? `missing ${verdictName}` : "verdict file unavailable without candidate SHA");
         hints.push("record the independent Verifier report for this exact candidate at the coordinator-side verdict path");
       } else {
-        const header = verdictDoc.header;
-        verdictHandle = header.entries.get("Verifier-Handle") ?? null;
-        const verdictCandidate = header.entries.get("Candidate-SHA") ?? null;
-        const verdictManifest = header.entries.get("Manifest-SHA256") ?? null;
-        if (header.conflicts.length > 0) {
-          reasons.push(`verdict metadata header has conflicting lines for ${header.conflicts.join(", ")}`);
-          hints.push("keep one unambiguous metadata value per key in the verdict header");
-        }
         const digest = dispatch.verdictSha256;
-        const digestPresent = digest !== undefined && digest !== null;
-        let digestValid = false;
-        if (digestPresent) {
-          if (typeof digest !== "string" || !HEX64.test(digest)) {
-            reasons.push(`dispatch.json verdictSha256 must be 64 hex characters: ${String(digest)}`);
-            hints.push("bind dispatch.json verdictSha256 to the sha256 of the final stored verdict bytes via prepare");
-          } else if (verdictBytes !== null) {
-            const actualDigest = sha256(verdictBytes);
-            if (actualDigest !== digest.toLowerCase()) {
-              reasons.push(`verdict sha256 (${actualDigest}) does not match dispatch verdictSha256 (${digest.toLowerCase()})`);
-              hints.push("keep the prepared verdict bytes or regenerate dispatch.json and verdict evidence together with prepare");
-            } else {
-              digestValid = true;
-            }
-          }
-        }
-        if (header.hasHeader) {
-          if (!verdictHandle) {
-            reasons.push("verdict file has no Verifier-Handle: line");
-            hints.push("record the Verifier-Handle metadata line binding the independent Verifier report");
+        if (typeof digest !== "string" || !HEX64.test(digest)) {
+          reasons.push("dispatch.json verdictSha256 must be 64 hex characters");
+          hints.push("bind dispatch.json verdictSha256 to the sha256 of the final stored verdict bytes via prepare");
+        } else if (verdictBytes !== null) {
+          const actualDigest = sha256(verdictBytes);
+          if (actualDigest !== digest.toLowerCase()) {
+            reasons.push(`verdict sha256 (${actualDigest}) does not match dispatch verdictSha256 (${digest.toLowerCase()})`);
+            hints.push("keep the prepared verdict bytes or regenerate dispatch.json and verdict evidence together with prepare");
           } else {
-            if (verifier && verdictHandle !== verifier) {
-              reasons.push(`verdict Verifier-Handle (${verdictHandle}) does not match dispatch verifier (${verifier})`);
-              hints.push("regenerate matching dispatch and verdict metadata for the same independent Verifier handle");
-            }
-            if (executor && verdictHandle === executor) {
-              reasons.push(`verifier handle (${verdictHandle}) equals executor handle`);
-              hints.push("use an independent Verifier seat/handle distinct from the executor");
-            }
-            if (orchestrator && verdictHandle === orchestrator) {
-              reasons.push(`verifier handle (${verdictHandle}) equals orchestrator handle`);
-              hints.push("use an independent Verifier seat/handle distinct from the orchestrator");
-            }
-          }
-          if (verdictCandidate === null) {
-            reasons.push("verdict file has no Candidate-SHA: line");
-            hints.push("record the Candidate-SHA metadata line matching the exact candidate commit");
-          } else if (!candidateSha) {
-            reasons.push("cannot compare verdict Candidate-SHA without candidate SHA");
-            hints.push("resolve the exact candidate commit, then re-run the gate");
-          } else if (verdictCandidate.toLowerCase() !== candidateSha.toLowerCase()) {
-            reasons.push(`verdict Candidate-SHA (${verdictCandidate}) does not match candidate ${candidateSha}`);
-            hints.push("record a verdict for the exact candidate SHA; candidate drift requires re-verification");
-          }
-          if (verdictManifest === null) {
-            reasons.push("verdict file has no Manifest-SHA256: line");
-            hints.push("record the Manifest-SHA256 metadata line bound to dispatch.json manifestSha256");
-          } else if (!HEX64.test(verdictManifest)) {
-            reasons.push(`verdict Manifest-SHA256 is not 64 hex characters: ${verdictManifest}`);
-            hints.push("record the full 64 hex sha256 of coordinator-side manifest.json");
-          } else if (
-            typeof dispatchManifest === "string" &&
-            HEX64.test(dispatchManifest) &&
-            verdictManifest.toLowerCase() !== dispatchManifest.toLowerCase()
-          ) {
-            reasons.push(
-              `verdict Manifest-SHA256 (${verdictManifest.toLowerCase()}) does not match dispatch manifestSha256 (${dispatchManifest.toLowerCase()})`,
-            );
-            hints.push("regenerate verdict and dispatch metadata against the same coordinator-side manifest.json");
-          }
-          if (reasons.length === 0) {
-            successReason = `verifier handle ${verdictHandle} is distinct and matches dispatch`;
-          }
-        } else {
-          if (!digestPresent) {
-            reasons.push("verdict file is headerless and dispatch.json has no verdictSha256 digest binding its bytes");
-            hints.push(
-              "have the independent Verifier write the canonical handoff report, then run prepare to bind its bytes via dispatch.json verdictSha256",
-            );
-          } else if (digestValid && reasons.length === 0) {
-            successReason = `headerless verdict bytes match dispatch verdictSha256 for verifier handle ${verifier}`;
+            successReason = `verdict bytes match dispatch verdictSha256 for verifier handle ${verifier}`;
           }
         }
       }
@@ -1861,7 +1666,6 @@ function validateApprovalValue(approval, expected) {
   };
 }
 
-const VERDICT_METADATA_KEYS = new Set(["Candidate-SHA", "Manifest-SHA256", "Verifier-Handle"]);
 const VERDICT_KEYWORD_LINE = /^VERDICT\s*[:：]\s*(.+)$/i;
 const VERDICT_TOKEN_LINE = /^(PASS|FAIL)$/i;
 const VERDICT_CN_LINE = /^(验收通过|验收失败|验收不通过|验收未通过)$/;
@@ -1999,53 +1803,9 @@ function parseVerdictReport(lines) {
   return { ok: true, verdict: firstVerdict, notices };
 }
 
-function parseVerdictHeader(text) {
-  const lines = text.split(/\r?\n/);
-  let index = 0;
-  let skippedBlank = false;
-  const entries = new Map();
-  const conflicts = [];
-  while (index < lines.length) {
-    const line = lines[index];
-    if (line.trim() === "") {
-      skippedBlank = true;
-      index += 1;
-      continue;
-    }
-    const match = /^([A-Za-z0-9-]+):[ \t]*(.*)$/.exec(line);
-    if (!match || !VERDICT_METADATA_KEYS.has(match[1])) break;
-    const key = match[1];
-    const value = match[2].trim();
-    if (entries.has(key)) {
-      if (entries.get(key) !== value && !conflicts.includes(key)) conflicts.push(key);
-    } else {
-      entries.set(key, value);
-    }
-    index += 1;
-  }
-  const notices = [];
-  if (skippedBlank && index < lines.length) {
-    notices.push("verdict has blank line(s) in or after its metadata header");
-  }
-  return {
-    lines,
-    bodyLines: lines.slice(index),
-    bodyStartLine: index,
-    entries,
-    conflicts,
-    hasHeader: entries.size > 0,
-    notices,
-  };
-}
-
 function parseVerdictDocument(text) {
-  const header = parseVerdictHeader(text);
-  const outcome = parseVerdictReport(header.bodyLines);
-  return {
-    header,
-    outcome,
-    notices: [...header.notices, ...(outcome.notices ?? [])],
-  };
+  const outcome = parseVerdictReport(text.split(/\r?\n/));
+  return { outcome, notices: outcome.notices ?? [] };
 }
 
 function validatePrepareEvidence(value) {
@@ -2209,7 +1969,7 @@ function runPrepare(opts, getConfig) {
   }
   let bindingIdentity = null;
   if (context.external && config.ok) {
-    const identity = computeBindingIdentity(context, config);
+    const identity = computeBindingIdentity(context);
     const existingBinding = readRepoBinding(issueDir);
     if (!existingBinding.ok) {
       addFailure(
@@ -2217,15 +1977,11 @@ function runPrepare(opts, getConfig) {
         existingBinding.error,
         "repair or archive the issue repository binding, then re-prepare evidence in external mode",
       );
-    } else if (
-      existingBinding.exists &&
-      (existingBinding.binding.repoCommonDir !== identity.repoCommonDir ||
-        existingBinding.binding.configSha256 !== identity.configSha256)
-    ) {
+    } else if (existingBinding.exists && existingBinding.binding.repoCommonDir !== identity.repoCommonDir) {
       addFailure(
         "BINDING",
-        `repository/config binding mismatch: evidence is bound to ${existingBinding.binding.repoCommonDir} config ${existingBinding.binding.configSha256}, current target is ${identity.repoCommonDir} config ${identity.configSha256}`,
-        "old evidence is rejected after repo move/reclone or config byte change; archive old evidence, re-accept with an independent Verifier, and re-prepare in external mode",
+        `repository binding mismatch: evidence is bound to ${existingBinding.binding.repoCommonDir}, current target is ${identity.repoCommonDir}`,
+        "old evidence is rejected after repo move/reclone; archive old evidence, re-accept with an independent Verifier, and re-prepare in external mode",
       );
     } else {
       bindingIdentity = identity;
@@ -2347,44 +2103,13 @@ function runPrepare(opts, getConfig) {
       const verdictText = verdictSource.toString("utf8");
       verdictDoc = parseVerdictDocument(verdictText);
       verdictNotices = verdictDoc.notices;
-      const conflicts = [];
-      const expectedMetadata = [
-        ["Candidate-SHA", candidateSha ? candidateSha.toLowerCase() : null, (value) => value.toLowerCase()],
-        [
-          "Manifest-SHA256",
-          manifestSha !== null ? manifestSha.toLowerCase() : null,
-          (value) => value.toLowerCase(),
-        ],
-        ["Verifier-Handle", evidence.handles.verifier, (value) => value.trim()],
-      ];
-      for (const [key, expected, normalize] of expectedMetadata) {
-        if (!verdictDoc.header.entries.has(key)) continue;
-        const actual = verdictDoc.header.entries.get(key);
-        if (expected === null) {
-          conflicts.push(`${key} present without a resolved expected value`);
-          continue;
-        }
-        if (normalize(actual) !== normalize(expected)) {
-          conflicts.push(`${key} (${actual}) conflicts with expected ${expected}`);
-        }
-      }
-      if (verdictDoc.header.conflicts.length > 0) {
-        conflicts.push(`duplicate conflicting header keys: ${verdictDoc.header.conflicts.join(", ")}`);
-      }
-      if (conflicts.length > 0) {
-        addFailure(
-          "VERDICT",
-          uniqueJoin(conflicts),
-          "keep the independent Verifier handoff metadata consistent with this exact candidate, manifest, and verifier handle; prepare never rewrites the verdict file",
-        );
-      }
       if (!verdictDoc.outcome.ok) {
         addFailure(
           "VERDICT",
           verdictDoc.outcome.error,
           "record one unambiguous formal VERDICT: PASS or VERDICT: FAIL conclusion in the Verifier report",
         );
-      } else if (conflicts.length === 0) {
+      } else {
         verdictOk = true;
       }
     }
@@ -3010,7 +2735,7 @@ function runPush(opts, getConfig) {
     if (context.external) {
       addAggregate(
         "BINDING",
-        ["cannot verify repository/config binding without issue evidence directory"],
+        ["cannot verify repository binding without issue evidence directory"],
         ["pass --issue <slug> or --approval under <evidence-root>/.rope/issues/<slug>/"],
       );
     }
@@ -3113,7 +2838,7 @@ function runPublish(opts, getConfig) {
     if (context.external) {
       addAggregate(
         "BINDING",
-        ["cannot verify repository/config binding without issue evidence directory"],
+        ["cannot verify repository binding without issue evidence directory"],
         ["pass --issue <slug> or --approval under <evidence-root>/.rope/issues/<slug>/"],
       );
     }
@@ -3200,23 +2925,6 @@ function runPublish(opts, getConfig) {
       ]);
     } else {
       add("TAG", true, `${approvedTag} points to HEAD`);
-    }
-  }
-
-  const checkCommand = config.ok ? config.config.check : "";
-  if (!isNonEmptyString(checkCommand) || !checkCommand.trim()) {
-    add("CHECK", false, "未配置项目检查 (config.check is empty; no project check configured)", { skipped: true });
-  } else {
-    const checkRun = spawnSync(checkCommand, { cwd: repo, shell: true, encoding: "utf8" });
-    if (checkRun.status !== 0) {
-      const output = `${checkRun.stdout ?? ""}${checkRun.stderr ?? ""}`.trim();
-      const tail = output.length > 800 ? output.slice(-800) : output;
-      const status = checkRun.status === null ? `signal ${checkRun.signal}` : `exit ${checkRun.status}`;
-      addAggregate("CHECK", [`check command failed (${status})${tail ? `: ${tail}` : ""}`], [
-        "fix the configured project check failure, then re-run publish with valid approval",
-      ]);
-    } else {
-      add("CHECK", true, "check command exited 0");
     }
   }
 

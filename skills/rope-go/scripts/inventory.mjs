@@ -102,7 +102,6 @@ function parseOccurrence(value) {
   return null;
 }
 
-const VERDICT_METADATA_KEYS = new Set(["Candidate-SHA", "Manifest-SHA256", "Verifier-Handle"]);
 const VERDICT_KEYWORD_LINE = /^VERDICT\s*[:：]\s*(.+)$/i;
 const VERDICT_TOKEN_LINE = /^(PASS|FAIL)$/i;
 const VERDICT_CN_LINE = /^(验收通过|验收失败|验收不通过|验收未通过)$/;
@@ -219,34 +218,8 @@ function parseVerdictReport(lines) {
   return { ok: true, verdict: firstVerdict };
 }
 
-function parseVerdictHeader(text) {
-  const lines = text.split(/\r?\n/);
-  const entries = new Map();
-  const conflicts = [];
-  let index = 0;
-  while (index < lines.length) {
-    const line = lines[index];
-    if (line.trim() === "") {
-      index += 1;
-      continue;
-    }
-    const match = /^([A-Za-z0-9-]+):[ \t]*(.*)$/.exec(line);
-    if (!match || !VERDICT_METADATA_KEYS.has(match[1])) break;
-    const key = match[1];
-    const value = match[2].trim();
-    if (entries.has(key)) {
-      if (entries.get(key) !== value && !conflicts.includes(key)) conflicts.push(key);
-    } else {
-      entries.set(key, value);
-    }
-    index += 1;
-  }
-  return { entries, conflicts, hasHeader: entries.size > 0, bodyLines: lines.slice(index) };
-}
-
 function parseVerdictDocument(text) {
-  const header = parseVerdictHeader(text);
-  return { header, outcome: parseVerdictReport(header.bodyLines) };
+  return { outcome: parseVerdictReport(text.split(/\r?\n/)) };
 }
 
 function git(cwd, args) {
@@ -680,34 +653,10 @@ function summarizeCloseout(repoPath, issue, candidateShaArg) {
     }
     if (bytes === null) continue;
     const doc = parseVerdictDocument(bytes.toString("utf8"));
-    const header = doc.header;
-    const headerValue = (key, normalize) => {
-      const value = header.entries.get(key);
-      return nonEmptyString(value) ? normalize(value.trim()) : null;
-    };
-    const headerCandidate = headerValue("Candidate-SHA", (value) => value.toLowerCase());
-    const headerManifest = headerValue("Manifest-SHA256", (value) => value.toLowerCase());
-    const headerVerifier = headerValue("Verifier-Handle", (value) => value);
-    const candidateSha = header.hasHeader ? headerCandidate : dispatchCandidate;
-    const manifestSha256 = header.hasHeader ? headerManifest : dispatchManifest;
-    const verifierHandle = header.hasHeader ? headerVerifier : dispatchVerifier;
     const actualDigest = sha256(bytes);
     const digestMatches = dispatchDigest === null ? null : dispatchDigestValid && actualDigest === dispatchDigest;
-    const headerConflictFree = header.conflicts.length === 0;
-    const bindingSource = header.hasHeader
-      ? headerConflictFree
-        ? "header"
-        : null
-      : digestMatches === true
-        ? "dispatch-verdictSha256"
-        : null;
-    const missingHeaderFields = header.hasHeader
-      ? ["Candidate-SHA", "Manifest-SHA256", "Verifier-Handle"].filter((key) => !nonEmptyString(header.entries.get(key)))
-      : [];
-    const bindingOk = header.hasHeader
-      ? headerConflictFree && missingHeaderFields.length === 0
-      : digestMatches === true;
-    const valid = doc.outcome.ok && bindingOk && (dispatchDigest === null || digestMatches === true);
+    const bindingSource = digestMatches === true ? "dispatch-verdictSha256" : null;
+    const valid = doc.outcome.ok && digestMatches === true;
     if (!doc.outcome.ok) {
       diag(
         "verdict-unparseable",
@@ -716,28 +665,12 @@ function summarizeCloseout(repoPath, issue, candidateShaArg) {
         "Record one unambiguous formal verdict conclusion; quoted, code, example, and conflicting lines are not conclusions.",
       );
     }
-    if (header.conflicts.length > 0) {
-      diag(
-        "verdict-header-conflict",
-        source,
-        `verdict metadata header has conflicting values for ${header.conflicts.join(", ")}`,
-        "Keep one unambiguous value per metadata key; delivery authorization remains governed by delivery-gate.",
-      );
-    }
-    if (header.hasHeader && missingHeaderFields.length > 0) {
-      diag(
-        "verdict-binding-incomplete",
-        source,
-        `verdict metadata header is missing ${missingHeaderFields.join(", ")}`,
-        "Record complete verdict header metadata or bind a headerless report by dispatch verdictSha256 via prepare.",
-      );
-    }
-    if (!header.hasHeader && dispatchDigest === null) {
+    if (dispatchDigest === null) {
       diag(
         "verdict-binding-missing",
         source,
-        "headerless verdict has no dispatch.json verdictSha256 digest binding",
-        "Bind a headerless report through prepare with dispatch.json verdictSha256, or record the metadata header.",
+        "verdict has no dispatch.json verdictSha256 digest binding",
+        "Bind the verdict through prepare with dispatch.json verdictSha256; delivery authorization remains governed by delivery-gate.",
       );
     }
     if (dispatchDigest !== null && digestMatches === false) {
@@ -752,15 +685,13 @@ function summarizeCloseout(repoPath, issue, candidateShaArg) {
     }
     closeout.verdicts.push({
       source,
-      headerPresent: header.hasHeader,
-      candidateSha,
-      manifestSha256,
-      verifierHandle,
+      candidateSha: dispatchCandidate,
+      manifestSha256: dispatchManifest,
+      verifierHandle: dispatchVerifier,
       verdict: doc.outcome.ok ? doc.outcome.verdict : null,
-      candidateMatches: matchesCandidate(candidateSha, closeout.candidateSha),
+      candidateMatches: matchesCandidate(dispatchCandidate, closeout.candidateSha),
       bindingSource,
       digestMatches,
-      headerConflicts: header.conflicts,
       valid,
     });
   }

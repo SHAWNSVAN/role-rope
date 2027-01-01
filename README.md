@@ -102,8 +102,7 @@ and follow-up; its bundled orchestration skill is not started to replace Rope.
 For a child repository without its own `.rope/`, the coordinator can run the
 same gate in external mode with explicit target repo, single config file, and
 paired child evidence root; evidence stays in the management root, the child
-stays free of Rope files, and repository/config identity binds the evidence and
-delivery action caches. The dispatch spec/brief carries the one-line
+stays free of Rope files, and repository identity binds the evidence. The dispatch spec/brief carries the one-line
 Base/delivery metadata (including the canonical Verifier `Merge evidence:`
 path when applicable); `prepare-worktree-brief.mjs` generates rules and Role
 contract only. See the role-kit config reference for executable entries,

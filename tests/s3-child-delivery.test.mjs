@@ -24,7 +24,6 @@ import {
   publishAuthorization,
   runBrief,
   runGate,
-  sha256,
   writeFile,
   writeExternalEvidence,
   writeVerdict,
@@ -86,7 +85,6 @@ test("E4 external mode runs brief, preflight, prepare, and exact-SHA local deliv
       const binding = JSON.parse(readFileSync(entry.bindingPath, "utf8"));
       assert.equal(binding.schema, 1);
       assert.equal(binding.repoCommonDir, realpathSync(join(entry.repo, ".git")));
-      assert.equal(binding.configSha256, sha256(readFileSync(entry.configPath)));
       assert.ok(issueHasNoRope(entry));
 
       const filesBeforeMerge = readdirSync(entry.issueDir).sort();
@@ -144,7 +142,6 @@ test("E4 external mode runs brief, preflight, prepare, and exact-SHA local deliv
       assert.match(published.output, /PUBLISHED 1\.2\.3 \(v1\.2\.3\)/);
       const publishLog = readFileSync(join(entry.mgmt, "publish-log.txt"), "utf8").trim().split(/\n/);
       assert.equal(realpathSync(publishLog[0]), realpathSync(entry.repo));
-      assert.equal(realpathSync(readFileSync(join(entry.mgmt, "check-cwd.txt"), "utf8")), realpathSync(entry.repo));
       assert.ok(issueHasNoRope(entry));
     }
 
@@ -170,7 +167,7 @@ test("E4 external mode runs brief, preflight, prepare, and exact-SHA local deliv
   }
 });
 
-test("E4 external binding rejects swapped configs/evidence, config byte changes, moved or recloned targets, and accepts same-repo worktrees", () => {
+test("E4 external binding rejects swapped evidence, moved or recloned targets, and accepts same-repo worktrees", () => {
   const fixture = makeE4Fixture();
   try {
     for (const label of ["A", "B"]) {
@@ -182,41 +179,6 @@ test("E4 external binding rejects swapped configs/evidence, config byte changes,
     }
     const entryA = fixture.repos.A;
     const entryB = fixture.repos.B;
-    const configBytesA = readFileSync(entryA.configPath);
-
-    const swappedToBConfig = runGate(
-      [
-        "preflight",
-        "--repo",
-        entryA.repo,
-        "--config",
-        entryB.configPath,
-        "--evidence-root",
-        entryA.mgmt,
-        "--issue",
-        SLUG,
-      ],
-      { cwd: fixture.parent },
-    );
-    assert.equal(swappedToBConfig.status, 1, swappedToBConfig.output);
-    assert.match(swappedToBConfig.output, /FAIL BINDING: repository\/config binding mismatch/);
-
-    const swappedToAConfig = runGate(
-      [
-        "preflight",
-        "--repo",
-        entryB.repo,
-        "--config",
-        entryA.configPath,
-        "--evidence-root",
-        entryB.mgmt,
-        "--issue",
-        SLUG,
-      ],
-      { cwd: fixture.parent },
-    );
-    assert.equal(swappedToAConfig.status, 1, swappedToAConfig.output);
-    assert.match(swappedToAConfig.output, /FAIL BINDING: repository\/config binding mismatch/);
 
     const backupB = join(fixture.root, "backupB-issue");
     cpSync(entryB.issueDir, backupB, { recursive: true });
@@ -224,18 +186,9 @@ test("E4 external binding rejects swapped configs/evidence, config byte changes,
     cpSync(entryA.issueDir, entryB.issueDir, { recursive: true });
     const swappedEvidence = externalPreflight(fixture, "B");
     assert.equal(swappedEvidence.status, 1, swappedEvidence.output);
-    assert.match(swappedEvidence.output, /FAIL BINDING: repository\/config binding mismatch/);
+    assert.match(swappedEvidence.output, /FAIL BINDING: repository binding mismatch/);
     rmSync(entryB.issueDir, { recursive: true, force: true });
     cpSync(backupB, entryB.issueDir, { recursive: true });
-
-    writeFileSync(entryA.configPath, Buffer.concat([configBytesA, Buffer.from("\n")]));
-    const changedPreflight = runGate(
-      ["preflight", ...externalArgs(fixture, "A", ["--issue", SLUG])],
-      { cwd: fixture.parent },
-    );
-    assert.equal(changedPreflight.status, 1, changedPreflight.output);
-    assert.match(changedPreflight.output, /FAIL BINDING: repository\/config binding mismatch/);
-    writeFileSync(entryA.configPath, configBytesA);
 
     const linked = join(fixture.root, "repoA-linked");
     git(entryA.repo, ["checkout", "--detach", "main"]);
@@ -248,14 +201,14 @@ test("E4 external binding rejects swapped configs/evidence, config byte changes,
     renameSync(entryA.repo, moved);
     const movedCheck = externalPreflight(fixture, "A", moved);
     assert.equal(movedCheck.status, 1, movedCheck.output);
-    assert.match(movedCheck.output, /FAIL BINDING: repository\/config binding mismatch/);
+    assert.match(movedCheck.output, /FAIL BINDING: repository binding mismatch/);
     renameSync(moved, entryA.repo);
 
     const reclone = join(fixture.root, "repoA-reclone");
     git(fixture.root, ["clone", "--no-hardlinks", "--branch", "main", fixture.source, reclone]);
     const recloned = externalPreflight(fixture, "A", reclone);
     assert.equal(recloned.status, 1, recloned.output);
-    assert.match(recloned.output, /FAIL BINDING: repository\/config binding mismatch/);
+    assert.match(recloned.output, /FAIL BINDING: repository binding mismatch/);
 
     assert.equal(git(entryA.repo, ["rev-parse", "main"]).stdout.trim().toLowerCase(), fixture.baseSha);
     assert.equal(git(entryB.repo, ["rev-parse", "main"]).stdout.trim().toLowerCase(), fixture.baseSha);
@@ -295,7 +248,6 @@ test("E4 external push and publish reject binding mismatch before side effect", 
     const publishLogPath = join(entryA.mgmt, "publish-log.txt");
     const publishLogBefore = existsSync(publishLogPath) ? readFileSync(publishLogPath) : null;
     const bindings = [
-      ["swap-config", entryA.repo, entryB.configPath, entryA.mgmt],
       ["swap-evidence-root", entryA.repo, entryA.configPath, entryB.mgmt],
       ["swap-repo", entryB.repo, entryA.configPath, entryA.mgmt],
     ];

@@ -9,16 +9,15 @@ execution), installed project scripts, main-branch delivery (including
 exact-SHA local merge via explicit target worktree, target branch, and accepted
 full commit SHA with bounded five-git-subcommand fast-forward verification and no
 local checks/cache/waivers/ledger; prepare-run configured project check in an
-isolated exact-candidate worktree with candidate/config/command/verdict-bound
-`projectCheck` evidence required by push/publish G1 (empty config keeps explicit
-skip semantics); push/publish aggregated failures, repair
+isolated exact-candidate worktree with `projectCheck` recorded in
+`dispatch.json`; push/publish aggregated failures, repair
 hints, canonical Verifier handoff binding with digest integrity (not author
 authentication), preflight manifest freeze, host-verified completed/succeeded
 verifier receipts with dispatch/task/handle/seat matching, protected-manifest
 blocking for preflight/prepare/push/publish, push/publish fresh independent
 acceptance, and advisory-only report formatting), shared
 read-only dispatch, and external child-repository delivery with explicit target
-repo/config/evidence root, Git common-dir plus actual config-byte binding for
+repo/config/evidence root, Git common-dir binding for
 evidence and push/publish, cross-repo isolation, and the release
 brief external flags/canonical Verifier verdict path, and the worktree
 `AGENTS.override.md` generation contract. It also defines per-seat `family`,

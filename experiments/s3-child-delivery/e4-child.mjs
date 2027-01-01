@@ -45,7 +45,7 @@ function expectPass(name, result, matcher) {
 
 function expectBindingReject(name, result) {
   assert.equal(result.status, 1, `${name} unexpectedly passed:\n${result.output}`);
-  assert.match(result.output, /FAIL BINDING: repository\/config binding mismatch/);
+  assert.match(result.output, /FAIL BINDING: repository binding mismatch/);
   return formatRecord("REJECT", name, bindingFailureLine(result.output));
 }
 
@@ -139,65 +139,11 @@ async function runPrepare(fixture) {
       const records = [expectPass(`prepare ${label}`, prepared, /PASS PREPARE/)];
       const binding = JSON.parse(readFileSync(entry.bindingPath, "utf8"));
       assert.equal(binding.repoCommonDir, realpathSync(join(entry.repo, ".git")));
-      records.push(formatRecord("PASS", `binding ${label}`, `${binding.repoCommonDir} config=${binding.configSha256.slice(0, 12)}`));
+      records.push(formatRecord("PASS", `binding ${label}`, `${binding.repoCommonDir}`));
       return records;
     },
     { concurrency, signal: runner.signal },
   );
-}
-
-async function runCheckAndSwapConfig(fixture) {
-  const { A, B } = fixture.repos;
-  const tasks = [];
-  for (const label of ["A", "B"]) {
-    tasks.push({
-      key: `check${label}`,
-      run: async () => {
-        const entry = fixture.repos[label];
-        const records = [expectPass(`binding ${label}`, await preflightExternalAsync(fixture, label), /PASS config/)];
-        assert.ok(issueHasNoRope(entry));
-        return records;
-      },
-    });
-  }
-  tasks.push(
-    {
-      key: "swapConfigAB",
-      run: async () => [
-        expectBindingReject(
-          "swap config A<-B",
-          await runGateAsync(
-            [
-              "preflight", "--repo", A.repo, "--config", B.configPath, "--evidence-root", A.mgmt,
-              "--issue", SLUG,
-            ],
-            { cwd: fixture.parent },
-          ),
-        ),
-      ],
-    },
-    {
-      key: "swapConfigBA",
-      run: async () => [
-        expectBindingReject(
-          "swap config B<-A",
-          await runGateAsync(
-            [
-              "preflight", "--repo", B.repo, "--config", A.configPath, "--evidence-root", B.mgmt,
-              "--issue", SLUG,
-            ],
-            { cwd: fixture.parent },
-          ),
-        ),
-      ],
-    },
-  );
-  const taskResults = await runBounded(tasks, (task) => task.run(), { concurrency, signal: runner.signal });
-  const records = new Map(tasks.map((task, index) => [task.key, taskResults[index]]));
-  return {
-    checkRecords: [records.get("checkA"), records.get("checkB")],
-    swapConfigRecords: [...records.get("swapConfigAB"), ...records.get("swapConfigBA")],
-  };
 }
 
 async function deliver(fixture, label) {
@@ -264,50 +210,37 @@ async function runMutationsAndDelivery(fixture) {
 async function main() {
   const fixture = makeE4Fixture();
   try {
-    const { A, B } = fixture.repos;
+    const { B } = fixture.repos;
     const briefPreflightRecords = await runBriefAndPreflight(fixture);
     const prepareRecords = await runPrepare(fixture);
-    const { checkRecords, swapConfigRecords } = await runCheckAndSwapConfig(fixture);
     results.push(
-      ...[0, 1].flatMap((index) => [briefPreflightRecords[index * 2], briefPreflightRecords[index * 2 + 1], ...prepareRecords[index], ...checkRecords[index]]),
-      ...swapConfigRecords,
+      ...[0, 1].flatMap((index) => [
+        briefPreflightRecords[index * 2],
+        briefPreflightRecords[index * 2 + 1],
+        ...prepareRecords[index],
+      ]),
     );
 
-    const configBytesA = readFileSync(A.configPath);
-
     const snapshotA = join(fixture.root, "issueA-snapshot");
-    cpSync(A.issueDir, snapshotA, { recursive: true });
-    writeFileSync(A.configPath, Buffer.concat([configBytesA, Buffer.from("\n")]));
-    let phaseRecords;
-    try {
-      phaseRecords = await runBounded(
-        [
-          async () => {
-            const backupB = join(fixture.root, "backupB-issue");
-            cpSync(B.issueDir, backupB, { recursive: true });
+    cpSync(fixture.repos.A.issueDir, snapshotA, { recursive: true });
+    const phaseRecords = await runBounded(
+      [
+        async () => {
+          const backupB = join(fixture.root, "backupB-issue");
+          cpSync(B.issueDir, backupB, { recursive: true });
+          rmSync(B.issueDir, { recursive: true, force: true });
+          cpSync(snapshotA, B.issueDir, { recursive: true });
+          try {
+            return [expectBindingReject("swap evidence A into B", await preflightExternalAsync(fixture, "B"))];
+          } finally {
             rmSync(B.issueDir, { recursive: true, force: true });
-            cpSync(snapshotA, B.issueDir, { recursive: true });
-            try {
-              return [expectBindingReject("swap evidence A into B", await preflightExternalAsync(fixture, "B"))];
-            } finally {
-              rmSync(B.issueDir, { recursive: true, force: true });
-              cpSync(backupB, B.issueDir, { recursive: true });
-            }
-          },
-          async () => [expectBindingReject("change config bytes A", await preflightExternalAsync(fixture, "A"))],
-          async () => [
-            expectBindingReject(
-              "change config bytes A preflight",
-              await runGateAsync(["preflight", ...externalArgs(fixture, "A", ["--issue", SLUG])], { cwd: fixture.parent }),
-            ),
-          ],
-        ],
-        (task) => task(),
-        { concurrency, signal: runner.signal },
-      );
-    } finally {
-      writeFileSync(A.configPath, configBytesA);
-    }
+            cpSync(backupB, B.issueDir, { recursive: true });
+          }
+        },
+      ],
+      (task) => task(),
+      { concurrency, signal: runner.signal },
+    );
     results.push(...phaseRecords.flat());
 
     const [mutationRecords, deliveryBRecords, sameRepoRecord] = await runBounded(

@@ -97,19 +97,13 @@ its `family` directly.
   checkout) and records the result as `projectCheck` in `dispatch.json`; a
   non-zero exit, signal termination, or launch failure fails `prepare` (named
   `FAIL CHECK`) and writes no dispatch/approval evidence. Empty `check` records
-  `projectCheck.result: "not-configured"` with null exit/signal and preserves
-  the old skip semantics without recording a check PASS.
+  `projectCheck.result: "not-configured"` with null exit/signal without
+  recording a check PASS.
 
-  `push`/`publish`
-  acceptance G1 requires `projectCheck` to match the exact candidate SHA,
-  current config bytes (`configSha256`), configured `check` command, canonical
-  verdict bytes (`verdictSha256`), and stored result/success facts; missing,
-  failed, stale, or copied records fail `G1` before any action.
-
-  `publish` still also runs the configured check live as before, reports `SKIP
-  CHECK: 未配置项目检查` when empty, and never records that absence as a PASS;
-  missing or non-string values and failing checks fail `publish` before
-  publishing. Local merge never reads or runs config checks and keeps no check
+  `push`/`publish` acceptance relies on the canonical verdict and host-verified
+  acceptance evidence; they do not re-validate `projectCheck` or execute
+  `config.check` live. Missing or non-string `check` values still fail config
+  validation. Local merge never reads or runs config checks and keeps no check
   cache.
 - `checkScripts`: array of repo-relative paths (default `[]`) whose content
   participates in publish config validation and the protected-path check.
@@ -288,10 +282,9 @@ node "$GATE" publish --repo "$CHILD" --config "$MGMT/config.json" \
 Binding and isolation: `prepare` writes
 `<root>/.rope/issues/<slug>/repo-binding.json` with `schema: 1`,
 `repoCommonDir` = canonical realpath of `git -C <target> rev-parse
---git-common-dir` (shared by all worktrees of the same clone), and
-`configSha256` = sha256 of the actual bytes read from the configured file.
+--git-common-dir` (shared by all worktrees of the same clone).
 Every external command that reads or writes evidence verifies this binding;
-push/publish verify the same identity. Swapping configs or evidence between repos, changing config bytes,
+push/publish verify the same identity. Swapping evidence between repos,
 moving or re-cloning the target, or reusing the same SHA/slug in another repo
 fails named (`FAIL BINDING` / `BINDING`) without side effects. Same-repo
 worktrees keep the same common-dir binding. This identity does not prove
@@ -337,8 +330,8 @@ until explicit approval.
   those validations pass and before writing anything, `prepare` executes the
   configured `config.check` in a temporary detached worktree at the exact
   candidate SHA, removes that worktree, and records `projectCheck` (schema,
-  candidate SHA, config bytes SHA-256, command, verdict SHA-256, result,
-  exitCode, signal) in `dispatch.json`; empty `config.check` records
+  candidate SHA, command, verdict SHA-256, result, exitCode, signal) in
+  `dispatch.json`; empty `config.check` records
   `result:"not-configured"` with null exitCode/signal. Non-zero exit, signal,
   or launch failure fails `FAIL CHECK` and writes no evidence.
 
@@ -351,8 +344,8 @@ until explicit approval.
 
   `prepare` rejects `evidence.verdictFile` whenever present
   (with a hint that the Verifier must write the canonical handoff directly),
-  never creates, copies, wraps, or rewrites that file, never synthesizes
-  metadata headers, and requires the canonical file to already exist. It
+  never creates, copies, wraps, or rewrites that file, and requires the
+  canonical file to already exist. It
   reads the existing bytes and the report must carry one unambiguous explicit
   conclusion line in controlled grammar: `VERDICT: PASS` or `VERDICT: FAIL`
   (case, whitespace, full-width colon, markdown emphasis, or optional heading
@@ -364,31 +357,22 @@ until explicit approval.
   bulleted, or indented blocks, and duplicated or conflicting conclusions fail
   before any write.
 
-  Any metadata lines already present in the canonical file
-  must agree with this candidate SHA, manifest hash, and verifier handle;
-  explicit conflicts reject instead of rewriting the file. `prepare`
-  preserves the canonical file's raw bytes verbatim, writes existing-format
-  `dispatch.json` with `verdictSha256` computed only from those existing bytes,
-  and writes per-action `approval-<action>.json` when authorized. A FAIL
-  verdict cannot pass G1, and binding metadata plus independent seat identity
-  remain required. G1 parses the same conclusion grammar after any metadata
-  header, so body references never count as a conclusion. G1/H1 (used by
-  prepare/push/publish acceptance) accept
-  headerless canonical evidence only when `dispatch.json` records a matching
-  `verdictSha256` and dispatch candidate, manifest, and handle facts are valid;
-  legacy headed evidence without a digest remains readable through matching
-  metadata header lines only when `dispatch.json` carries a host-verified
-  `verifierReceipt` matching `handles.verifier`. Historical evidence may
-  continue only when the same existing report bytes can be rebound through
-  `prepare` to the authoritative host receipt; an old verdict conclusion or
-  legacy dispatch without `verifierReceipt` is never promoted to new
-  acceptance and fails `H1`/`prepare` by name.
+  `prepare` preserves the canonical file's raw bytes verbatim, writes
+  existing-format `dispatch.json` with `verdictSha256` computed only from those
+  existing bytes, and writes per-action `approval-<action>.json` when
+  authorized. A FAIL verdict cannot pass G1, and digest binding plus
+  independent seat identity remain required. G1/H1 (used by
+  prepare/push/publish acceptance) parse the same conclusion grammar and
+  require canonical evidence whose bytes match `dispatch.json verdictSha256`
+  alongside valid dispatch candidate, manifest, and handle facts. Historical
+  evidence may continue only when the same existing report bytes can be
+  rebound through `prepare` to the authoritative host receipt; an old verdict
+  conclusion or legacy dispatch without `verifierReceipt` is never promoted to
+  new acceptance and fails `H1`/`prepare` by name.
 
   Provenance limitation: these files are coordinator-
   side local files; the gate verifies canonical handoff location,
-  candidate/manifest/handle facts, digest integrity, and prepare-recorded
-  `projectCheck` bindings (actual configured-check execution in an isolated
-  exact-candidate worktree; stale/copied/missing records fail G1), but it cannot
+  candidate/manifest/handle facts, and digest integrity, but it cannot
   cryptographically authenticate the file author or prevent a deliberate
   Coordinator from writing coordinator-side files, and it claims no host
   attestation.
@@ -450,30 +434,25 @@ until explicit approval.
   to approval `sha`, approval `action:"push"` and matching `targetBranch`, and
   fresh independent acceptance for the current HEAD SHA through the same
   G1/G2/G3/G4/H1/BINDING evaluation used by prepare/push/publish (including canonical
-  `verdict-<HEAD>.md` PASS, dispatch/evidence binding, host receipt and verifier
-  seat/handle, frozen manifest, repo/config/evidence binding, and candidate
-  identity, including `projectCheck` bound to the same candidate/config/command/
-  verdict digest and passed or legacy empty-skip result); then runs `git push
-  <delivery.remote|origin> <mainBranch>`. Push does not execute `config.check`
-  again. Missing, boolean, or wildcard approval evidence refuses before any
+  `verdict-<HEAD>.md` PASS with matching `verdictSha256`, dispatch/evidence
+  binding, host receipt and verifier seat/handle, frozen manifest, repository
+  binding, and candidate identity); then runs `git push
+  <delivery.remote|origin> <mainBranch>`. Push does not execute `config.check`. Missing, boolean, or wildcard approval evidence refuses before any
   external action.
   Independently evaluable branch, clean-tree, HEAD, approval, and acceptance
   failures aggregate as `FAIL <id>` plus `HINT <id>` before any push.
 - `publish --coordinator <path> --approval <file>`: requires current branch =
   main branch, clean worktree, HEAD equal to approval `sha`, approval
   `action:"publish"` and matching `targetBranch`, and the same fresh
-  independent acceptance for the current HEAD SHA (including the matching
-  `projectCheck` record) before any publish side effect. Requires non-empty
-  `delivery.versionCommand` and `delivery.publishCommand`; approval `version`
-  must equal `versionCommand` output, approval `tag` must equal
-  `${delivery.tagPrefix}${version}` and point to HEAD, and a configured config
-  `check` must exit 0. An empty config `check` reports `SKIP CHECK:
-  未配置项目检查` and continues without recording a check PASS. Then runs
-  `delivery.publishCommand` in the main checkout. Commands are configured,
-  never hard-coded to npm or a repository. Static branch, clean-tree, HEAD,
-  approval, acceptance, and configured-command failures aggregate before any
-  configured command runs; version, tag, and check failures aggregate before
-  `delivery.publishCommand` runs.
+  independent acceptance for the current HEAD SHA before any publish side
+  effect. Requires non-empty `delivery.versionCommand` and
+  `delivery.publishCommand`; approval `version` must equal `versionCommand`
+  output, approval `tag` must equal `${delivery.tagPrefix}${version}` and point
+  to HEAD. Then runs `delivery.publishCommand` in the main checkout. Commands
+  are configured, never hard-coded to npm or a repository. Static branch,
+  clean-tree, HEAD, approval, acceptance, and configured-command failures
+  aggregate before any configured command runs; version and tag failures
+  aggregate before `delivery.publishCommand` runs.
 
 ## Approval Evidence
 
@@ -540,15 +519,12 @@ Coordinator:
   `验收未通过`; optionally preceded only by format-only heading/title or blank
   lines. Quoted text, examples, transcriptions, inline body references,
   fenced/quoted/bulleted/indented blocks, empty files, and multiple or
-  conflicting conclusions are rejected. Any metadata lines already present
-  are validated against this candidate SHA, manifest hash, and verifier
-  handle; explicit conflicts reject the run. `prepare` preserves the canonical
+  conflicting conclusions are rejected. `prepare` preserves the canonical
   file's raw bytes verbatim and computes `verdictSha256` only from those
   existing bytes. Read-only dispatch where the Verifier cannot write that
   coordinator-side path cannot produce machine-bound acceptance evidence;
   Coordinator reports `blocked` instead of saving on the Verifier's behalf or
-  supplying a report file. Historical headed evidence without a digest remains
-  readable through metadata header consistency rules.
+  supplying a report file.
 - `authorization` (optional): explicit user consent. When present it requires
   non-empty `actions` (unique subset of `merge`, `push`, `publish`),
   `approvedBy`, `quote`, and strict ISO `approvedAt`; optional `expiresAt`
@@ -825,5 +801,5 @@ preserved on rerun; installed `.rope/scripts/` copies are refreshed; existing
 config values stay while `/rope-init` asks only for missing fields.
 
 `check: ""`
-means the project has no runnable check: check fields stay empty, publish
-reports `SKIP CHECK: 未配置项目检查`, and no PASS is recorded.
+means the project has no runnable check: check fields stay empty and `prepare`
+records `projectCheck.result: "not-configured"` without a PASS.

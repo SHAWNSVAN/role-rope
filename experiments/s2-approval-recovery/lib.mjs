@@ -288,13 +288,7 @@ export function manualProjectCheckRecord(coordinator, sha, verdictBytes) {
 export function writeVerdictAndDispatch(fixture, sha) {
   write(
     join(fixture.issueDir, `verdict-${sha}.md`),
-    [
-      `Candidate-SHA: ${sha}`,
-      `Manifest-SHA256: ${fixture.manifestSha}`,
-      `Verifier-Handle: ${VERIFIER}`,
-      "VERDICT: PASS",
-      "",
-    ].join("\n"),
+    ["VERDICT: PASS", ""].join("\n"),
   );
   const verdict = readFileSync(join(fixture.issueDir, `verdict-${sha}.md`));
   write(

@@ -268,14 +268,7 @@ function makeFixture({ overrides = {}, addRemote = false, remoteHook = null } = 
 function writeVerdict(fixture, sha) {
   write(
     join(fixture.issueDir, `verdict-${sha}.md`),
-    [
-      `Candidate-SHA: ${sha}`,
-      `Manifest-SHA256: ${fixture.manifestSha}`,
-      `Verifier-Handle: ${VERIFIER_HANDLE}`,
-      "VERDICT: PASS",
-      "",
-      "independent verifier pass",
-    ].join("\n"),
+    ["VERDICT: PASS", "", "independent verifier pass"].join("\n"),
   );
   return sha256(readFileSync(join(fixture.issueDir, `verdict-${sha}.md`)));
 }
@@ -383,38 +376,8 @@ function recoveryPayload(output) {
   return match[1];
 }
 
-test("E2 copying old verdict to new candidate never passes prepare", () => {
-  const fixture = makeFixture();
-  try {
-    writeVerdict(fixture, fixture.candidateSha);
-    writeDispatch(fixture, fixture.candidateSha);
-    const oldVerdict = readFileSync(join(fixture.issueDir, `verdict-${fixture.candidateSha}.md`));
-    writeApproval(fixture, "approval-merge.json", { action: "merge", sha: fixture.candidateSha });
-
-    const childSha = commitOn(fixture.candidate, "docs/notes.md", "doc update\n");
-    write(join(fixture.issueDir, `verdict-${childSha}.md`), oldVerdict);
-    const evidence = writeEvidence(fixture, { actions: ["merge"], ...CONSENT });
-    const prepared = runGate([
-      "prepare",
-      "--coordinator", fixture.coordinator,
-      "--issue", SLUG,
-      "--candidate-sha", childSha,
-      "--evidence", evidence,
-    ]);
-    assert.equal(prepared.status, 1, prepared.output);
-    assert.match(prepared.output, /FAIL VERDICT/);
-    assert.match(prepared.output, /Candidate-SHA .*conflict/);
-
-  } finally {
-    fixture.cleanup();
-  }
-});
-
 function writeAcceptanceVariant(fixture, sha, options = {}) {
   const verdictText = [
-    `Candidate-SHA: ${options.verdictCandidate ?? sha}`,
-    `Manifest-SHA256: ${options.manifestSha256 ?? fixture.manifestSha}`,
-    `Verifier-Handle: ${options.verdictHandle ?? VERIFIER_HANDLE}`,
     `VERDICT: ${options.conclusion ?? "PASS"}`,
     "",
     "independent verifier report",

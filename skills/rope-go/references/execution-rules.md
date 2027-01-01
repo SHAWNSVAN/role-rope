@@ -155,7 +155,7 @@ branch/worktree inventory and cleanup preview; Git structured facts suffice,
 so Orca is not queried. Add `--issue <slug>` (optionally with
 `--candidate-sha <sha>`) for the same read-only `closeout` summary of existing
 issue evidence pointers, historical `waivers.json`/`check-cache.json` cleanup
-facts, verdict metadata, and `repeated-failures.json` records; it lists fields and
+facts, verdict digest binding, and `repeated-failures.json` records; it lists fields and
 flags missing runnable-check/unchanged reasons without inferring semantic
 sameness. Output separates clean/dirty, merged/unique/diverged
 commits, cleanup candidates, kept entries, and unknown state; a missing or
@@ -249,22 +249,17 @@ SHA.
   (`dispatchId`, `taskId`, `handle`, optional host/agent/model/effort), plus
   `model`, `seats`, `segment`, `verdictSha256` (sha256 of the existing
   canonical verdict bytes), and `projectCheck` (`schema:1`, `candidateSha`,
-  `configSha256`, `command`, `verdictSha256`, `result`, `exitCode`, `signal`).
+  `command`, `verdictSha256`, `result`, `exitCode`, `signal`).
   `projectCheck` is written only by prepare after actually running configured
-  `config.check`; G1 on push/publish rejects missing, failed, or mismatched
-  records (stale config bytes, wrong candidate/command/verdict digest, or
-  non-null signal/exit on pass), while empty `config.check` accepts only
-  `result:"not-configured"` with null exit/signal. The gate reads
+  `config.check`; push/publish do not re-validate it. Empty `config.check`
+  records `result:"not-configured"` with null exit/signal. The gate reads
   `manifestSha256` as its manifest-hash anchor, requires
   `handles.verifier` to differ from the executor and orchestrator handles, and
   requires `handles.verifier === verifierReceipt.handle`.
 - `verdict-<candidateSha>.md` is named after the candidate SHA. When acceptance
   evidence is required, the independent Verifier writes this canonical
   handoff report directly with its raw report bytes; `prepare` never creates
-  it or synthesizes metadata headers, and Coordinator never creates, copies,
-  wraps, or rewrites it. Historical headed files may still open with
-  `Candidate-SHA:`, `Manifest-SHA256:`, and `Verifier-Handle:` lines, followed
-  by the verifier's raw output verbatim, and remain readable. The report must
+  it, and Coordinator never creates, copies, wraps, or rewrites it. The report must
   contain one unambiguous explicit conclusion line in controlled grammar:
   `VERDICT: PASS` or `VERDICT: FAIL` (case, whitespace, full-width colon,
   markdown emphasis, or optional heading variations allowed; optional `--`
@@ -274,24 +269,18 @@ SHA.
   ambiguous body prose, quoted or example text, transcriptions,
   fenced/quoted/bulleted/indented blocks, inline body references, and
   duplicated or conflicting conclusions fail G1. G1 parses the same conclusion
-  grammar after any metadata header so body references are not conclusions,
-  and a recorded FAIL verdict never passes. A headerless verdict passes H1
-  only when `dispatch.json` records a `verdictSha256` digest matching its bytes
-  and dispatch candidate, manifest, and handle facts are valid; legacy headed
-  evidence without a digest remains readable through matching header lines.
-  H1 and prepare also require a host-verified `verifierReceipt` whose dispatch
-  lookup shows `ok:true`, completed dispatch, succeeded worker/projection,
-  matching dispatch/task/handle, and a configured verifier seat; otherwise
-  they fail named instead of promoting an old conclusion.
-  The gate compares the verdict's `Candidate-SHA`, `Manifest-SHA256`, and
-  `Verifier-Handle` header lines against the candidate and dispatch anchor;
-  conflicting present metadata lines, headerless reports without a digest,
-  replaced reports, old-candidate evidence, and handle conflicts fail H1. Body
-  text is never metadata and a verdict-reported hash is never trusted as
-  authority. Provenance limitation: these files are coordinator-side local
+  grammar so body references are not conclusions, and a recorded FAIL verdict
+  never passes. A verdict passes H1 only when `dispatch.json` records a
+  `verdictSha256` digest matching its bytes and dispatch candidate, manifest,
+  and handle facts are valid; replaced reports and old-candidate evidence fail
+  H1. H1 and prepare also require a host-verified `verifierReceipt` whose
+  dispatch lookup shows `ok:true`, completed dispatch, succeeded
+  worker/projection, matching dispatch/task/handle, and a configured verifier
+  seat; otherwise they fail named instead of promoting an old conclusion.
+  Provenance limitation: these files are coordinator-side local
   files; the gate verifies canonical handoff location, candidate/manifest/
-  handle facts, host dispatch completion/seat lookup, and digest integrity,
-  including prepare-recorded `projectCheck` bindings; it cannot
+  handle facts, host dispatch completion/seat lookup, and digest integrity;
+  it cannot
   cryptographically authenticate file authors or prevent a deliberate
   Coordinator from writing coordinator-side files, and it claims no host
   attestation. Stronger machine proof
@@ -299,7 +288,7 @@ SHA.
   Cosmetic report-format issues that leave facts, real approval, and
   independent acceptance intact print `FORMAT (advisory)` and do not
   independently block; missing or mismatched approval fields, binding
-  metadata, or acceptance remain blocking failures.
+  or acceptance remain blocking failures.
 ## Worktree setup (repo contract, in `routes.md`)
 
 ```md

@@ -231,7 +231,7 @@ function makeLargeFixture(opts, root, label, { checkCommand, externalCheck = fal
   const candidateSha = git(candidate, ["rev-parse", "HEAD"], env);
   writeFileSync(
     join(issueDir, `verdict-${candidateSha}.md`),
-    ["Candidate-SHA: " + candidateSha, "Manifest-SHA256: " + manifestSha, "Verifier-Handle: ver-1", "VERDICT: PASS", ""].join("\n")
+    ["VERDICT: PASS", ""].join("\n")
   );
   const verdictBytes = readFileSync(join(issueDir, `verdict-${candidateSha}.md`));
   const verdictSha = String(

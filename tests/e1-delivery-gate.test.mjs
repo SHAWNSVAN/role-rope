@@ -211,14 +211,7 @@ function makeFixture({ check = 'node -e "process.exit(0)"', trackManifest = fals
         2,
       ),
     );
-    const verdictText = [
-      `Candidate-SHA: ${fixture.candidateSha}`,
-      `Manifest-SHA256: ${fixture.manifestSha}`,
-      `Verifier-Handle: ${VERIFIER_HANDLE}`,
-      "VERDICT: PASS",
-      "",
-      "raw verifier output",
-    ].join("\n");
+    const verdictText = ["VERDICT: PASS", "", "raw verifier output"].join("\n");
     write(join(issueDir, `verdict-${fixture.candidateSha}.md`), verdictText);
     const dispatch = JSON.parse(readFileSync(dispatchPath, "utf8"));
     dispatch.projectCheck = manualProjectCheckRecord(fixture.coordinator, fixture.candidateSha, verdictText);
@@ -476,41 +469,18 @@ test("E1 missing verifierReceipt on legacy dispatch is diagnosed by push instead
   }
 });
 
-test("E1 historical evidence: same verdict bytes can be rebound only with real host receipt; headed legacy evidence stays readable", () => {
-  {
-    const fixture = makeFixture();
-    try {
-      unlinkSync(fixture.dispatchPath);
-      unlinkSync(fixture.verdictPath);
-      const raw = "VERDICT: PASS\nAll acceptance checks passed.\n";
-      write(fixture.verdictPath, raw);
-      const prepared = runGate(prepareArgs(fixture, evidenceFile(fixture)));
-      assert.equal(prepared.status, 0, prepared.output);
-      assert.equal(readFileSync(fixture.verdictPath, "utf8"), raw);
-    } finally {
-      fixture.cleanup();
-    }
-  }
-  {
-    const fixture = makeFixture();
-    try {
-      unlinkSync(fixture.dispatchPath);
-      write(
-        fixture.verdictPath,
-        [
-          `Candidate-SHA: ${fixture.candidateSha}`,
-          `Manifest-SHA256: ${fixture.manifestSha}`,
-          `Verifier-Handle: ${VERIFIER_HANDLE}`,
-          "VERDICT: PASS",
-          "",
-          "legacy headed report",
-        ].join("\n"),
-      );
-      const prepared = runGate(prepareArgs(fixture, evidenceFile(fixture)));
-      assert.equal(prepared.status, 0, prepared.output);
-    } finally {
-      fixture.cleanup();
-    }
+test("E1 historical evidence: same verdict bytes can be rebound only with real host receipt", () => {
+  const fixture = makeFixture();
+  try {
+    unlinkSync(fixture.dispatchPath);
+    unlinkSync(fixture.verdictPath);
+    const raw = "VERDICT: PASS\nAll acceptance checks passed.\n";
+    write(fixture.verdictPath, raw);
+    const prepared = runGate(prepareArgs(fixture, evidenceFile(fixture)));
+    assert.equal(prepared.status, 0, prepared.output);
+    assert.equal(readFileSync(fixture.verdictPath, "utf8"), raw);
+  } finally {
+    fixture.cleanup();
   }
 });
 
