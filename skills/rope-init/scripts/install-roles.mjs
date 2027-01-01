@@ -71,6 +71,10 @@ function renderTemplate(text, config) {
     "dispatch.command": config.dispatch.command,
     "dispatch.agent": config.dispatch.agent,
     "dispatch.promptPrefix": config.dispatch.promptPrefix,
+    "dispatch.executorSkillPrompt":
+      typeof config.dispatch.executorSkill === "string" && config.dispatch.executorSkill.trim()
+        ? `用 /${config.dispatch.executorSkill.trim()} skill 输出；Required-evidence 对账表与 errors: N | completed: M/T 优先，不因输出精简省略。`
+        : "",
     "dispatch.closeCommand": config.dispatch.closeCommand,
     "dispatch.resumeCommand":
       config.dispatch.resumeCommand === "none"

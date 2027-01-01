@@ -103,6 +103,18 @@ Role kit templates (rendered from `.rope/config.json`):
    - Declare each seat's `family` directly from the user's project knowledge; never infer it from model names. Seats in one model family (for example both HY seats) share a family; Pi executor and verifier routing groups may use different project-declared family values when the user confirms them. The fixed seats, orchestrator, and ordered verifier fallback are preserved; adding or changing seats/harnesses is an explicit user-approved edit.
    - Preserve an existing file and its values; existing config values are preserved and only missing fields added. `dispatch.resumeCommand: "none"` means the host provides no supported resume command. `dispatch.agent` is not preset-defaulted: derive it from the user's selected `executor.host`. Do not ask the user to type or memorize dispatch commands; ask for manual acceptance exceptions only with an explicit reason. Field details, example templates, validation, and conventions:
    [references/templates.md](references/templates.md); [references/role-kit-config.md](references/role-kit-config.md).
+7b. Ask about `i-have-adhd` output style for Executor and Orchestrator dispatch
+   (source https://github.com/ayghri/i-have-adhd, MIT; shapes output — lead with the
+   next action, numbered steps, restate state, suppress tangents; not a
+   thinking-budget control). Confirm the target Executor harness's skills
+   directory with the user instead of guessing a host path, then check
+   `<dir>/i-have-adhd/SKILL.md`:
+   - Installed: ask "是否为执行者与编排者启用 `i-have-adhd` 输出风格（首句即下一步、编号步骤、状态复述、抑制发散；来源 https://github.com/ayghri/i-have-adhd，MIT；不含 Verifier）？" On consent, write `dispatch.executorSkill: "i-have-adhd"` into `.rope/config.json` (preserve existing fields).
+   - Not installed: ask "目标 harness 技能目录 `<dir>` 未检测到 `i-have-adhd`，是否联网从 https://github.com/ayghri/i-have-adhd 安装到 `<dir>` 并为执行者与编排者启用（不含 Verifier）？" On consent only, fetch that skill into `<dir>`, verify `<dir>/i-have-adhd/SKILL.md` is readable, then write `dispatch.executorSkill: "i-have-adhd"`. On install failure, state that installation was skipped and do not write the config field.
+   - Refusal: do not install, do not write the field, leave no trace.
+   Network access and writing into a user-level skills directory require
+explicit consent each time; do not install dependencies or touch other user
+config.
 
 8. Install the role kit and merge its entry block:
    ```bash
@@ -131,5 +143,5 @@ Role kit templates (rendered from `.rope/config.json`):
   Rope roles. The host owns transport and worker lifecycle; Rope remains the
   authority for task contracts, evidence, independent verification, and delivery.
 - Do not silently choose model, host, effort, seat order, or dispatch presets; show detected preset values for confirmation and ask the user to choose seats.
-- Do not run destructive commands, install dependencies, push, deploy, or change root config.
+- Do not run destructive commands, install dependencies, push, deploy, or change root config. The `i-have-adhd` skill install in step 7b is the sole exception and only with explicit user consent.
 - Do not execute CI workflows or detected project checks during init; preview them and report `not executed`.

@@ -83,9 +83,9 @@ Orchestrator、Executor、Verifier）；它检测已安装的派发宿主预设�
 | **架构连续性** | 每个 issue 对它碰到的每条 ADR 记录处置——继承、扩展、取代——从不清无声。叶子按引用拿到约束束。 |
 | **薄 verify** | 只查文书。它从不重审代码；它检查门真的关上了。 |
 | **配置驱动的角色套件** | `rope-init` 检测宿主预设，把选定的席位、派发和交付设置写进 `.rope/config.json`，并安装 `.rope/roles/` 与项目脚本；模板不固化模型或宿主默认值。 |
-| **任务文档发布前评审** | 任务文档、命令、路径和验收步骤在首次派发前经独立只读评审；通过后的哈希可复用，变化后只做增量复审。 |
+| **任务文档发布前评审** | 一次独立只读评审同时核对包就绪字段（架构约束、约束束、Constraint ID 映射、Required-evidence、guard 覆盖）与任务文档、命令、路径和验收步骤；通过后的哈希可复用，变化后只做增量复审。 |
 | **主分支交付门** | merge、push、publish 统一走面向配置主分支的 coordinator 侧交付门；只有 merge 要求 fast-forward，合并、推送、发布主分支前取得用户同意。 |
-| **原生收稿** | 配置宿主启动受管 worker 并投递完成/提问/升级信号；信号只触发收稿或上级决定，从不授予验收。 |
+| **原生收稿** | 配置宿主启动受管 worker 并投递完成/提问/升级信号；信号只触发一次收稿对账（`errors: N | completed: M/T`）或上级决定，从不授予验收。中断或响应丢失记为 `unknown`，查清前不重跑有副作用的动作；非主分支内部任务仅在可疑/高风险/重复失败/证据争议时派独立 Verifier。 |
 
 ## 思路变迁
 
@@ -104,6 +104,7 @@ Orchestrator、Executor、Verifier）；它检测已安装的派发宿主预设�
 - **2026-12-23 · 合并门与许可**——面向主分支合并的 coordinator 侧 merge-only 门落地（静态检查后 fast-forward 合并）；本 fork 采用 MIT + NO CLAUDE 许可（MITNC-1.0）。
 - **2026-12-25 · 交付门通用化**——门扩展到 merge、push、publish，授权证据绑定 commit、主分支与发布版本/标签；merge 仍只允许 fast-forward。
 - **2026-12-26 · 发布前评审与原生编排**——任务文档加入独立发布前评审并记录到 `task-review.md`；子代理问题先由直属上级处理；Orca worker 派发改用原生编排信号，移除 Monitor。
+- **2027-01-01 · 精简契约、未知回执与可选执行/编排风格**——`new` 派发要求 `--worktree` 为真实目录且 `AGENTS.override.md` 存在非空；override 只含规则与角色契约；包就绪合入唯一的发布前评审，`preview` 按需、diagnostics 按触发条件运行、收稿与 Return Gate 合并为一次对账、非主分支 Verifier 条件触发。中断/响应丢失统一记 `unknown`，`map.md` 记录被取代的复查行，评审双数报 `errors: N | completed: M/T`；`rope-init` 可经明确授权为执行者与编排者派工启用 `i-have-adhd` 输出风格（不含 Verifier）。
 
 ## 安装
 
@@ -120,6 +121,7 @@ npx git+https://github.com/SHAWNSVAN/role-rope.git add --target ./.agents/skills
 `rope-init` 检测已安装的宿主预设与 agent/model/effort 候选，只读预览项目已有的静态检查、验证命令和入口（不执行检测到的命令），询问派发宿主预设，
 以及编程/推理 executor、文本/办公 executor、orchestrator 和非空有序的 verifier 席位（展示预设自动填好的派发值，
 并从选定的编程/推理 executor.host 推导 `dispatch.agent`；每个席位带 `harness` 和项目声明的 `family`，按 `harnesses` argv 模板直接启动（选择器不设置也不传递运行超时）并跳过同族或本地失效席；无预设时走显式自定义字段），
+再询问是否为执行者与编排者的派工启用 `i-have-adhd` 输出风格（`dispatch.executorSkill`；检测已安装或经授权联网安装到用户确认的目标 harness 技能目录，拒绝或安装失败则不写配置；不含 Verifier），
 保留已有配置值和人工定制，预填 `.rope/routes.md` 与 `.rope/config.json` 的检查字段（无检查项目留空），
 安装 `.rope/roles/<role>.md` 与
 `.rope/scripts/`（`delivery-gate.mjs`、`dispatch-seat.mjs`、`prepare-worktree-brief.mjs`），并把
@@ -137,10 +139,10 @@ npx git+https://github.com/SHAWNSVAN/role-rope.git add --target ./.agents/skills
 
 | 技能 | 职责 |
 | --- | --- |
-| `rope-init` | 搭起 `.rope/`，检测宿主预设、写 `.rope/config.json`，安装四角色套件与项目脚本 |
+| `rope-init` | 搭起 `.rope/`，检测宿主预设、询问可选的 `i-have-adhd` 执行者/编排者输出风格、写 `.rope/config.json`，安装四角色套件与项目脚本 |
 | `rope-grill` | 大白话需求访谈；决定落进持久文档 |
 | `rope-shape` | issue 包：PRD + 契约便签、切片、矩阵、E2E、读依赖图 |
-| `rope-go` | 切片就绪/波次双模执行、调查地图、seam 上的 TDD、任务文档发布前评审、一次双轴评审 + E2E 验收、交付门、原生收稿 |
+| `rope-go` | 切片就绪/波次双模执行、调查地图、seam 上的 TDD、合入包就绪的发布前评审、一次双轴评审 + E2E 验收、交付门、带 `unknown` 回执的一次收稿对账 |
 | `rope-finish` | 先跑薄文书门，再关闭 issue、路由架构文档更新 |
 | `rope-summary` | 事后把可复用契约/经验沉进 `.rope/` |
 | `rope-clear` | 按确认批次整理文档、迁移旧版 `.rope` 布局，保留正式决策历史 |

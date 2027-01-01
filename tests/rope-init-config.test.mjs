@@ -576,3 +576,38 @@ test("repeated installs preserve custom roles and config", async () => {
     await rm(target, { recursive: true, force: true });
   }
 });
+
+test("install-roles renders executorSkillPrompt only when dispatch.executorSkill is configured", async () => {
+  const disabled = await mkdtemp(join(tmpdir(), "rope-init-skill-off-"));
+  const enabled = await mkdtemp(join(tmpdir(), "rope-init-skill-on-"));
+  try {
+    await writeConfig(disabled, VALID_CONFIG);
+    let run = runInstaller(disabled);
+    assert.equal(run.status, 0, run.output);
+    for (const role of ["coordinator", "orchestrator"]) {
+      const body = await readFile(join(disabled, ".rope", "roles", `${role}.md`), "utf8");
+      assert.equal(body.includes("i-have-adhd"), false);
+      assert.equal(body.includes("用 /"), false);
+      assert.doesNotMatch(body, /\{\{dispatch\.executorSkillPrompt\}\}/);
+    }
+
+    await writeConfig(enabled, {
+      ...VALID_CONFIG,
+      dispatch: { ...VALID_CONFIG.dispatch, executorSkill: "i-have-adhd" },
+    });
+    run = runInstaller(enabled);
+    assert.equal(run.status, 0, run.output);
+    const directive =
+      "用 /i-have-adhd skill 输出；Required-evidence 对账表与 errors: N | completed: M/T 优先，不因输出精简省略。";
+    for (const role of ["coordinator", "orchestrator"]) {
+      const body = await readFile(join(enabled, ".rope", "roles", `${role}.md`), "utf8");
+      assert.ok(body.includes(directive), role);
+      assert.doesNotMatch(body, /\{\{dispatch\.executorSkillPrompt\}\}/);
+    }
+    const verifier = await readFile(join(enabled, ".rope", "roles", "verifier.md"), "utf8");
+    assert.equal(verifier.includes("i-have-adhd"), false);
+  } finally {
+    await rm(disabled, { recursive: true, force: true });
+    await rm(enabled, { recursive: true, force: true });
+  }
+});

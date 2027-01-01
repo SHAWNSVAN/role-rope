@@ -230,6 +230,10 @@ lack uncommitted `.rope/` files. Generation uses `<worktree>/AGENTS.md`, or
 `<worktree>/CLAUDE.md` when only that exists, and adds `/AGENTS.override.md` to
 the shared local git exclude so it stays untracked. Configured
 `dispatch.promptPrefix` is the fixed first line of worktree dispatch prompts.
+Optional `dispatch.executorSkill` is written only by `rope-init` inquiry; role
+templates reference the derived `{{dispatch.executorSkillPrompt}}` instead of
+hardcoding a skill name (applies to Executor and Orchestrator dispatch, not
+Verifier).
 Coordinator and Orchestrator write it; Executor and Verifier read it and must
 not modify it. Missing or empty override is reported as `blocked` (Executor) or
 `failed` (Verifier), and `dispatch-seat dispatch --terminal new` refuses to

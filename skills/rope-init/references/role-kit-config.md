@@ -48,6 +48,19 @@ its `family` directly.
   `dispatch.closeCommand`: non-empty strings; `promptPrefix` is the fixed first
   line of worktree dispatch prompts, `closeCommand` releases a settled native
   worker or closes its finished independent session.
+- `dispatch.executorSkill` (optional string): output-style skill name for
+  Executor and Orchestrator dispatch, written only by `rope-init` step 7b after
+  explicit consent and verified availability in the target Executor harness's
+  skills directory
+  (`i-have-adhd`, MIT, https://github.com/ayghri/i-have-adhd; shapes output —
+  lead with the next action, numbered steps, restate state, suppress tangents,
+  not a thinking-budget control). Refusal or install failure leaves the field
+  unset. `install-roles.mjs` derives `{{dispatch.executorSkillPrompt}}`:
+  empty when unset, otherwise `用 /<skill> skill 输出；Required-evidence 对账表与 errors: N | completed: M/T 优先，不因输出精简省略。`
+  Coordinator and Orchestrator role contracts append that value to Executor
+  dispatch prompt/spec first line; Coordinator also appends it when dispatching
+  Orchestrator. Verifier does not receive it, and `dispatch-seat.mjs` never
+  reads it.
 - `dispatch.resumeCommand`: command to continue or resume a settled/stopped
   worker, or `"none"` when the host provides no supported resume command; rendered as
   `宿主未提供恢复命令，无需执行`, not as an executable command.

@@ -50,11 +50,13 @@ One issue, one parent session, five moves:
    queue lands branches one at a time. **Shared mode** (any host): waves
    with disjoint owned files. Leaves orient by a shared investigation
    **map** and commit slice by slice. TDD discipline lives here, at agreed
-   seams. Before the first dispatch, an independent read-only reviewer checks
-   the task documents, commands, paths, and acceptance steps; must-fix findings
-   block dispatch, and the verdict with reviewed document hashes is recorded in
-   `<issue>/task-review.md`, reused while unchanged and delta-reviewed after
-   changes.
+   seams. Before the first dispatch, one independent read-only publication
+   review checks package readiness (architecture constraints, Constraint
+   Bundle, Constraint ID mappings, Required-evidence IDs, guard coverage)
+   together with the task documents, commands, paths, and acceptance steps;
+   must-fix findings block dispatch, and the verdict with reviewed document
+   hashes is recorded in `<issue>/task-review.md`, reused while unchanged and
+   delta-reviewed after changes.
 4. **Review (once)** — after all slices, two parallel read-only leaves
    that never watched the build: a cheap scanner fast-scans the diff for
    standards and smells while the behavior reviewer walks the Matrix over
@@ -85,8 +87,15 @@ Coordinator invokes the gate once
 per action and consumes only its named PASS/FAIL summary instead of duplicating
 checks by hand or polling long waits in its own session. Report collection uses configured
 host-native orchestration signals (completion, question, escalation, and stop);
-they only trigger report collection or a parent decision and never grant
-acceptance or authorization. Rope does not run a Monitor or polling observer.
+they only trigger one 收稿对账 pass — record identifiers/path and reconcile
+Required-evidence with `errors: N | completed: M/T` — or a parent decision,
+never acceptance or authorization. Interrupted, signaled, timed-out, or
+lost-response actions are recorded as `unknown` and side-effecting work is not
+replayed before checking state; a normal nonzero exit without interruption is
+`failed`. On non-main-branch internal tasks, an independent Verifier runs only
+on trigger (suspicion, high risk, repeated same-class failures, or disputed
+evidence); main-branch delivery still requires independent Verifier acceptance
+via `delivery-gate.mjs`. Rope does not run a Monitor or polling observer.
 Orca's preset uses native orchestration for supervised worker launch, release,
 and follow-up; its bundled orchestration skill is not started to replace Rope.
 
@@ -94,10 +103,11 @@ For a child repository without its own `.rope/`, the coordinator can run the
 same gate in external mode with explicit target repo, single config file, and
 paired child evidence root; evidence stays in the management root, the child
 stays free of Rope files, and repository/config identity binds the evidence and
-delivery action caches. The release brief accepts matching external flags and
-prints the canonical Verifier verdict path directly. See the role-kit config
-reference for executable entries, binding rules, re-preparing old evidence, and
-manual recovery steps.
+delivery action caches. The dispatch spec/brief carries the one-line
+Base/delivery metadata (including the canonical Verifier `Merge evidence:`
+path when applicable); `prepare-worktree-brief.mjs` generates rules and Role
+contract only. See the role-kit config reference for executable entries,
+binding rules, re-preparing old evidence, and manual recovery steps.
 
 Real Orca external management config example (passed with `--config <file>`;
 `dispatch-seat.mjs` starts the selected seat through its configured `harnesses`
@@ -209,10 +219,10 @@ Use the `Merge evidence:` clause for Verifier delivery; omit it otherwise.
 | **Investigation map** | One fact per line, path + date; overturned entries keep the superseded old line and gain a dated line naming the reviewer and the old entry. Leaves stop re-finding the same code. |
 | **Architecture continuity** | Every issue records a disposition — inherit, extend, supersede — for each ADR it touches, and hands leaves a Constraint Bundle by reference. |
 | **Thin verify** | Paperwork only, run as finish's first stage. It never re-judges code; it checks the gate really closed. |
-| **Config-driven role kit** | `rope-init` detects host presets, writes chosen seats, dispatch, and delivery settings to `.rope/config.json`, and installs `.rope/roles/` plus project scripts; templates carry no model or host defaults. |
-| **Task-document publication review** | Task documents, commands, paths, and acceptance steps get an independent read-only review before first dispatch; approved hashes are reused or delta-reviewed after changes. |
+| **Config-driven role kit** | `rope-init` detects host presets, writes chosen seats, dispatch, and delivery settings to `.rope/config.json`, and installs `.rope/roles/` plus project scripts; templates carry no model or host defaults. Optional `dispatch.executorSkill` (e.g. `i-have-adhd`, MIT) is set only through explicit init inquiry for Executor and Orchestrator dispatch and rendered via `{{dispatch.executorSkillPrompt}}`. |
+| **Pre-dispatch publication review** | One independent read-only pass checks package readiness fields together with task documents, commands, paths, and acceptance steps before first dispatch; approved hashes are reused or delta-reviewed after changes. |
 | **Main-branch delivery gate** | Merge, push, and publish go through one coordinator-side gate for the configured main branch; merge is fast-forward only, and user consent is required before merging, pushing, or publishing the main branch. |
-| **Native worker collection** | The configured host starts supervised workers and delivers completion/question/escalation signals; signals only trigger collection or a parent decision, never acceptance. |
+| **Native worker collection** | The configured host starts supervised workers and delivers completion/question/escalation signals; signals trigger one 收稿对账 pass (`errors: N \| completed: M/T`) or a parent decision, never acceptance. Interrupted or lost-response outcomes are `unknown` and are not blindly replayed. |
 
 ## How our thinking evolved
 
@@ -228,6 +238,7 @@ Use the `Merge evidence:` clause for Verifier delivery; omit it otherwise.
 - **2026-12-23 · Merge gate and license** — A coordinator-side merge-only gate lands for main-branch delivery (fast-forward merge after static checks); the fork adopts the MIT + NO CLAUDE license (MITNC-1.0).
 - **2026-12-25 · Delivery gate generalization** — The gate generalizes to merge, push, and publish with per-action approval evidence bound to commit, main branch, and publish version/tag; merge remains fast-forward only.
 - **2026-12-26 · Publication review and native orchestration** — Task documents gain an independent publication review recorded in `task-review.md`; sub-agent issues escalate parent-first; Orca worker dispatch uses native orchestration signals and Monitor is retired.
+- **2027-01-01 · Lean contract, unknown receipts, and optional assigned style** — New dispatch requires an existing `--worktree` directory and a non-empty `AGENTS.override.md`; `AGENTS.override.md` holds rules and Role contract only; package readiness merges into the single publication review, `preview` becomes on-demand, diagnostics run on triggers, collection and Return Gate become one 收稿对账 pass, and non-main-branch Verifier runs on trigger. Interrupted/lost-response outcomes get one `unknown` receipt definition, `map.md` records superseded recheck lines, reviews report `errors: N | completed: M/T`, and `rope-init` can enable `i-have-adhd` output style for Executor and Orchestrator dispatch with explicit consent.
 
 ## Install
 
@@ -256,7 +267,10 @@ text/office executor, orchestrator, and ordered verifier seats, each with a
 `harness` reference and project-declared `family` (with per-harness argv
 templates; showing preset-filled dispatch values and deriving `dispatch.agent`
 from the selected coding/reasoning executor host; absent presets use explicit
-custom fields),
+custom fields), then asks whether to enable `i-have-adhd` output style for
+Executor dispatch (`dispatch.executorSkill`; detection or consented network
+install into the confirmed target harness skills directory, skipped without
+writing config on refusal or install failure),
 preserves existing config values and manual customizations, prefills
 `.rope/routes.md` and `.rope/config.json` check fields (empty when the project
 has no runnable check), installs `.rope/roles/<role>.md` and `.rope/scripts/`
@@ -272,10 +286,10 @@ executed during init. Full contract:
 
 | Skill | Job |
 | --- | --- |
-| `rope-init` | Scaffold `.rope/`, detect host presets, write `.rope/config.json`, install the four-role kit and project scripts |
+| `rope-init` | Scaffold `.rope/`, detect host presets, ask about optional `i-have-adhd` Executor/Orchestrator style, write `.rope/config.json`, install the four-role kit and project scripts |
 | `rope-grill` | Plain-language requirement interview; decisions land in durable docs |
 | `rope-shape` | Issue package: PRD + Contract Note, slices, matrix, E2E, graph read |
-| `rope-go` | Slice dispatch + serial merge queue, investigation map, TDD at seams, task-document publication review, one two-axis review, E2E acceptance stage, delivery gate, native worker collection |
+| `rope-go` | Slice dispatch + serial merge queue, investigation map, TDD at seams, single pre-dispatch publication review, one two-axis review, E2E acceptance stage, delivery gate, 收稿对账 with `unknown` receipts |
 | `rope-finish` | Verify paperwork gate, then close the issue and route architecture-doc updates |
 | `rope-summary` | Preserve reusable contracts/learnings into `.rope/` after the fact |
 | `rope-clear` | Organize docs and migrate legacy `.rope` layouts in approved batches; retain decision history |
@@ -287,7 +301,7 @@ executed during init. Full contract:
 .rope/
   GLOSSARY.md       # glossary / project language
   routes.md         # navigation map
-  config.json       # seats, dispatch, delivery settings (role kit)
+  config.json       # seats, dispatch (optional executorSkill), delivery settings (role kit)
   roles/            # Coordinator, Orchestrator, Executor, Verifier contracts
   scripts/          # delivery-gate, dispatch-seat, prepare-worktree-brief
   adr/              # architecture decision records

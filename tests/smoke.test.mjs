@@ -254,6 +254,15 @@ test("role kit templates carry no baked-in model, provider, or personal tool def
     }
   }
   assert.deepEqual(violations, [], "role kit templates contain baked-in defaults:\n" + violations.join("\n"));
+  for (const role of ["roles/coordinator.md", "roles/orchestrator.md"]) {
+    const body = await readFile(join(ROLE_KIT, role), "utf8");
+    assert.equal(body.includes("i-have-adhd"), false, `${role} hardcodes skill name`);
+    assert.match(body, /\{\{dispatch\.executorSkillPrompt\}\}/);
+  }
+  const coordinatorBody = await readFile(join(ROLE_KIT, "roles/coordinator.md"), "utf8");
+  assert.match(coordinatorBody, /派 Executor 或 Orchestrator 时若 `\{\{dispatch\.executorSkillPrompt\}\}`/);
+  const verifierBody = await readFile(join(ROLE_KIT, "roles/verifier.md"), "utf8");
+  assert.equal(verifierBody.includes("executorSkillPrompt"), false);
 });
 
 test("the CLI still reports usage and installs the bundled skills", async () => {
