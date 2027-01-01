@@ -22,14 +22,16 @@ its `family` directly.
   `{repo}`, `{role}`, `{harness}`, `{host}`, `{model}`, `{thinking}`,
   `{family}`, `{worktree}`, `{specFile}`, `{spec}`, `{title}`, and
   `{executorModel}` inside each argv element and spawns directly without a
-  shell, preserving task text and path argument boundaries. Three placeholders
-  must be standalone argv elements and expand to zero or more items:
+  shell, preserving task text and path argument boundaries.
+
+  Three placeholders must be standalone argv elements and expand to zero or more items:
   `{worktreeArgs}` is `["--worktree", "<selector>"]` for `new` and empty for an
   existing terminal handle; `{keepOpenArgs}` is `["--keep-open"]` for
   `--keep-open keep` and empty for `close`; `{launchTarget}` is `["--agent",
   host, "--model", model, "--effort", thinking]` for `new` and
-  `["--terminal", handle]` for continuation. Unknown placeholders, embedded
-  multi-token placeholders, and a seat referencing an unknown harness fail
+  `["--terminal", handle]` for continuation.
+
+  Unknown placeholders, embedded multi-token placeholders, and a seat referencing an unknown harness fail
   validation by name. A handle requires `{launchTarget}` and `{worktreeArgs}`;
   `--keep-open keep` requires `{keepOpenArgs}`. Families
   are project-declared; never infer them from model names. The two HY seats use
@@ -69,14 +71,18 @@ its `family` directly.
   placeholders. The gate runs it for `prepare`, `push`, and `publish`
   whenever a verifier receipt is bound, and rejects a missing or failing
   command with a named `VERIFIER_RECEIPT`/`H1` failure. Local merge does not
-  bind or verify a receipt. Its JSON output
+  bind or verify a receipt.
+
+  Its JSON output
   must have `ok: true` and authoritative dispatch/worker/projection records that
   show `dispatch.status: "completed"`, `failureCount` 0 / no failure or
   termination reason, `worker.state: "succeeded"`, projection stage/outcome
   `succeeded`/`completed`/`succeeded`, matching dispatch id, task id, and handle,
   and a launched effective agent/model/effort matching one configured
   `agents.verifier` seat. Running, failed, stopped, unknown, and `ok: false`
-  records never pass. Host presets prefill this field; existing configs must add
+  records never pass.
+
+  Host presets prefill this field; existing configs must add
   it before acceptance-bearing delivery verification.
 - `delivery` (optional): `mainBranch` default `main`, `remote` default `origin`,
   `publishCommand`, `versionCommand`, `tagPrefix` default `v`, and optional
@@ -90,17 +96,21 @@ its `family` directly.
   by local merge.
 - `check`: required string containing the runnable project verification
   command. Leave it as `""` only when the project has no runnable check.
+
   `prepare` executes a non-empty configured check in a temporary detached
   candidate worktree at the exact candidate SHA (never in the coordinator main
   checkout) and records the result as `projectCheck` in `dispatch.json`; a
   non-zero exit, signal termination, or launch failure fails `prepare` (named
   `FAIL CHECK`) and writes no dispatch/approval evidence. Empty `check` records
   `projectCheck.result: "not-configured"` with null exit/signal and preserves
-  the old skip semantics without recording a check PASS. `push`/`publish`
+  the old skip semantics without recording a check PASS.
+
+  `push`/`publish`
   acceptance G1 requires `projectCheck` to match the exact candidate SHA,
   current config bytes (`configSha256`), configured `check` command, canonical
   verdict bytes (`verdictSha256`), and stored result/success facts; missing,
   failed, stale, or copied records fail `G1` before intent or action.
+
   `publish` still also runs the configured check live as before, reports `SKIP
   CHECK: 未配置项目检查` when empty, and never records that absence as a PASS;
   missing or non-string values and failing checks fail `publish` before
@@ -345,12 +355,16 @@ until explicit approval.
   candidate SHA, config bytes SHA-256, command, verdict SHA-256, result,
   exitCode, signal) in `dispatch.json`; empty `config.check` records
   `result:"not-configured"` with null exitCode/signal. Non-zero exit, signal,
-  or launch failure fails `FAIL CHECK` and writes no evidence. The Verifier writes the canonical verdict and settles with
+  or launch failure fails `FAIL CHECK` and writes no evidence.
+
+  The Verifier writes the canonical verdict and settles with
   the host first; `prepare` runs after that settlement and never writes,
   fabricates, or promotes a verdict by itself. The independent
   Verifier owns direct creation of the canonical merge evidence file
   `.rope/issues/<slug>/verdict-<candidateSha>.md`; the path itself is
-  candidate-bound. `prepare` rejects `evidence.verdictFile` whenever present
+  candidate-bound.
+
+  `prepare` rejects `evidence.verdictFile` whenever present
   (with a hint that the Verifier must write the canonical handoff directly),
   never creates, copies, wraps, or rewrites that file, never synthesizes
   metadata headers, and requires the canonical file to already exist. It
@@ -363,7 +377,9 @@ until explicit approval.
   (advisory)` notice. Empty reports, ambiguous body prose, missing or
   non-formal conclusions, quotes/examples/transcriptions, fenced, quoted,
   bulleted, or indented blocks, and duplicated or conflicting conclusions fail
-  before any write. Any metadata lines already present in the canonical file
+  before any write.
+
+  Any metadata lines already present in the canonical file
   must agree with this candidate SHA, manifest hash, and verifier handle;
   explicit conflicts reject instead of rewriting the file. `prepare`
   preserves the canonical file's raw bytes verbatim, writes existing-format
@@ -381,7 +397,9 @@ until explicit approval.
   continue only when the same existing report bytes can be rebound through
   `prepare` to the authoritative host receipt; an old verdict conclusion or
   legacy dispatch without `verifierReceipt` is never promoted to new
-  acceptance and fails `H1`/`prepare` by name. Provenance limitation: these files are coordinator-
+  acceptance and fails `H1`/`prepare` by name.
+
+  Provenance limitation: these files are coordinator-
   side local files; the gate verifies canonical handoff location,
   candidate/manifest/handle facts, digest integrity, and prepare-recorded
   `projectCheck` bindings (actual configured-check execution in an isolated
@@ -390,7 +408,9 @@ until explicit approval.
   Coordinator from writing coordinator-side files, and it claims no host
   attestation.
   Stronger machine proof requires a separately approved host-attestation or
-  signed-artifact contract. It never runs delivery, changes the main branch,
+  signed-artifact contract.
+
+  It never runs delivery, changes the main branch,
   or rewrites the manifest/criteria. Validation aggregates independently
   evaluable failures across config, evidence, candidate, manifest, verdict,
   authorization, and existing-output conflicts; any failure writes no file
@@ -823,11 +843,13 @@ returns the complete report in its response and the superior records it in the
 issue record or saves the verdict verbatim. A `worker_done` completion notice
 is only a notification and normally carries that report path; when writing
 files is forbidden, return the complete report verbatim in the response.
+
 Configured host-native
 orchestration signals (completion, question, escalation, and stop) only trigger
 collection by the direct superior or a parent decision; they are neither
 acceptance nor authorization, and a native completion is not automatically a
 Rope `ready` or verdict.
+
 A manually launched Coordinator has no worker preamble; it reads its Coordinator
 role document (`.rope/roles/coordinator.md`) for host orchestration using the
 rendered `dispatch.command`, `dispatch.closeCommand`, and `dispatch.resumeCommand`.
@@ -840,6 +862,7 @@ templates are the sole new-dispatch launch configuration; existing-window reply,
 follow-up, and recovery remain native host entries. When a host-dispatched role has no usable host-injected protocol, or a manually launched
 Coordinator lacks a host capability required by the rendered configuration commands,
 stop and report `blocked`; never invent task/dispatch identifiers or signals.
+
 Action receipts use one three-tier vocabulary, defined here and referenced by
 role and rope-go documents (do not redefine elsewhere): `confirmed` means the
 result is positively verified from host records or execution evidence;
@@ -851,16 +874,19 @@ host's read-only status/request-status query or receipt file first, replay only
 with an idempotent request id when the host provides one, otherwise leave the
 result `unknown` for the coordinator to hand-fill the verified conclusion.
 Host records marked `unknown`, `failed`, or `stopped` never pass gates.
+
 After an initial or resumed dispatch, confirm delivery once for that round
 from receiver input or execution evidence before waiting; if uncertain, record
 `unknown` without blind resend.
 The superior records task/dispatch identifiers and the report path, then waits
 for native signals without a Monitor, observer process, or polling loop. Loss
 is not failure; verify residual processes and worktree state before recovery.
+
 On a completion signal, do one 收稿对账 pass: read the report, record
 identifiers/path, and mechanically reconcile every Required-evidence item in
 the same pass, returning `ok` or bouncing with the exact missing item. Do not
 add a separate wait/read round for Return Gate.
+
 For non-main-branch internal tasks, dispatch an independent Verifier only on
 trigger: suspicion, high risk, repeated same-class failures, or disputed
 evidence. Main-branch delivery still follows `delivery-gate.mjs` and requires
@@ -872,19 +898,25 @@ prior record when the host provides no resume command.
 
 `rope-init` runs `<skill-dir>/scripts/detect-harness.mjs` first to list installed
 host presets and agent/model/effort candidates, and preview project static
-checks, verification commands, and entrypoints (not executed). The user chooses only the
+checks, verification commands, and entrypoints (not executed).
+
+The user chooses only the
 dispatch host preset and the coding/reasoning executor, text/office executor,
 orchestrator, ordered verifier seats with harness and family, and per-harness
 argv templates; automatic family or name inference is not performed; built-in presets auto-fill `command`,
 `promptPrefix`, `closeCommand`, and `resumeCommand`, while `dispatch.agent`
 derives from selected coding/reasoning `executor.host` and each task uses its
 chosen executor seat's host/model/thinking; the agent writes them with `agents`
-to `.rope/config.json`. The user confirms auto-filled values;
+to `.rope/config.json`.
+
+The user confirms auto-filled values;
 advanced overrides and the raw custom path apply only with no known preset or
 explicit custom choice. Existing config values are preserved and only missing
 fields added; existing custom fields, roles, and config bytes survive installer
 reruns. No model, host, thinking, seat order, family, harness template, or
-dispatch default is baked into role-kit templates. Templates use `{{path}}` placeholders, rendered
+dispatch default is baked into role-kit templates.
+
+Templates use `{{path}}` placeholders, rendered
 by `install-roles.mjs` before writing new role files and merging the managed
 block into `AGENTS.md`, or into `CLAUDE.md` only when `AGENTS.md` is absent and
 `CLAUDE.md` exists.
@@ -904,11 +936,14 @@ malformed present fields fail with a named reason. `dispatch-seat.mjs` validates
 the selection config separately: it requires `harnesses`, non-empty seat
 `harness` references, and direct seat `family` values, and rejects removed
 `transports`/`heterogeneity` fields and `dispatch.timeoutMs` with named errors.
+
 Missing/invalid agent/dispatch/delivery/heterogeneity/transports config writes
 nothing; post-write dry-run failures leave already-written files in place; the
 installer never executes the configured project check during init and reports it
 as not executed. Existing `.rope/roles/*.md` files and custom content are
 preserved on rerun; installed `.rope/scripts/` copies are refreshed; existing
-config values stay while `/rope-init` asks only for missing fields. `check: ""`
+config values stay while `/rope-init` asks only for missing fields.
+
+`check: ""`
 means the project has no runnable check: check fields stay empty, publish
 reports `SKIP CHECK: 未配置项目检查`, and no PASS is recorded.
