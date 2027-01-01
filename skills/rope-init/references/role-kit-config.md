@@ -43,8 +43,7 @@ its `family` directly.
   `dispatch.timeoutMs` is rejected as unsupported input. Other `dispatch.*`
   settings below are unchanged.
 - `transports` and `heterogeneity` are removed from the selection contract and
-  rejected by `dispatch-seat.mjs`; legacy `delivery-gate.mjs` config validation
-  keeps accepting them for compatibility. Configure `harnesses` and per-seat
+  rejected by `dispatch-seat.mjs`. Configure `harnesses` and per-seat
   `family` instead.
 - `dispatch.command`, `dispatch.agent`, `dispatch.promptPrefix`,
   `dispatch.closeCommand`: non-empty strings; `promptPrefix` is the fixed first
@@ -123,8 +122,7 @@ its `family` directly.
   fresh worktree becomes testable (`repo contract in routes.md`).
 
 The worktree override filename is fixed to `AGENTS.override.md` at the worktree
-root, not a config field. Legacy extra `dispatch.overrideFile` is accepted and
-ignored.
+root, not a config field.
 
 ## Harness Templates
 
@@ -426,8 +424,8 @@ until explicit approval.
   missing objects) with `FAIL CANDIDATE`. It accepts no `--issue`, `--approval`,
   `--candidate <path>`, `--waive`/`--reason`, `--check-only`, `--config`, or
   `--evidence-root`; no config, manifest, verdict, approval, evidence, ledger,
-  waiver, or configured project check is read or written, and no merge
-  intent/receipt/resolution/check-cache/override file is created. Errors name
+  or configured project check is read or written, and no merge
+  intent/receipt/resolution/override file is created. Errors name
   the actual target worktree path and never fall back to the caller cwd.
   It performs one operator command with at most five underlying `git`
   subcommands on success:
@@ -565,8 +563,8 @@ Action Intent and Recovery).
 
 `push` and `publish` persist an exclusive intent before any external side
 effect and never auto-retry, auto-clear, or repeat an action whose result is
-unknown. Local exact-SHA `merge` writes no intent/receipt/resolution, check
-cache, waiver, or approval-override file; legacy pending/receipt merge records
+unknown. Local exact-SHA `merge` writes no intent/receipt/resolution or
+approval-override file; legacy pending/receipt merge records
 created by earlier gate versions remain recoverable with the same rules and
 schemas. Per-issue evidence files under `.rope/issues/<slug>/`:
 
@@ -930,14 +928,13 @@ not start or install a host-bundled orchestration skill to replace these roles.
 `install-roles.mjs` requires `agents` and `dispatch` and fails with a named
 upgrade hint when missing; `dispatch.resumeCommand: "none"` is valid.
 `delivery-gate.mjs` keeps legacy configs without `agents`/`dispatch`/`delivery`
-valid and validates each block only when present, including optional
-`heterogeneity` and optional `transports`/seat `transport` references;
-malformed present fields fail with a named reason. `dispatch-seat.mjs` validates
+valid and validates each block only when present; malformed present fields fail
+with a named reason. `dispatch-seat.mjs` validates
 the selection config separately: it requires `harnesses`, non-empty seat
 `harness` references, and direct seat `family` values, and rejects removed
 `transports`/`heterogeneity` fields and `dispatch.timeoutMs` with named errors.
 
-Missing/invalid agent/dispatch/delivery/heterogeneity/transports config writes
+Missing/invalid agent/dispatch/delivery config writes
 nothing; post-write dry-run failures leave already-written files in place; the
 installer never executes the configured project check during init and reports it
 as not executed. Existing `.rope/roles/*.md` files and custom content are
