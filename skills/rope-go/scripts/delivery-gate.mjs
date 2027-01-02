@@ -979,91 +979,25 @@ function formalVerdictLine(line) {
   return normalizeConclusionLine(line);
 }
 
-function allowedLeadingTitle(line) {
-  if (isQuotedOrCodeLine(line)) return false;
-  const trimmed = line.trim();
-  if (!trimmed) return true;
-  if (/^#{1,6}\s+/.test(trimmed)) return true;
-  if (/^(?:[-*_]\s*){3,}$/.test(trimmed)) return true;
-  if (trimmed.length > 160) return false;
-  if (/[:：;；。.!?！？]$/.test(trimmed)) return false;
-  if (/\b(?:example|sample|quote|quoted|transcrib\w*|excerpt)\b|示例|引用|转述|摘录|举例/i.test(trimmed)) {
-    return false;
-  }
-  return true;
-}
-
-function parseVerdictReport(lines) {
-  const notices = [];
-  const content = [];
+function parseVerdictReport(text) {
+  let verdict = null;
   let inFence = false;
-  for (const line of lines) {
+  for (const line of text.split(/\r?\n/)) {
     if (isFenceLine(line)) {
       inFence = !inFence;
       continue;
     }
-    if (!inFence) content.push(line);
+    if (inFence) continue;
+    const conclusion = formalVerdictLine(line);
+    if (!conclusion) continue;
+    if (verdict && verdict !== conclusion) {
+      return { ok: false, error: `conflicting verdict lines: VERDICT: ${verdict} and VERDICT: ${conclusion}` };
+    }
+    if (verdict) return { ok: false, error: `multiple verdict lines: VERDICT: ${conclusion}` };
+    verdict = conclusion;
   }
-  let firstIndex = -1;
-  let firstVerdict = null;
-  let leadingBlank = false;
-  let leadingTitles = 0;
-  for (let index = 0; index < content.length; index += 1) {
-    const line = content[index];
-    const trimmed = line.trim();
-    if (trimmed === "") {
-      leadingBlank = true;
-      continue;
-    }
-    const verdict = formalVerdictLine(line);
-    if (verdict) {
-      firstIndex = index;
-      firstVerdict = verdict;
-      break;
-    }
-    if (/VERDICT\s*:/i.test(trimmed)) {
-      return { ok: false, error: `non-formal verdict line before conclusion: ${JSON.stringify(trimmed)}` };
-    }
-    if (!allowedLeadingTitle(line)) {
-      return {
-        ok: false,
-        error: `text before formal verdict conclusion is not a heading/title: ${JSON.stringify(trimmed)}`,
-      };
-    }
-    leadingTitles += 1;
-    if (leadingTitles > 3) {
-      return { ok: false, error: "too many non-conclusion lines before formal verdict conclusion" };
-    }
-  }
-  if (firstIndex === -1) {
-    const hasContent = content.some((line) => line.trim() !== "");
-    return {
-      ok: false,
-      error: hasContent ? "missing formal VERDICT: PASS or VERDICT: FAIL conclusion line" : "missing verdict line in empty report",
-    };
-  }
-  if (leadingTitles > 0) {
-    notices.push(
-      `verdict conclusion was preceded by ${leadingTitles} title/heading line(s); treated as format-only decoration`,
-    );
-  } else if (leadingBlank) {
-    notices.push("verdict conclusion was preceded by blank line(s); treated as format-only spacing");
-  }
-  for (let index = firstIndex + 1; index < content.length; index += 1) {
-    if (content[index].trim() === "") continue;
-    const additional = formalVerdictLine(content[index]);
-    if (!additional) break;
-    if (additional !== firstVerdict) {
-      return { ok: false, error: `conflicting verdict lines: VERDICT: ${firstVerdict} and VERDICT: ${additional}` };
-    }
-    return { ok: false, error: `multiple verdict lines: VERDICT: ${additional}` };
-  }
-  return { ok: true, verdict: firstVerdict, notices };
-}
-
-function parseVerdictDocument(text) {
-  const outcome = parseVerdictReport(text.split(/\r?\n/));
-  return { outcome, notices: outcome.notices ?? [] };
+  if (!verdict) return { ok: false, error: "missing formal VERDICT: PASS or VERDICT: FAIL conclusion line" };
+  return { ok: true, verdict };
 }
 
 function validatePrepareEvidence(value) {
@@ -1236,9 +1170,7 @@ function runPrepare(opts, getConfig) {
   }
 
   let verdictSource = null;
-  let verdictNotices = [];
   let verdictOk = false;
-  let verdictDoc = null;
   if (evidence && candidateSha) {
     const canonicalVerdictPath = join(issueDir, `verdict-${candidateSha}.md`);
     verdictSource = readBuffer(canonicalVerdictPath);
@@ -1249,13 +1181,11 @@ function runPrepare(opts, getConfig) {
         "have the independent Verifier write the final report directly to the canonical handoff path; prepare never creates, copies, or rewrites the verdict file",
       );
     } else {
-      const verdictText = verdictSource.toString("utf8");
-      verdictDoc = parseVerdictDocument(verdictText);
-      verdictNotices = verdictDoc.notices;
-      if (!verdictDoc.outcome.ok) {
+      const verdict = parseVerdictReport(verdictSource.toString("utf8"));
+      if (!verdict.ok) {
         addFailure(
           "VERDICT",
-          verdictDoc.outcome.error,
+          verdict.error,
           "record one unambiguous formal VERDICT: PASS or VERDICT: FAIL conclusion in the Verifier report",
         );
       } else {
@@ -1431,7 +1361,6 @@ function runPrepare(opts, getConfig) {
   }
   const written = outputs.map((output) => output.path.slice(issueDir.length + 1));
   console.log(`PASS PREPARE: ${candidateSha} ${written.join(", ")}`);
-  for (const notice of verdictNotices) console.log(`FORMAT (advisory): ${notice}`);
   return 0;
 }
 

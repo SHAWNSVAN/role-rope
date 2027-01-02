@@ -207,10 +207,10 @@ repos.
   one unambiguous explicit conclusion line in controlled grammar: `VERDICT: PASS` or `VERDICT: FAIL` (case, whitespace, full-width colon, markdown
   emphasis, or optional heading variations allowed; optional `--` reason),
   standalone `PASS` or `FAIL`, or standalone `验收通过`, `验收失败`, `验收不通过`,
-  or `验收未通过`; extra heading/title or blank lines before it are tolerated
-  with a `FORMAT (advisory)` notice. Empty reports, ambiguous body prose,
-  quotes/examples/transcriptions, fenced, quoted, bulleted, or indented blocks,
-  and duplicated or conflicting conclusions fail before any write.
+  or `验收未通过`. The conclusion may appear anywhere in the report. Surrounding
+  headings and prose are unrestricted. Fenced code, block quotes, list items,
+  and indented code do not supply conclusions. Missing, duplicate, or conflicting
+  conclusions fail before any write.
 
   `prepare` preserves the canonical file bytes verbatim, writes
   `dispatch.json` with `verdictSha256` from those bytes, and writes

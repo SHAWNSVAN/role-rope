@@ -627,8 +627,37 @@ test("prepare rejects inconsistent existing evidence and reruns identically", ()
   }
 });
 
-test("prepare rejects leading conflicting raw verdict lines", () => {
-  const fixture = makePrepareFixture({ rawVerdict: "VERDICT: PASS\nVERDICT: FAIL\nBody\n" });
+test("prepare binds a verdict after headings and prose without rewriting the report", () => {
+  const raw = [
+    "# Verdict: candidate SHA (patrol-release-acp)",
+    "",
+    "The independent verifier reproduced the reported issues and checked the release artifacts.",
+    "## Checked behavior",
+    "The candidate passed the release checks.",
+    "",
+    "**验收通过**",
+    "",
+    "> VERDICT: FAIL",
+    "```text",
+    "VERDICT: FAIL",
+    "```",
+    "",
+  ].join("\n");
+  const fixture = makePrepareFixture({ rawVerdict: raw });
+  try {
+    writePrepareEvidence(fixture);
+    const result = runGate(prepareArgs(fixture));
+    assert.equal(result.status, 0, result.output);
+    assert.equal(readFileSync(fixture.verdictPath, "utf8"), raw);
+    assert.equal(JSON.parse(readFileSync(fixture.dispatchPath, "utf8")).verdictSha256, sha256(raw));
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test("prepare rejects conflicting verdict lines anywhere in the report", () => {
+  const raw = "VERDICT: PASS\n\n## Findings\n\nVERDICT: FAIL\n";
+  const fixture = makePrepareFixture({ rawVerdict: raw });
   try {
     writePrepareEvidence(fixture, { authorization: prepareAuthorization() });
     const result = runGate(prepareArgs(fixture));
@@ -636,7 +665,7 @@ test("prepare rejects leading conflicting raw verdict lines", () => {
     assert.match(result.output, /FAIL VERDICT/);
     assert.match(result.output, /conflicting verdict lines/);
     assert.equal(existsSync(fixture.dispatchPath), false);
-    assert.equal(readFileSync(fixture.verdictPath, "utf8"), "VERDICT: PASS\nVERDICT: FAIL\nBody\n");
+    assert.equal(readFileSync(fixture.verdictPath, "utf8"), raw);
     assert.equal(existsSync(join(fixture.issueDir, "approval-merge.json")), false);
   } finally {
     fixture.cleanup();
@@ -865,7 +894,7 @@ test("prepare preserves an existing verdict and binds it by dispatch digest", ()
 
     const prepared = runGate(prepareArgs(fixture));
     assert.equal(prepared.status, 0, prepared.output);
-    assert.match(prepared.output, /FORMAT \(advisory\)/);
+    assert.doesNotMatch(prepared.output, /FORMAT \(advisory\)/);
     assert.ok(readFileSync(verdictPath).equals(rawBytes));
     assert.doesNotMatch(readFileSync(verdictPath, "utf8"), /^Candidate-SHA:/);
     const dispatch = JSON.parse(readFileSync(fixture.dispatchPath, "utf8"));

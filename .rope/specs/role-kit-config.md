@@ -14,7 +14,7 @@ isolated exact-candidate worktree with `projectCheck` recorded in
 digest integrity (not author authentication), required-field-only
 evidence validation, no host receipt lookup or manifest freeze,
 protected-manifest blocking for
-preflight/prepare, and advisory-only report formatting), shared read-only
+preflight/prepare, and placement-independent verdict parsing), shared read-only
 dispatch, and external child-repository delivery with explicit target
 repo/config/evidence root, Git common-dir binding for evidence, cross-repo
 isolation, and the release

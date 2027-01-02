@@ -233,13 +233,11 @@ SHA.
   `VERDICT: PASS` or `VERDICT: FAIL` (case, whitespace, full-width colon,
   markdown emphasis, or optional heading variations allowed; optional `--`
   reason), standalone `PASS` or `FAIL`, or standalone `验收通过`, `验收失败`,
-  `验收不通过`, or `验收未通过`; extra heading/title or blank lines before it
-  are tolerated with a `FORMAT (advisory)` notice, while empty reports,
-  ambiguous body prose, quoted or example text, transcriptions,
-  fenced/quoted/bulleted/indented blocks, inline body references, and
-  duplicated or conflicting conclusions fail G1. G1 parses the same conclusion
-  grammar so body references are not conclusions, and a recorded FAIL verdict
-  never passes. A verdict passes H1 only when `dispatch.json` records a
+  `验收不通过`, or `验收未通过`. The conclusion may appear anywhere in the
+  report. Fenced code, block quotes, list items, indented code, and inline body
+  references do not supply conclusions. Missing, duplicate, or conflicting
+  conclusions fail G1, and a recorded FAIL verdict never passes. A verdict
+  passes H1 only when `dispatch.json` records a
   `verdictSha256` digest matching its bytes and dispatch candidate and
   manifest facts are valid; replaced reports and old-candidate evidence fail
   H1. Acceptance evidence rests on the canonical verdict file and candidate
@@ -251,10 +249,7 @@ SHA.
   Coordinator from writing coordinator-side files, and it claims no host
   attestation. Stronger machine proof
   requires a separately approved host-attestation or signed-artifact contract.
-  Cosmetic report-format issues that leave facts, real approval, and
-  independent acceptance intact print `FORMAT (advisory)` and do not
-  independently block; missing or mismatched approval fields, binding
-  or acceptance remain blocking failures.
+
 ## Worktree setup (repo contract, in `routes.md`)
 
 ```md

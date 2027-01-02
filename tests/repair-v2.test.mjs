@@ -155,24 +155,24 @@ function prepareArgs(fixture) {
   ];
 }
 
-test("prepare tolerates format-only heading/blank verdict variations with advisory notice", () => {
-  for (const { rawVerdict, advisory } of [
-    { rawVerdict: "# Verifier Report\n\nVERDICT: PASS\nAll acceptance checks passed.\n", advisory: true },
-    { rawVerdict: "VERDICT: PASS -- all acceptance checks passed\n", advisory: false },
-    { rawVerdict: "\r\n## 验证结论\r\n\r\nVERDICT: PASS\r\nreason\r\n", advisory: true },
-    { rawVerdict: "# 验收结论\n\n验收通过\n全部验收项通过\n", advisory: true },
-    { rawVerdict: "**verdict：pass**\nreason\n", advisory: false },
-    { rawVerdict: "VERDICT : pass -- reason\n", advisory: false },
-    { rawVerdict: "验收通过 -- 全部验收项通过\n", advisory: false },
-    { rawVerdict: "VERDICT: **PASS**\nreason\n", advisory: false },
-    { rawVerdict: "## VERDICT: PASS\nreason\n", advisory: false },
+test("prepare accepts a conclusion anywhere and preserves the report bytes", () => {
+  for (const rawVerdict of [
+    "# Verifier Report\n\nVERDICT: PASS\nAll acceptance checks passed.\n",
+    "VERDICT: PASS -- all acceptance checks passed\n",
+    "\r\n## 验证结论\r\n\r\nVERDICT: PASS\r\nreason\r\n",
+    "# 验收结论\n\n验收通过\n全部验收项通过\n",
+    "**verdict：pass**\nreason\n",
+    "VERDICT : pass -- reason\n",
+    "验收通过 -- 全部验收项通过\n",
+    "VERDICT: **PASS**\nreason\n",
+    "## VERDICT: PASS\nreason\n",
   ]) {
     const fixture = makePrepareFixture(rawVerdict);
     try {
       writePrepareEvidence(fixture);
       const prepared = runGate(prepareArgs(fixture));
       assert.equal(prepared.status, 0, prepared.output);
-      if (advisory) assert.match(prepared.output, /FORMAT \(advisory\)/);
+      assert.doesNotMatch(prepared.output, /FORMAT \(advisory\)/);
       const verdictPath = fixture.verdictPath;
       const rawBytes = Buffer.from(rawVerdict, "utf8");
       assert.ok(readFileSync(verdictPath).equals(rawBytes));
@@ -185,24 +185,25 @@ test("prepare tolerates format-only heading/blank verdict variations with adviso
   }
 });
 
-test("verdict format rejects empty, quoted, example, fake, and conflicting reports", () => {
+test("prepare rejects reports without one unambiguous conclusion", () => {
   const invalidReports = [
     "",
     "> VERDICT: PASS\n",
     "```\nVERDICT: PASS\n```\n",
     "VERDICT: PASS (transcribed)\n",
-    "Example:\nVERDICT: PASS\n",
+    "# Verdict: candidate SHA\n",
+    "Example:\n```\nVERDICT: PASS\n```\n",
     "VERDICT: PASS\nVERDICT: FAIL\n",
     "VERDICT: PASS\n\nVERDICT: PASS\n",
     "    VERDICT: PASS\n",
     "`VERDICT: PASS`\n",
-    "Body quote:\nVERDICT: PASS\n",
+    "Body quote:\n> VERDICT: PASS\n",
     "验收通过\n验收不通过\n",
     "> 验收通过\n",
     "- 验收通过\n",
     "    验收通过\n",
     "`验收通过`\n",
-    "Example:\n验收通过\n",
+    "Example:\n> 验收通过\n",
     "验收通过 (transcribed)\n",
     "报告结论：验收通过\n",
     "The report looks acceptable and should pass all acceptance checks.\n",
