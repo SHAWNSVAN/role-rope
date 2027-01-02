@@ -11,8 +11,9 @@ Trigger: WHEN Coordinator performs a main-branch local merge, THEN follow this s
 
 - 主分支交付只在 coordinator 目标检出经 `.rope/scripts/delivery-gate.mjs` 执行，每个动作/候选只调用一次 gate。
 - 本地 merge 不读 approval，不再要求 `--approval`/`--issue`；`prepare` 的授权证据只写 `approval-merge.json`。
-- 独立 Verifier 对精确候选 SHA 的验收已就绪；canonical `verdict-<candidateSha>.md` 由 Verifier 直接写入并向宿主结算，Coordinator 不创建、复制、包裹、改写，也不接受报告路径或 `evidence.verdictFile`。
-- 最终验证与落地串行（verify-on-deck）：候选排在 ready 队列首位并拿到交付同意后，先 rebase 到当前目标 HEAD，再验这个精确 SHA；PASS 后立即把该精确 SHA 传给 merge，再开始下一个候选，不提前验证等待中的候选。queue 等待、rebase、重验次数记入 issue 记录。
+- 独立 Verifier 审查候选差异、工单验收项和已有证据，有疑点时只做针对性检查。项目全量检查由 `prepare` 在候选 SHA 上运行一次，Verifier 不重复执行 `config.check`。
+- Verifier 直接写入 `verdict-<candidateSha>.md` 并向宿主结算。明确的结论行可放在报告任意位置，标题和正文自由排布。Coordinator 不代写或改写报告，不接受报告路径或 `evidence.verdictFile`。
+- 拿到交付同意后，先核对各目标分支能否快进到候选，再验收精确 SHA。多条目标分支都能快进到同一 SHA 时，共用该候选的验收和 `prepare` 结果，逐条执行 `merge`。目标变化需要生成新候选时，重新验收新的 SHA。按候选串行交付，并在工单记录排队、rebase 和重验次数。
 - 先跑 `preflight` 作为唯一预检，核对配置、受保护路径与 coordinator 侧 manifest 证据、目标 HEAD/index/目标分支无已提交受保护 manifest；删除已跟踪 manifest 的迁移保留证据副本并复验，不删旧分支。工单包不冻结，验收核对 criteria 与候选，形式修正不触发重冻。
 
 ## Command sequence
